@@ -10,6 +10,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -96,6 +97,34 @@ def observe_missing_gpgv(env):
     return {**env, 'BASH_ENV': str(observer)}
 
 
+def seed_pebble_accounts(env):
+    # Run only in the positive guest, after checking the clean image and trusting Pebble.
+    apt_env = {**env, 'DEBIAN_FRONTEND': 'noninteractive', 'NEEDRESTART_MODE': 'l'}
+    subprocess.run(['apt-get', '-o', 'APT::Update::Error-Mode=any', 'update'],
+                   env=apt_env, check=True, capture_output=True, timeout=300)
+    subprocess.run(['apt-get', 'install', '-y', '--no-install-recommends', 'certbot'],
+                   env=apt_env, check=True, capture_output=True, timeout=300)
+    server = 'https://10.0.2.2:14000/dir'
+    relative = Path('accounts/10.0.2.2:14000/dir')
+    accounts = Path('/etc/letsencrypt')/relative
+    for _ in range(2):
+        with tempfile.TemporaryDirectory(prefix='pilot-acme-') as directory:
+            temp = Path(directory)
+            subprocess.run(['certbot', 'register', '--server', server, '--non-interactive',
+                            '--agree-tos', '--register-unsafely-without-email', '--config-dir', str(temp/'config'),
+                            '--work-dir', str(temp/'work'), '--logs-dir', str(temp/'logs')],
+                           env=env, check=True, capture_output=True, timeout=90)
+            account, = (temp/'config'/relative).iterdir()
+            shutil.copytree(account, accounts/account.name)
+    assert len(list(accounts.iterdir())) == 2, 'Expected two Pebble accounts before Installation'
+    return accounts, server
+
+
+def account_digests(accounts):
+    return {path.relative_to(accounts): hashlib.sha256(path.read_bytes()).digest()
+            for path in accounts.rglob('*.json')}
+
+
 def install(scenario, ref, upstream=None):
     caller_umask = os.umask(0o077)
     report = {'scenario': scenario, 'passed': False}
@@ -122,6 +151,10 @@ def install(scenario, ref, upstream=None):
             Path('/usr/local/share/ca-certificates/pilot-pebble.crt').write_bytes(response.read())
         subprocess.run(['update-ca-certificates'], check=True, capture_output=True, timeout=120)
         report['trust_seconds'] = round(time.monotonic()-started, 2)
+        if scenario == 'positive':
+            accounts, server = seed_pebble_accounts(env)
+            selected = min(path.name for path in accounts.iterdir())
+            account_files = account_digests(accounts)
         if scenario == 'dependency':
             Path('/etc/apt/preferences.d/pilot-mandatory-failure').write_text(
                 'Package: nginx-full\nPin: version *\nPin-Priority: -1\n')
@@ -190,6 +223,15 @@ def install(scenario, ref, upstream=None):
             assert re.search(r'\[✓\]\s+Subscription\s+Ready', private)
             if scenario in ('positive', 'debian'):
                 assert result.returncode == 0, 'Maximum installation failed'
+                if scenario == 'positive':
+                    from configobj import ConfigObj
+                    for role in ('panel', 'reality', 'vision'):
+                        params = ConfigObj(f'/etc/letsencrypt/renewal/{role}.example.test.conf',
+                                           file_error=True)['renewalparams']
+                        assert params.get('server') == server, 'Installation used a different ACME server'
+                        assert params.get('account') == selected, 'Installation used a different ACME account'
+                    assert account_digests(accounts) == account_files, 'Existing ACME records changed'
+                    report['multiple_pebble_accounts'] = True
                 metadata = json.loads(Path('/opt/AdGuardHome/managed.json').read_text())
                 assert re.fullmatch(r'dns-[A-Za-z0-9]{12}', metadata['doh_path']), 'AGH public path is not random'
                 expected_doh = 'DoH: https://'+metadata['domain']+'/'+metadata['doh_path']
