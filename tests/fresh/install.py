@@ -99,11 +99,16 @@ def observe_missing_gpgv(env):
 
 def seed_pebble_accounts(env):
     # Run only in the positive guest, after checking the clean image and trusting Pebble.
+    cli_ini = Path('/etc/letsencrypt/cli.ini')
+    pebble_config = cli_ini.read_bytes()
     apt_env = {**env, 'DEBIAN_FRONTEND': 'noninteractive', 'NEEDRESTART_MODE': 'l'}
     subprocess.run(['apt-get', '-o', 'APT::Update::Error-Mode=any', 'update'],
                    env=apt_env, check=True, capture_output=True, timeout=300)
-    subprocess.run(['apt-get', 'install', '-y', '--no-install-recommends', 'certbot'],
+    # The package ships cli.ini too. Keep the guest's existing Pebble configuration.
+    subprocess.run(['apt-get', '-o', 'Dpkg::Options::=--force-confold',
+                    'install', '-y', '--no-install-recommends', 'certbot'],
                    env=apt_env, check=True, capture_output=True, timeout=300)
+    assert cli_ini.read_bytes() == pebble_config, 'Certbot installation changed the Pebble configuration'
     server = 'https://10.0.2.2:14000/dir'
     relative = Path('accounts/10.0.2.2:14000/dir')
     accounts = Path('/etc/letsencrypt')/relative
@@ -132,6 +137,7 @@ def install(scenario, ref, upstream=None):
         assert os.geteuid() == 0 and Path('/proc/1/comm').read_text().strip() == 'systemd'
         assert re.fullmatch('[0-9a-f]{40}', ref)
         debian = scenario == 'debian'
+        multiple_acme_accounts = scenario == 'positive' and upstream is None
         clean_guest(debian)
         if debian:
             report['gpgv_absent_before'] = True
@@ -151,7 +157,7 @@ def install(scenario, ref, upstream=None):
             Path('/usr/local/share/ca-certificates/pilot-pebble.crt').write_bytes(response.read())
         subprocess.run(['update-ca-certificates'], check=True, capture_output=True, timeout=120)
         report['trust_seconds'] = round(time.monotonic()-started, 2)
-        if scenario == 'positive':
+        if multiple_acme_accounts:
             accounts, server = seed_pebble_accounts(env)
             selected = min(path.name for path in accounts.iterdir())
             account_files = account_digests(accounts)
@@ -223,7 +229,7 @@ def install(scenario, ref, upstream=None):
             assert re.search(r'\[✓\]\s+Subscription\s+Ready', private)
             if scenario in ('positive', 'debian'):
                 assert result.returncode == 0, 'Maximum installation failed'
-                if scenario == 'positive':
+                if multiple_acme_accounts:
                     from configobj import ConfigObj
                     for role in ('panel', 'reality', 'vision'):
                         params = ConfigObj(f'/etc/letsencrypt/renewal/{role}.example.test.conf',
