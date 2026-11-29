@@ -113,8 +113,10 @@ def versions():
     if panel > panel_target:
         raise problem(
             ValueError,
-            '3x-ui {current} is newer than verified {target}; automatic downgrade refused',
-            '3x-ui {current} новее проверенной версии {target}. Автоматическое понижение версии отклонено',
+            'Installed 3x-ui {current} is not supported yet. The project supports {target}. '
+            'Wait for a compatible project release. You do not need to downgrade 3x-ui.',
+            'Установленная версия 3x-ui {current} пока не поддерживается. Проект поддерживает версию {target}. '
+            'Дождитесь совместимого релиза проекта. Понижать версию 3x-ui не требуется.',
             current='.'.join(map(str, panel)),
             target=baseline['version'].lstrip('v'),
         )

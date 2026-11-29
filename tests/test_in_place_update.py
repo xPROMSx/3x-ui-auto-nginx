@@ -128,8 +128,22 @@ class InPlaceUpdate(unittest.TestCase):
             patch.object(update, 'service') as service,
             patch.object(update, 'backup') as backup,
         ):
-            with self.assertRaisesRegex(ValueError, 'automatic downgrade refused'):
+            with self.assertRaises(ValueError) as refusal:
                 update.apply_update('new')
+        for lang, message, status in (
+            ('en', 'Installed 3x-ui 3.12.0 is not supported yet. The project supports 3.11.0. '
+             'Wait for a compatible project release. You do not need to downgrade 3x-ui.',
+             'Result: FAILED'),
+            ('ru', 'Установленная версия 3x-ui 3.12.0 пока не поддерживается. Проект поддерживает версию 3.11.0. '
+             'Дождитесь совместимого релиза проекта. Понижать версию 3x-ui не требуется.',
+             'Результат: FAILED'),
+        ):
+            with self.subTest(lang=lang):
+                output = StringIO()
+                with patch.dict(os.environ, {'UI_LANG': lang}), redirect_stdout(output):
+                    update.ui.failed(refusal.exception)
+                self.assertIn(message, output.getvalue())
+                self.assertIn(status, output.getvalue())
         plan.assert_not_called()
         service.assert_not_called()
         backup.assert_not_called()
