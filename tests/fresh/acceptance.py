@@ -148,20 +148,6 @@ def invoke(expression, result_name, timeout=180, tty=False):
         status = re.search(rb'^CI Update saved profile HTTP: ([1-5][0-9]{2})\r?$', result.stdout, re.M)
         if status:
             report['update_saved_profile_http'] = int(status[1])
-        trace = re.search(
-            rb'^CI Update older core trace: ((?:managed|database|resources)\.py:[0-9]{1,4}'
-            rb'(?:,(?:managed|database|resources)\.py:[0-9]{1,4}){0,5})\r?$',
-            result.stdout, re.M,
-        )
-        if trace:
-            report['update_older_core_trace'] = trace[1].decode()
-        detail = re.search(
-            rb'^CI Update older core detail: ((?:[a-z_]+\.py:[0-9]+) \([A-Za-z]+(?:, [a-z]+=[0-9]+s?)*\)|'
-            rb'(?:driver\.sh|systemctl|cp|unshare)(?: [a-z.-]+){0,3} exited [0-9]{1,3})\r?$',
-            result.stdout, re.M,
-        )
-        if detail:
-            report['update_older_core_detail'] = detail[1].decode()
     diagnostics = ssh('cat /root/pilot/dns-diagnostics.jsonl', 15)
     if diagnostics.returncode == 0:
         probes = [json.loads(line) for line in diagnostics.stdout.splitlines()]

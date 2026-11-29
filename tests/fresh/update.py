@@ -104,7 +104,7 @@ def invoke_fault(fault, *, background=False):
     ]
     if not background:
         cmd.append('--wait')
-    if fault in ('certbot', 'incompatible-xray', 'older-xray'):
+    if fault in ('certbot', 'incompatible-xray'):
         cmd.append('--pipe')
     for key in ('HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'):
         if key in ENV:
@@ -115,7 +115,7 @@ def invoke_fault(fault, *, background=False):
         timeout=480,
         capture_output=True,
     )
-    if fault in ('certbot', 'incompatible-xray', 'older-xray'):
+    if fault in ('certbot', 'incompatible-xray'):
         (ROOT / f'update-{fault}.private.log').write_bytes(result.stdout + result.stderr)
     return result.returncode
 
@@ -658,7 +658,14 @@ def retry_with_current_panel(previous_ref, retained_xray, backups):
     assert FRESH_XRAY_VERSION in checks.run(XRAY, 'version')
     assert certbot_property('ActiveState') == 'inactive'
     checks.run('systemctl', 'is-active', '--quiet', 'certbot.timer')
-    checks.transports(positive_only=True, edge_profiles='pre-update-edge-profiles.json')
+    # Like the other Full Fresh consumer phases, exit before another Update.
+    # The consumer process must release its SQLite read handles before cutover.
+    with (ROOT / 'update-newer-xray-consumers.private.log').open('wb') as log:
+        subprocess.run(
+            [sys.executable, '-c',
+             'import checks; checks.transports(positive_only=True, edge_profiles="pre-update-edge-profiles.json")'],
+            cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=300, check=True,
+        )
 
 
 def update_older_core(previous_xray, retained_xray):
@@ -674,22 +681,7 @@ def update_older_core(previous_xray, retained_xray):
     assert old < tuple(map(int, baseline['xray'].split('.')))
     checks.run('systemctl', 'stop', 'certbot.timer')
     try:
-        result = invoke_fault('older-xray')
-        output = (ROOT / 'update-older-xray.private.log').read_bytes()
-        if result:
-            trace = ROOT / 'update-trace-older-xray'
-            if trace.exists():
-                print(f'CI Update older core trace: {trace.read_text()}', flush=True)
-            # The worker already localizes and sanitizes its diagnostics.
-            # Keep only the source coordinates or names of failed commands.
-            detail = re.search(
-                rb'^  Update failed: ((?:[a-z_]+\.py:[0-9]+)\s+\([A-Za-z]+(?:, [a-z]+=[0-9]+s?)*\)|'
-                rb'(?:driver\.sh|systemctl|cp|unshare)(?: [a-z.-]+){0,3} exited [0-9]{1,3})',
-                output, re.M,
-            )
-            if detail:
-                print(f'CI Update older core detail: {detail[1].decode()}', flush=True)
-        assert result == 0
+        output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'older-xray.private.log', 600)
         assert b'  Updating Xray' in output and b'Result: SUCCESS' in output
         assert checks.run('systemctl', 'show', 'certbot.timer', '-p', 'ActiveState', '--value').strip() == 'inactive'
     finally:
