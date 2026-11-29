@@ -104,7 +104,7 @@ def invoke_fault(fault, *, background=False):
     ]
     if not background:
         cmd.append('--wait')
-    if fault in ('certbot', 'incompatible-xray'):
+    if fault in ('certbot', 'incompatible-xray', 'older-xray'):
         cmd.append('--pipe')
     for key in ('HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'):
         if key in ENV:
@@ -115,7 +115,7 @@ def invoke_fault(fault, *, background=False):
         timeout=480,
         capture_output=True,
     )
-    if fault in ('certbot', 'incompatible-xray'):
+    if fault in ('certbot', 'incompatible-xray', 'older-xray'):
         (ROOT / f'update-{fault}.private.log').write_bytes(result.stdout + result.stderr)
     return result.returncode
 
@@ -673,37 +673,25 @@ def update_older_core(previous_xray, retained_xray):
     old = tuple(map(int, re.search(r'[0-9]+\.[0-9]+\.[0-9]+', checks.run(XRAY, 'version'))[0].split('.')))
     assert old < tuple(map(int, baseline['xray'].split('.')))
     checks.run('systemctl', 'stop', 'certbot.timer')
-    log = ROOT / 'older-xray.private.log'
     try:
-        output = checks.manager_tty(b'1\n7\ny\n0\n', log, 600)
+        result = invoke_fault('older-xray')
+        output = (ROOT / 'update-older-xray.private.log').read_bytes()
+        if result:
+            trace = ROOT / 'update-trace-older-xray'
+            if trace.exists():
+                print(f'CI Update older core trace: {trace.read_text()}', flush=True)
+            # The worker already localizes and sanitizes its diagnostics.
+            # Keep only the source coordinates or names of failed commands.
+            detail = re.search(
+                rb'^  Update failed: ((?:[a-z_]+\.py:[0-9]+)\s+\([A-Za-z]+(?:, [a-z]+=[0-9]+s?)*\)|'
+                rb'(?:driver\.sh|systemctl|cp|unshare)(?: [a-z.-]+){0,3} exited [0-9]{1,3})',
+                output, re.M,
+            )
+            if detail:
+                print(f'CI Update older core detail: {detail[1].decode()}', flush=True)
+        assert result == 0
         assert b'  Updating Xray' in output and b'Result: SUCCESS' in output
         assert checks.run('systemctl', 'show', 'certbot.timer', '-p', 'ActiveState', '--value').strip() == 'inactive'
-    except AssertionError:
-        # Report known categories without publishing manager output or guest paths.
-        output = log.read_bytes()
-        stages = re.findall(rb'\[([1-5])/5\]', output)
-        stage = stages[-1].decode() if stages else '0'
-        reason = next((name for name, marker in (
-            ('start-limit', b'Cannot restore original state of x-ui'),
-            ('panel-db', b'Working panel is not using the installed SQLite database'),
-            ('services', b'Update requires the installed panel and nginx to be running'),
-            ('release', b'driver.sh release exited'),
-            ('backup', b'driver.sh backup exited'),
-            ('xray-version', b'xray-linux-amd64 version exited'),
-            ('xray-config', b'xray-linux-amd64 run exited'),
-            ('xray-process', b'Installed Xray is not running'),
-            ('version', b'is older than the verified release'),
-            ('listener', b'listener unavailable'),
-            ('systemd', b'systemctl start x-ui exited'),
-            ('certbot', b'certbot.service'),
-            ('recovery', b'ROLLBACK UNVERIFIED'),
-        ) if marker in output), 'unknown')
-        if reason == 'unknown':
-            position = re.search(rb'\b(?:managed|database|resources)\.py:[0-9]+', output)
-            if position:
-                reason = position[0].decode()
-        print(f'CI Update older core failure: {stage} {reason}', flush=True)
-        raise
     finally:
         checks.run('systemctl', 'start', 'certbot.timer')
     assert baseline['xray'] in checks.run(XRAY, 'version')
