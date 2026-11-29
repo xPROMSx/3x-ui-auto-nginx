@@ -664,6 +664,9 @@ def retry_with_current_panel(previous_ref, retained_xray, backups):
 def update_older_core(previous_xray, retained_xray):
     panel = file_identity(PANEL)
     baseline = json.loads((ROOT / 'baseline.json').read_text())
+    # The preceding migration, rollback and renewal share this guest.
+    checks.run('systemctl', 'is-active', '--quiet', 'x-ui')
+    checks.run('systemctl', 'reset-failed', 'x-ui')
     checks.run('systemctl', 'stop', 'x-ui')
     shutil.copy2(previous_xray, XRAY)
     checks.run('systemctl', 'start', 'x-ui')
@@ -674,6 +677,11 @@ def update_older_core(previous_xray, retained_xray):
         output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'older-xray.private.log', 600)
         assert b'  Updating Xray' in output and b'Result: SUCCESS' in output
         assert checks.run('systemctl', 'show', 'certbot.timer', '-p', 'ActiveState', '--value').strip() == 'inactive'
+    except AssertionError:
+        result = checks.run('systemctl', 'show', 'x-ui', '-p', 'Result', '--value').strip()
+        if result == 'start-limit-hit':
+            raise AssertionError('x-ui start limit hit during the older Xray update') from None
+        raise
     finally:
         checks.run('systemctl', 'start', 'certbot.timer')
     assert baseline['xray'] in checks.run(XRAY, 'version')
