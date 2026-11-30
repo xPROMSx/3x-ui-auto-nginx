@@ -14,6 +14,8 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
+from release_contract import baseline
+
 SOURCE = Path(__file__).resolve().parents[1] / 'assets/update/managed.py'
 INSTALLER = SOURCE.parents[2] / 'x-ui-latest.sh'
 spec = importlib.util.spec_from_file_location('project_update', SOURCE)
@@ -68,12 +70,14 @@ class InPlaceUpdate(unittest.TestCase):
                     patch.object(update, 'make_plan', return_value=([], [], [], {})),
                     patch.object(update, 'verified_health', side_effect=verify) as health,
                     patch.object(update, 'backup') as backup,
+                    patch.object(update, 'migrate_schema') as migrate,
                     patch.object(update, 'service') as service,
                     redirect_stdout(output),
                 ):
                     update.apply_update('same')
                 health.assert_called_once()
                 backup.assert_not_called()
+                migrate.assert_not_called()
                 service.assert_not_called()
                 rendered = output.getvalue()
                 self.assertIn(heading, rendered)
@@ -82,20 +86,24 @@ class InPlaceUpdate(unittest.TestCase):
                     self.assertNotIn(omitted, rendered)
 
     def test_newer_xray_is_preserved_on_an_up_to_date_installation(self):
+        release = baseline()
+        target = release['xray']
+        major, minor, patch_version = target.split('.')
+        newer = f'{major}.{minor}.{int(patch_version)+1}'
         for arch, name, lang, warning in (
-            ('amd64', 'xray-linux-amd64', 'en', 'Keeping installed Xray 26.11.9'),
-            ('armv7', 'xray-linux-arm32', 'ru', 'Сохраняется установленный Xray 26.11.9'),
+            ('amd64', 'xray-linux-amd64', 'en', f'Keeping installed Xray {newer}'),
+            ('armv7', 'xray-linux-arm32', 'ru', f'Сохраняется установленный Xray {newer}'),
         ):
             with self.subTest(arch=arch, lang=lang):
                 def run(command, *args):
                     if command == 'bash':
                         if args[-1] == 'baseline':
-                            return b'{"version":"v3.11.0","xray":"26.10.21"}'
+                            return json.dumps(release).encode()
                         return arch.encode()
                     if command.name == 'x-ui':
-                        return b'3.11.0'
+                        return release['version'][1:].encode()
                     self.assertEqual(command.name, name)
-                    return b'Xray 26.11.9'
+                    return f'Xray {newer}'.encode()
 
                 output = StringIO()
                 state = {'source_ref': 'same'}
@@ -115,14 +123,18 @@ class InPlaceUpdate(unittest.TestCase):
                 backup.assert_not_called()
                 service.assert_not_called()
                 self.assertEqual(output.getvalue().count(warning), 1)
-                self.assertIn('26.10.21', output.getvalue())
+                self.assertIn(target, output.getvalue())
                 self.assertIn('UP TO DATE', output.getvalue())
 
     def test_newer_panel_refuses_update_before_preparation(self):
+        release = baseline()
+        target = release['version'][1:]
+        major, minor, patch_version = target.split('.')
+        newer = f'{major}.{minor}.{int(patch_version)+1}'
         with (
             patch.object(update, 'metadata', return_value={}),
             patch.object(resources, 'run', side_effect=[
-                b'{"version":"v3.11.0","xray":"26.10.21"}', b'amd64', b'3.12.0',
+                json.dumps(release).encode(), b'amd64', newer.encode(),
             ]),
             patch.object(update, 'make_plan') as plan,
             patch.object(update, 'service') as service,
@@ -131,10 +143,10 @@ class InPlaceUpdate(unittest.TestCase):
             with self.assertRaises(ValueError) as refusal:
                 update.apply_update('new')
         for lang, message, status in (
-            ('en', 'Installed 3x-ui 3.12.0 is not supported yet. The project supports 3.11.0. '
+            ('en', f'Installed 3x-ui {newer} is not supported yet. The project supports {target}. '
              'Wait for a compatible project release. You do not need to downgrade 3x-ui.',
              'Result: FAILED'),
-            ('ru', 'Установленная версия 3x-ui 3.12.0 пока не поддерживается. Проект поддерживает версию 3.11.0. '
+            ('ru', f'Установленная версия 3x-ui {newer} пока не поддерживается. Проект поддерживает версию {target}. '
              'Дождитесь совместимого релиза проекта. Понижать версию 3x-ui не требуется.',
              'Результат: FAILED'),
         ):
@@ -645,7 +657,9 @@ os._exit(0)
         with (
             patch.object(update, 'WORK', work),
             patch.object(update, 'metadata', return_value={}),
-            patch.object(update, 'versions', return_value=resources.ComponentVersions(True, False, installed)),
+            patch.object(update, 'versions', return_value=resources.ComponentVersions(
+                True, False, installed, ('99.0.0', baseline()['xray']),
+            )),
             patch.object(update, 'migrate_schema', side_effect=native_migration),
             patch.object(update, 'run', side_effect=stage_release),
             patch.object(update, 'make_plan', side_effect=AssertionError('unexpected stack preparation')),
@@ -807,6 +821,58 @@ os._exit(0)
             live.execute('DELETE FROM client_inbounds')
             with self.assertRaisesRegex(ValueError, 'client_inbounds'):
                 update.verify_migration(live, self.root / 'before.db')
+
+    def test_native_312_migration_exceptions_are_limited_to_proven_changes(self):
+        before = self.root / 'before.db'
+        with closing(update.connect(False)) as db, closing(sqlite3.connect(before)) as old:
+            db.executescript("""
+                CREATE TABLE settings(id INTEGER PRIMARY KEY, key TEXT, value TEXT);
+                INSERT INTO settings VALUES
+                    (1,'secret','session'),(2,'other','keep'),
+                    (3,'xrayTemplateConfig','{"outbounds":[{"protocol":"freedom","settings":
+                    {"finalRules":[{"action":"block","blockDelay":10},{"action":"allow","logLevel":"info"}]}}]}');
+                CREATE TABLE history_of_seeders(id INTEGER PRIMARY KEY, seeder_name TEXT);
+                CREATE TABLE inbounds(id INTEGER PRIMARY KEY, protocol TEXT, settings TEXT);
+                INSERT INTO inbounds VALUES(1,'amneziawg',
+                    '{"clients":[{"email":"fixture","forwardedPorts":" 1000:2000 "}]}');
+                CREATE TABLE client_groups(id INTEGER PRIMARY KEY,name TEXT);
+                INSERT INTO client_groups VALUES(1,'Example');
+                ALTER TABLE clients ADD COLUMN email TEXT;
+                ALTER TABLE clients ADD COLUMN group_name TEXT;
+                ALTER TABLE clients ADD COLUMN wg_forwarded_ports TEXT;
+                UPDATE clients SET email='fixture',group_name=' example ',wg_forwarded_ports='';
+                CREATE TABLE client_hwids(id INTEGER PRIMARY KEY, sub_id TEXT);
+                INSERT INTO client_hwids VALUES(1,'first'),(2,'ownerless');
+            """)
+            db.backup(old)
+            db.executescript("""
+                INSERT INTO history_of_seeders(seeder_name) VALUES
+                    ('SessionSecretRotation'),('FreedomFinalRuleDelayFix'),('ClientGroupNameTrim'),
+                    ('ClientForwardedPortsBackfill'),('OwnerlessClientHwidPurge');
+                DELETE FROM settings WHERE key='secret';
+                UPDATE settings SET value='{"outbounds":[{"protocol":"freedom","settings":
+                    {"finalRules":[{"action":"block","delay":10},{"action":"allow"}]}}]}'
+                    WHERE key='xrayTemplateConfig';
+                UPDATE clients SET wg_forwarded_ports='1000:2000',group_name='Example';
+                DELETE FROM client_hwids WHERE id=2;
+            """)
+        with closing(update.connect()) as db:
+            update.verify_migration(db, before)
+        for table, sql in (
+            ('settings', "UPDATE settings SET value='different' WHERE key='other'"),
+            ('settings', "UPDATE settings SET value=json_set(value,'$.unrelated',1) WHERE id=3"),
+            ('settings', "DELETE FROM settings WHERE key='xrayTemplateConfig'"),
+            ('settings', "DELETE FROM history_of_seeders WHERE seeder_name='SessionSecretRotation'"),
+            ('clients', "UPDATE clients SET sub_id='different'"),
+            ('clients', "UPDATE clients SET wg_forwarded_ports='1234:5678'"),
+            ('clients', "UPDATE clients SET group_name='unrelated'"),
+            ('client_hwids', "DELETE FROM client_hwids WHERE id=1"),
+        ):
+            with self.subTest(table=table), closing(update.connect(False)) as db:
+                db.execute(sql)
+                with self.assertRaisesRegex(ValueError, table):
+                    update.verify_migration(db, before)
+                db.rollback()
 
     def test_migration_accepts_reserialized_inbound_settings_but_rejects_key_change(self):
         before = self.root / 'before.db'

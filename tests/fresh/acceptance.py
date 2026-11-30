@@ -193,9 +193,9 @@ def invoke(expression, result_name, timeout=180, tty=False):
     print(phase+': PASS', flush=True)
 
 
-def install(scenario, ref, upstream=None):
+def install(scenario, ref, *, update_base=False):
     import shlex
-    code = 'import sys;sys.path.insert(0,"/root/pilot");import install;install.install('+repr(scenario)+','+repr(ref)+','+repr(upstream)+')'
+    code = 'import sys;sys.path.insert(0,"/root/pilot");import install;install.install('+repr(scenario)+','+repr(ref)+')'
     result = ssh('python3 -c '+shlex.quote(code), 1320)
     (ROOT/(phase+'.private.log')).write_bytes(result.stdout+result.stderr)
     if result.returncode:
@@ -251,7 +251,7 @@ def install(scenario, ref, upstream=None):
         report[phase+'_dependencies'] = evidence
         print(phase+' dependencies: '+json.dumps(evidence, sort_keys=True), flush=True)
     assert result.returncode == 0 and values['passed'] is True, 'Unexpected real-main result'
-    installer = ROOT/'base-installer' if upstream else REPO/'x-ui-latest.sh'
+    installer = ROOT/'base-installer' if update_base else REPO/'x-ui-latest.sh'
     assert values['installer_sha256'] == hashlib.sha256(installer.read_bytes()).hexdigest()
     report[phase] = 'PASS'
     print(phase+': PASS (main exit '+str(values['main_exit'])+', '+str(values['main_seconds'])+'s)', flush=True)
@@ -445,10 +445,14 @@ def fresh_acceptance(ref, group='all'):
         boot()
         assert ssh('cp /root/pilot/base-installer /root/pilot/x-ui-latest.sh').returncode == 0
         base = (ROOT/'update-base-ref').read_text().strip()
-        install('positive', base, upstream='v3.10.2')
+        install('positive', base, update_base=True)
         assert ssh('cp /root/pilot/update-source/x-ui-latest.sh /root/pilot/x-ui-latest.sh').returncode == 0
         phase = 'prepare-update-base-cdn'
         invoke('__import__("update").prepare_base_cdn()', 'update-base-cdn', 120)
+        phase = 'backup-previous-release'
+        invoke('__import__("update").save_previous_release_backup()', 'backup-previous-release', 180)
+        phase = 'incompatible-xray-template'
+        invoke('__import__("update").refuse_incompatible_template()', 'incompatible-xray-template', 480)
         phase = 'update-failure-and-recovery'
         invoke('__import__("update").rollback_cases()', 'update-rollback', 1200)
         phase = 'interrupted-file-switch'
@@ -475,10 +479,24 @@ def fresh_acceptance(ref, group='all'):
         assert reset.returncode == 0, 'Cannot reset the start counter of the active x-ui service'
         phase = 'native-agh-update'
         invoke('checks.native_agh_update()', 'native-agh-update', 1200, tty=True)
+        # The two retention scenarios end with an intentionally pending journal.
+        # Reuse the same guest and pre-fault disk for the independent operation.
+        poweroff()
+        checkpoint = ROOT / 'before-retention.raw'
+        subprocess.run(['cp', '--reflink=auto', '--sparse=always', '/pilot/disk.raw', checkpoint],
+                       check=True, timeout=60)
+        phase = 'post-start-failure-without-user-write'
+        boot()
+        invoke('__import__("update").retained_without_user_write()', 'target-retained-idle', 520)
+        poweroff()
+        checkpoint.replace(ROOT / 'disk.raw')
         phase = 'external-write-before-commit'
+        boot()
         invoke('__import__("update").await_external()', 'actual-panel-running', 480)
         external_update_write()
         invoke('__import__("update").retained()', 'verified-external-write', 180)
+        boot_restore_target('restore-previous-release')
+        invoke('__import__("update").restore_previous_release()', 'restore-previous-release', 920)
         poweroff()
     if group in ('all','negative'):
         phase = 'mandatory-dependency-negative'

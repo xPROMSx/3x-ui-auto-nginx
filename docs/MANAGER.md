@@ -146,7 +146,7 @@ Domains must remain distinct from each other and Vision.
 Neither new domain may take the other role's current name.
 Foreign/ambiguous lineages, certificate or SNI overrides, custom SQLite storage,
 unknown service/layout or contradictory manifest cause refusal before switching.
-Known local SQLite layouts are 3x-ui **v3.10.2/v3.11.0** on the supported OSes.
+Known local SQLite layouts are 3x-ui **v3.10.2/v3.11.0/v3.12.0** on the supported OSes.
 
 A consistent `/etc/x-ui/auto-nginx-managed.json` is checked against the real
 inbounds, Hosts, nginx, certificates and optional components. A missing manifest

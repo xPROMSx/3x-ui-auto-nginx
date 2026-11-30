@@ -23,6 +23,7 @@ from unittest.mock import patch
 from certificate_fixtures import function
 from test_personal_xhttp import ROOT, MAIN, SHARED, cover_rate_snippets, render, seed
 from test_integrated_features import helper
+from release_contract import baseline
 
 SOURCE = 'b'*40
 
@@ -273,6 +274,8 @@ class DomainFixture:
                 if fixture.fault and not fixture.fault_used and (fixture.fault == key or fixture.fault == self.stage):
                     fixture.fault_used = True
                     raise subprocess.CalledProcessError(1,args)
+                if args[0] == 'bash' and args[2:] == ['baseline']:
+                    return json.dumps(baseline()).encode()
                 if args[0] == 'bash':
                     archive = fixture.p('/var/backups/x-ui/fixture.tar.gz'); archive.write_bytes(b'fixture-full-backup')
                     return json.dumps(dict(status='success',archive=str(archive))).encode() if args[2] == 'backup' else b'{}'
@@ -976,6 +979,20 @@ curl() {
                 for name in ('cover-panel','cover-reality','cover-vision'):self.assertEqual((html/name).exists(),foreign!='none')
                 self.assertTrue((html/'other').exists())
                 if foreign!='none':self.assertTrue(f.state()==before,'Foreign route caused data removal')
+
+    def test_verified_baseline_and_unexpected_trigger(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fixture = DomainFixture(folder)
+            fixture.version = baseline()['version'].removeprefix('v')
+            worker = fixture.worker()
+            self.assertEqual(worker.panel_version(), fixture.version)
+            with worker.connection() as db:
+                db.execute("""
+                    CREATE TRIGGER custom_side_effect AFTER UPDATE OF stream_settings ON inbounds
+                    BEGIN UPDATE clients SET sub_id='changed'; END
+                """)
+                with self.assertRaisesRegex(fixture.module.Refusal, 'Custom triggers'):
+                    fixture.module.validate_schema(db)
 
     def test_panel_reality_both_preserve_client_keys_ids_new_fields_and_optional_state(self):
         for mode in ('panel','reality','both'):

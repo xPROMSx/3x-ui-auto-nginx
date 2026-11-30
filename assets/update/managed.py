@@ -685,6 +685,100 @@ def migrate_schema(binary, db_folder, *extra_env):
         )
 
 
+def migration_seeders(db):
+    tables = ('previous.history_of_seeders', 'main.history_of_seeders')
+    try:
+        return {name for name, in db.execute(
+            f'SELECT seeder_name FROM {tables[1]} EXCEPT SELECT seeder_name FROM {tables[0]}'
+        )}
+    except sqlite3.OperationalError as error:
+        if str(error) not in {f'no such table: {table}' for table in tables}:
+            raise
+        return set()
+
+
+def migration_trim(value):
+    # strings.TrimSpace in upstream uses Unicode White_Space.
+    return value.strip('\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004'
+                       '\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000')
+
+
+def freedom_delay_matches(old, new):
+    try:
+        expected, actual = json.loads(old), json.loads(new)
+    except (ValueError, TypeError):
+        return False
+    outbounds = expected.get('outbounds') if isinstance(expected, dict) else None
+    for outbound in outbounds if isinstance(outbounds, list) else ():
+        if not isinstance(outbound, dict) or str(outbound.get('protocol', '')).lower() != 'freedom':
+            continue
+        settings = outbound.get('settings')
+        if not isinstance(settings, dict) or not isinstance(settings.get('finalRules'), list):
+            continue
+        for rule in settings['finalRules']:
+            if not isinstance(rule, dict):
+                continue
+            if str(rule.get('action', '')).lower() == 'block':
+                if 'blockDelay' in rule:
+                    rule['delay'] = rule.pop('blockDelay')
+            else:
+                for key in ('blockDelay', 'delay', 'logLevel'):
+                    rule.pop(key, None)
+    return expected == actual
+
+
+def migration_difference(db, table, old, new, seeders, forwards):
+    """Return the first unexpected field, without including any stored value."""
+    if new is None:
+        if table == 'settings' and old['key'] == 'secret' and 'SessionSecretRotation' in seeders:
+            return None
+        if table == 'client_hwids' and 'OwnerlessClientHwidPurge' in seeders:
+            ownerless = db.execute(
+                'SELECT ? NOT IN (SELECT sub_id FROM previous.clients WHERE sub_id IS NOT NULL)',
+                (old['sub_id'],),
+            ).fetchone()[0]
+            if ownerless == 1 and old['sub_id'] is not None:
+                return None
+        return 'row'
+    for key, value in old.items():
+        if new[key] == value:
+            continue
+        if table == 'settings' and key == 'value' and old['key'] == 'xrayTemplateConfig':
+            if 'FreedomFinalRuleDelayFix' in seeders and freedom_delay_matches(value, new[key]):
+                continue
+        if table == 'clients' and key == 'group_name' and isinstance(value, str):
+            name = migration_trim(value) if 'ClientGroupNameTrim' in seeders else value
+            canonical = db.execute(
+                'SELECT name FROM main.client_groups WHERE lower(name)=lower(?) ORDER BY id LIMIT 1',
+                (name,),
+            ).fetchone() if name else None
+            if new[key] == (canonical[0] if canonical else name):
+                continue
+        if table == 'clients' and key == 'wg_forwarded_ports' and value in (None, ''):
+            if new[key] in forwards.get(old['email'], ()):
+                continue
+        return key
+    return None
+
+
+def migrated_forwarded_ports(db):
+    ports = {}
+    for (settings,) in db.execute("SELECT settings FROM previous.inbounds WHERE protocol='amneziawg'"):
+        try:
+            configuration = json.loads(settings or '{}')
+        except ValueError:
+            continue
+        clients = configuration.get('clients') if isinstance(configuration, dict) else None
+        if not isinstance(clients, list):
+            continue
+        for client in clients:
+            if isinstance(client, dict) and isinstance(client.get('email'), str) and client['email']:
+                value = client.get('forwardedPorts')
+                if isinstance(value, str) and (value := migration_trim(value)):
+                    ports.setdefault(client['email'], set()).add(value)
+    return ports
+
+
 def verify_migration(db, before):
     def normalize_inbound_settings(value):
         if not isinstance(value, str):
@@ -700,27 +794,90 @@ def verify_migration(db, before):
     unset_strings = {'inbounds': ('share_addr', 'origin_node_guid'),
                      'hosts': ('verify_peer_cert_by_name',)}
     db.execute('ATTACH DATABASE ? AS previous', (before.as_uri() + '?mode=ro',))
+    seeders = migration_seeders(db)
+    forwards = migrated_forwarded_ports(db) if 'ClientForwardedPortsBackfill' in seeders else {}
     for (name,) in db.execute(
         "SELECT name FROM previous.sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'"
     ):
         table = '"' + name.replace('"', '""') + '"'
         fields = []
+        names = []
         for row in db.execute('PRAGMA previous.table_info(' + table + ')'):
-            quoted = '"' + row[1].replace('"', '""') + '"'
+            names.append(row[1])
+            quoted = 'r."' + row[1].replace('"', '""') + '"'
             if name == 'inbounds' and row[1] == 'settings':
                 quoted = f'normalize_inbound_settings({quoted})'
             elif row[1] in unset_strings.get(name, ()):
                 quoted = f"COALESCE({quoted}, '')"
             fields.append(quoted)
         columns = ','.join(fields)
-        if db.execute(
-            f'SELECT {columns} FROM previous.{table} EXCEPT SELECT {columns} FROM main.{table} LIMIT 1'
-        ).fetchone():
+        eligible = (
+            name == 'settings' and bool(seeders & {'SessionSecretRotation', 'FreedomFinalRuleDelayFix'})
+            or name == 'clients' and 'group_name' in names
+            and db.execute("SELECT 1 FROM main.sqlite_schema WHERE name='client_groups'").fetchone()
+            or name == 'client_hwids' and 'OwnerlessClientHwidPurge' in seeders
+        ) and 'id' in names
+        previous = f'SELECT {columns} FROM previous.{table} AS r'
+        current = f'SELECT {columns} FROM main.{table} AS r'
+        differences = db.execute(f'{previous} EXCEPT {current}' + ('' if eligible else ' LIMIT 1'))
+        for values in differences:
+            field = 'row'
+            if eligible:
+                old = dict(zip(names, values))
+                match = db.execute(current + ' WHERE r.id=?', (old['id'],)).fetchone()
+                new = dict(zip(names, match)) if match is not None else None
+                field = migration_difference(db, name, old, new, seeders, forwards)
+            if field is not None:
+                raise problem(
+                    ValueError,
+                    'Upstream migration changed an existing record in {name} ({field})',
+                    'Миграция 3x-ui изменила существующую запись в таблице {name} ({field})',
+                    name=name,
+                    field=field,
+                )
+
+
+def validate_xray_template(db, xray, assets):
+    row = db.execute("SELECT value FROM settings WHERE key='xrayTemplateConfig'").fetchone()
+    if row is None:
+        return
+    try:
+        template = json.loads(row[0])
+    except (TypeError, ValueError):
+        return  # The existing final check uses the complete generated config.
+    if not isinstance(template, dict):
+        return
+    # Ask the selected core about the documented blockers before publishing.
+    # Probe only these sections. The final health check still tests the whole
+    # native config, with the panel's generated inbounds, routes and services.
+    config = {key: template[key] for key in ('outbounds', 'geodata') if key in template}
+    if not config:
+        return
+    result = subprocess.run(
+        [xray, 'run', '-test', '-c', 'stdin:'], input=json.dumps(config).encode(),
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
+        env={**os.environ, 'XRAY_LOCATION_ASSET': str(assets)}, cwd=xray.parent,
+    )
+    if not result.returncode:
+        return
+    for signature, en, ru in (
+        (b'vless without TLS', 'VLESS outbound requires TLS, REALITY or VLESS encryption for its destination',
+         'Для адреса исходящего VLESS требуется TLS, REALITY или шифрование VLESS'),
+        (b'trojan without TLS', 'Trojan outbound requires TLS or REALITY for its destination',
+         'Для адреса исходящего Trojan требуется TLS или REALITY'),
+        (b'invalid geodata cron', 'invalid geodata cron', 'некорректное расписание cron для geodata'),
+        (b'geodata cron interval', 'geodata interval is shorter than one minute',
+         'интервал geodata меньше одной минуты'),
+        (b'geodata asset file extension', 'geodata asset file must have a .dat extension',
+         'файл geodata должен иметь расширение .dat'),
+        (b'geodata supports at most', 'more than 100 geodata assets', 'указано больше 100 ресурсов geodata'),
+    ):
+        if signature in result.stdout:
             raise problem(
                 ValueError,
-                'Upstream migration changed an existing record in {name}',
-                'Миграция 3x-ui изменила существующую запись в таблице {name}',
-                name=name,
+                'Xray rejected xrayTemplateConfig: {detail_en}. Correct the panel template before Update.',
+                'Xray отклонил xrayTemplateConfig: {detail_ru}. Исправьте шаблон панели перед обновлением.',
+                detail_en=en, detail_ru=ru,
             )
 
 
@@ -816,7 +973,12 @@ def apply_update(sha):
                     'Пробная миграция SQLite не прошла проверку quick_check',
                 )
             verify_migration(db, before)
+            if components.xray_upgrade:
+                validate_xray_template(db, release / 'bin' / components.xray.name, components.xray.parent)
         shutil.rmtree(trial)
+    elif components.xray_upgrade:
+        with closing(connect()) as db:
+            validate_xray_template(db, release / 'bin' / components.xray.name, components.xray.parent)
     files, edits, missing, params = make_plan(state, release, components)
     if not (
         files

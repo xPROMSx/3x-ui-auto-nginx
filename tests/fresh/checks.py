@@ -1224,9 +1224,15 @@ def restore_before_domains():
         with sqlite3.connect('file:'+str(path)+'?mode=ro',uri=True) as db:
             db.row_factory=sqlite3.Row
             names={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            return {table:[dict(row) for row in db.execute('SELECT * FROM '+table+' ORDER BY rowid')]
+            rows = {table:[dict(row) for row in db.execute('SELECT * FROM '+table+' ORDER BY rowid')]
                     for table in ('users','clients','client_inbounds','inbounds','hosts','settings','client_traffics') if table in names}
-    expected=database(source/'x-ui.db')
+            triggers = [tuple(row) for row in db.execute(
+                "SELECT name,sql FROM sqlite_schema WHERE type='trigger' ORDER BY name"
+            )]
+            return rows, triggers
+    expected,triggers=database(source/'x-ui.db')
+    assert {'snapshot_revision_inbounds_insert','snapshot_revision_inbounds_update',
+            'snapshot_revision_clients_insert','snapshot_revision_clients_update'} <= {name for name,_ in triggers}
     def mtr_packages():
         assert run('dpkg-query','-W','-f=${Status}','mtr-tiny')=='install ok installed'
         heavy=subprocess.run(['dpkg-query','-W','-f=${Status}','mtr'],capture_output=True,text=True)
@@ -1244,7 +1250,8 @@ def restore_before_domains():
     assert result.returncode==0,'Pre-Change Domains Restore failed; private log retained'
     assert 'Restore: SUCCESS' in log.read_text() and 'Overall: SUCCESS' in log.read_text()
     assert int(run('sysctl', '-n', 'net.netfilter.nf_conntrack_max')) >= 131072
-    actual=database('/etc/x-ui/x-ui.db')
+    actual,restored_triggers=database('/etc/x-ui/x-ui.db')
+    assert restored_triggers==triggers
     assert actual.keys()==expected.keys()
     for table,rows in expected.items():
         assert len(actual[table])==len(rows),'Restored row count changed: '+table

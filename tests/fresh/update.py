@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 import traceback
+import uuid
 import zipfile
 from contextlib import closing
 from pathlib import Path
@@ -37,7 +38,6 @@ FOREIGN = COVER.with_name('customer.txt')
 XRAY = Path('/usr/local/x-ui/bin/xray-linux-amd64')
 PANEL = XRAY.parents[1] / 'x-ui'
 GEO = tuple(XRAY.with_name(name) for name in ('geoip.dat', 'geosite.dat'))
-FRESH_XRAY_VERSION = '26.11.9'
 PANEL_CERT = Path('/etc/letsencrypt/live/panel.example.test/fullchain.pem')
 RENEWAL_STARTED = ROOT / 'update-renewal-started'
 RENEWAL_RELEASE = ROOT / 'update-renewal-release'
@@ -56,7 +56,11 @@ def prepare_base_cdn():
     """Populate the CDN profile for the migration without overriding the installer preflight."""
     old_running()
     manifest = json.loads(STATE.read_bytes())
-    assert 'xhttp_cdn' not in manifest['inbound_roles']
+    if 'xhttp_cdn' in manifest['inbound_roles']:
+        with closing(sqlite3.connect(DB)) as db:
+            iid = manifest['inbound_roles']['xhttp_cdn']
+            assert db.execute('SELECT enable FROM inbounds WHERE id=?', (iid,)).fetchone() == (0,)
+        return dict(cdn_fixture_disabled=True)
     cdn = cdn_module()
     cred = credentials()
     domain = manifest['domains']['panel']
@@ -86,10 +90,58 @@ def prepare_base_cdn():
 
 def old_running():
     assert json.loads(STATE.read_bytes())['source_ref'] == (ROOT / 'update-base-ref').read_text().strip()
-    assert '3.10.2' in checks.run('/usr/local/x-ui/x-ui', '-v')
+    baseline = json.loads(checks.run(
+        'bash', '-c', 'source "$1"; verified_panel_release', 'baseline', ROOT / 'base-installer',
+    ))
+    assert checks.run(PANEL, '-v').strip() == baseline['version'].removeprefix('v')
     assert not JOURNAL.exists()
     for unit in ('x-ui', 'nginx', 'mtr-backend', 'certbot.timer', 'ssh'):
         checks.run('systemctl', 'is-active', '--quiet', unit)
+
+
+def backup_database_state():
+    with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
+        assert db.execute('PRAGMA quick_check').fetchone() == ('ok',)
+        names = db.execute("SELECT name, sql FROM sqlite_schema WHERE type='trigger' ORDER BY name").fetchall()
+        tables = ('users', 'clients', 'client_inbounds', 'settings', 'hosts')
+        return {
+            'triggers': hashlib.sha256(repr(names).encode()).hexdigest(),
+            **{table: hashlib.sha256(repr(db.execute(
+                'SELECT * FROM ' + table + ' ORDER BY rowid'
+            ).fetchall()).encode()).hexdigest() for table in tables},
+        }
+
+
+def save_previous_release_backup():
+    old_running()
+    result = subprocess.run(['bash', '/usr/local/bin/x-ui-backup', 'backup', '--json'],
+                            capture_output=True, check=True, timeout=160)
+    archive = Path(json.loads(result.stdout)['archive'])
+    metadata = json.loads(checks.run('bash', '/usr/local/bin/x-ui-backup', 'inspect', archive))
+    assert metadata['format_version'] == 3
+    evidence = dict(panel=digest(PANEL), xray=digest(XRAY), archive=digest(archive), db=backup_database_state())
+    (ROOT / 'restore-archive-path').write_text(str(archive))
+    (ROOT / 'restore-expected.json').write_text(json.dumps(evidence))
+    return dict(previous_release_backup_v3=True)
+
+
+def restore_previous_release():
+    assert not PANEL.exists() and not DB.exists()
+    archive = ROOT / 'restore.tar.gz'
+    expected = json.loads((ROOT / 'restore-expected.json').read_text())
+    Path('/etc/letsencrypt/cli.ini').unlink()
+    with (ROOT / 'restore-previous-release.private.log').open('wb') as output:
+        result = subprocess.run(
+            ['bash', '-c', 'source "$1"; backup_action restore', 'fixture', str(SOURCE / 'x-ui-latest.sh')],
+            input=(str(archive) + '\nn\nn\nYES\n').encode(), stdout=output, stderr=subprocess.STDOUT,
+            env=checks.restore_trust(), timeout=900,
+        )
+    assert result.returncode == 0, 'Previous release Restore failed'
+    assert digest(archive) == expected['archive'] and digest(PANEL) == expected['panel']
+    assert digest(XRAY) == expected['xray'] and backup_database_state() == expected['db']
+    for unit in ('x-ui', 'nginx', 'AdGuardHome', 'certbot.timer'):
+        checks.run('systemctl', 'is-active', '--quiet', unit)
+    return dict(previous_release_restored_without_upgrade=True, clients_settings_triggers_preserved=True)
 
 
 def invoke_fault(fault, *, background=False):
@@ -104,7 +156,7 @@ def invoke_fault(fault, *, background=False):
     ]
     if not background:
         cmd.append('--wait')
-    if fault in ('certbot', 'incompatible-xray'):
+    if fault in ('certbot', 'incompatible-xray', 'incompatible-template', 'idle-after-start'):
         cmd.append('--pipe')
     for key in ('HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'):
         if key in ENV:
@@ -115,7 +167,7 @@ def invoke_fault(fault, *, background=False):
         timeout=480,
         capture_output=True,
     )
-    if fault in ('certbot', 'incompatible-xray'):
+    if fault in ('certbot', 'incompatible-xray', 'incompatible-template', 'idle-after-start'):
         (ROOT / f'update-{fault}.private.log').write_bytes(result.stdout + result.stderr)
     return result.returncode
 
@@ -264,7 +316,7 @@ def worker(fault):
 
     def run(*args, **options):
         if (
-            fault == 'incompatible-xray' and args[:4] == (XRAY, 'run', '-test', '-c')
+            fault in ('incompatible-xray', 'idle-after-start') and args[:4] == (XRAY, 'run', '-test', '-c')
             and worker.record()['phase'] == 'start_intent'
         ):
             touched.touch()
@@ -302,6 +354,37 @@ def worker(fault):
                 )
             (ROOT / ('update-trace-' + fault)).write_text(','.join(frames[-6:]))
             raise
+
+
+def refuse_incompatible_template():
+    old_running()
+    with closing(sqlite3.connect(DB)) as db, db:
+        original = db.execute("SELECT value FROM settings WHERE key='xrayTemplateConfig'").fetchone()[0]
+        template = json.loads(original)
+        template['outbounds'].append({
+            'tag': 'incompatible-vless', 'protocol': 'vless',
+            'settings': {'address': '100.64.0.1', 'port': 443, 'id': str(uuid.uuid4()),
+                         'encryption': 'none'},
+        })
+        encoded = json.dumps(template)
+        db.execute("UPDATE settings SET value=? WHERE key='xrayTemplateConfig'", (encoded,))
+    backups = set(Path('/var/backups/x-ui').glob('*.tar.gz'))
+    versions = file_identity(PANEL), file_identity(XRAY)
+    panel = invocation('x-ui')
+    try:
+        assert invoke_fault('incompatible-template') != 0
+        log = (ROOT / 'update-incompatible-template.private.log').read_text()
+        assert 'Xray rejected xrayTemplateConfig: VLESS outbound' in log and 'Result: FAILED' in log
+        assert not JOURNAL.exists() and invocation('x-ui') == panel
+        assert (file_identity(PANEL), file_identity(XRAY)) == versions
+        assert set(Path('/var/backups/x-ui').glob('*.tar.gz')) == backups
+        with closing(sqlite3.connect(DB)) as db:
+            assert db.execute("SELECT value FROM settings WHERE key='xrayTemplateConfig'").fetchone() == (encoded,)
+    finally:
+        with closing(sqlite3.connect(DB)) as db, db:
+            db.execute("UPDATE settings SET value=? WHERE key='xrayTemplateConfig'", (original,))
+    old_running()
+    return dict(incompatible_template_refused_before_backup=True)
 
 
 def rollback_cases():
@@ -451,7 +534,7 @@ def credentials():
     )
 
 
-def await_external():
+def prepare_target_restart():
     before = json.loads(STATE.read_bytes())
     before['source_ref'] = (ROOT / 'update-base-ref').read_text().strip()
     STATE.write_text(json.dumps(before))
@@ -460,6 +543,10 @@ def await_external():
             "UPDATE inbounds SET stream_settings=json_set(stream_settings,'$.hysteriaSettings.udpIdleTimeout',59) WHERE id=?",
             (before['inbound_roles']['hysteria2'],),
         )
+
+
+def await_external():
+    prepare_target_restart()
     assert invoke_fault('external', background=True) == 0
     until = time.monotonic() + 300
     while not (ROOT / 'hit-external').exists():
@@ -468,6 +555,39 @@ def await_external():
         time.sleep(0.2)
     assert json.loads(JOURNAL.read_bytes())['phase'] == 'start_intent'
     return dict(actual_panel_serving=True)
+
+
+def retained_without_user_write():
+    prepare_target_restart()
+    assert invoke_fault('idle-after-start') != 0
+    output = (ROOT / 'update-idle-after-start.private.log').read_text()
+    assert (ROOT / 'hit-idle-after-start').exists()
+    assert 'ROLLBACK UNVERIFIED' in output and 'ROLLBACK VERIFIED' not in output
+    journal = json.loads(JOURNAL.read_bytes())
+    assert journal['phase'] == 'target_retained' and Path(journal['backup']).is_file()
+    previous, target = WORK / 'before.db', WORK / 'target.db'
+    assert digest(previous) == journal['before_sha']
+    assert digest(target) != journal['stamp']
+    retained = {path: digest(path) for path in (previous, target, Path(journal['backup']))}
+    with (
+        closing(sqlite3.connect(previous.as_uri() + '?mode=ro', uri=True)) as before,
+        closing(sqlite3.connect(target.as_uri() + '?mode=ro', uri=True)) as after,
+    ):
+        for db in (before, after):
+            assert db.execute('PRAGMA quick_check').fetchone() == ('ok',)
+        for table in ('clients', 'client_inbounds', 'hosts', 'users'):
+            query = 'SELECT * FROM ' + table + ' ORDER BY rowid'
+            assert before.execute(query).fetchall() == after.execute(query).fetchall(), table
+        assert before.execute('PRAGMA schema_version').fetchone() != after.execute('PRAGMA schema_version').fetchone()
+    checks.run('systemctl', 'is-active', '--quiet', 'x-ui')
+    driver = WORK / 'source/assets/update/driver.sh'
+    checks.run('bash', driver, 'boot')
+    retry = subprocess.run(['bash', driver, 'recover'], capture_output=True, env={**os.environ, 'UI_LANG': 'en'},
+                           timeout=45)
+    assert retry.returncode != 0 and b'Target installation retained' in retry.stdout + retry.stderr
+    assert json.loads(JOURNAL.read_bytes())['phase'] == 'target_retained'
+    assert {path: digest(path) for path in retained} == retained
+    return dict(no_user_write=True, both_databases_retained=True, recovery_entrypoints_verified=True)
 
 
 def retained():
@@ -591,7 +711,8 @@ def file_identity(path):
 def install_independent_xray(previous_xray):
     # This upstream archive is a test input independent of the project baseline.
     asset = 'Xray-linux-64.zip'
-    url = f'https://github.com/XTLS/Xray-core/releases/download/v{FRESH_XRAY_VERSION}/{asset}'
+    version = json.loads((ROOT / 'baseline.json').read_text())['xray']
+    url = f'https://github.com/XTLS/Xray-core/releases/download/v{version}/{asset}'
     sha256 = 'b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82'
     shutil.copy2(XRAY, previous_xray)
     with tempfile.TemporaryDirectory() as temp:
@@ -609,7 +730,7 @@ def install_independent_xray(previous_xray):
         for path in GEO:
             shutil.copyfile(directory / path.name, path)
         checks.run('systemctl', 'start', 'x-ui')
-    assert FRESH_XRAY_VERSION in checks.run(XRAY, 'version')
+    assert json.loads((ROOT / 'baseline.json').read_text())['xray'] in checks.run(XRAY, 'version')
     return {path: file_identity(path) for path in (XRAY, *GEO)}
 
 
@@ -655,12 +776,12 @@ def retry_with_current_panel(previous_ref, retained_xray, backups):
     assert json.loads(STATE.read_bytes()) == state and LIMIT.read_bytes() == desired
     assert file_identity(PANEL) == installed_panel
     assert {path: file_identity(path) for path in retained_xray} == retained_xray
-    assert FRESH_XRAY_VERSION in checks.run(XRAY, 'version')
+    assert json.loads((ROOT / 'baseline.json').read_text())['xray'] in checks.run(XRAY, 'version')
     assert certbot_property('ActiveState') == 'inactive'
     checks.run('systemctl', 'is-active', '--quiet', 'certbot.timer')
     # Like the other Full Fresh consumer phases, exit before another Update.
     # The consumer process must release its SQLite read handles before cutover.
-    with (ROOT / 'update-newer-xray-consumers.private.log').open('wb') as log:
+    with (ROOT / 'update-retained-xray-consumers.private.log').open('wb') as log:
         subprocess.run(
             [sys.executable, '-c',
              'import checks; checks.transports(positive_only=True, edge_profiles="pre-update-edge-profiles.json")'],
@@ -784,7 +905,6 @@ def project_update():
     output = re.sub(r'\x1b\[[0-9;]*m', '', rendered)
     steps = [
         *headings[:2],
-        'Сохраняется установленный Xray',
         'Подготовка обновления 3x-ui',
         *headings[2:4],
         'Обновление 3x-ui\r',
@@ -793,14 +913,14 @@ def project_update():
     ]
     positions = [output.index(step) for step in steps]
     assert positions == sorted(positions) and '\x1b[' not in output
-    assert output.count(f'Сохраняется установленный Xray {FRESH_XRAY_VERSION}') == 1
+    assert 'Сохраняется установленный Xray' not in output
     assert 'Обновление 3x-ui и Xray' not in output
     created = set(backups.glob('*.tar.gz')) - existing
     assert len(created) == 1 and str(next(iter(created))) in output
     assert set(WORK.parent.glob('source.*')) == stages
     after = json.loads(STATE.read_bytes())
     assert {path: file_identity(path) for path in retained_xray} == retained_xray
-    assert FRESH_XRAY_VERSION in checks.run(XRAY, 'version')
+    assert json.loads((ROOT / 'baseline.json').read_text())['xray'] in checks.run(XRAY, 'version')
     baseline = json.loads((ROOT / 'baseline.json').read_text())
     assert baseline['version'].lstrip('v') in checks.run(PANEL, '-v')
     for key in before.keys() - {'source_ref', 'xhttp_cdn'}:
@@ -841,7 +961,7 @@ def project_update():
     output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'repeat.private.log', 300, term='xterm-256color')
     assert b'UPDATE NOT REQUIRED' in output and b'Result: UP TO DATE' in output
     assert b'[5/5] FINAL VERIFICATION' in output
-    assert output.count(f'Keeping installed Xray {FRESH_XRAY_VERSION}'.encode()) == 1
+    assert b'Keeping installed Xray' not in output
     for absent in (b'[3/5]', b'[4/5]', b'Updating 3x-ui and Xray', b'\x1b['):
         assert absent not in output
     assert starts() == previous and set(backups.glob('*.tar.gz')) == existing
@@ -850,7 +970,7 @@ def project_update():
     update_older_core(previous_xray, retained_xray)
     previous_xray.unlink()
     return dict(pinned_update=True, user_data=True, individual_cover=True, no_op=True, migration=True,
-                vless_encryption_preserved=True, source_stage_cleaned=True, newer_xray_preserved=True,
+                vless_encryption_preserved=True, source_stage_cleaned=True, equal_xray_preserved=True,
                 incompatible_xray_rollback=True, older_xray_updated=True, certbot_completed_before_switch=True)
 
 
