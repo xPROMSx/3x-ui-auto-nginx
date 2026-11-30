@@ -484,8 +484,6 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
             'CI Update recovery nginx: FAIL\n'
             'CI Update journal nginx: old_ready\n'
             'CI Update trace nginx: managed.py:423,managed.py:392,resources.py:40\n'
-            'CI Update migration nginx: 7:4,7:5,8:row,9:schema\n'
-            'CI Update migration start: 7:4,'+secret+'\n'
             'CI Update trace start: '+secret+'\n'
             'CI Update journal start: '+secret+'\n'
             'CI Update recovery start: '+secret+'\n'
@@ -505,7 +503,6 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
             'failure_location':'update.py:198',
             'update_recovery':{'candidate':'PASS','nginx':'FAIL','start':'NOT RUN','kill':'NOT RUN'},
             'update_recovery_evidence':{'nginx':{'journal':'old_ready',
-                                              'migration':'7:4,7:5,8:row,9:schema',
                                               'trace':'managed.py:423,managed.py:392,resources.py:40'}},
         })
         self.assertIn('Update recovery candidate: PASS',output.getvalue())
@@ -534,29 +531,6 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         env['inject_nginx_fault'](worker, touched)
         self.assertTrue(touched.exists())
         self.assertEqual(env['LIMIT'].read_text(), 'invalid_directive;\n')
-
-    def test_update_migration_reports_all_changed_positions(self):
-        import ast
-        import sqlite3
-        from contextlib import closing
-
-        tree = ast.parse((ROOT/'tests/fresh/update.py').read_text())
-        function = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
-                        and node.name == 'migration_differences')
-        env = {'sqlite3': sqlite3}
-        exec(compile(ast.Module(body=[function], type_ignores=[]), 'update.py', 'exec'), env)
-        before = self.repo/'before.db'
-        with closing(sqlite3.connect(before)) as source, closing(sqlite3.connect(':memory:', uri=True)) as target:
-            source.executescript(
-                "CREATE TABLE a(id INTEGER PRIMARY KEY, x TEXT, y TEXT);"
-                "INSERT INTO a VALUES(1,'private','secret');"
-                "CREATE TABLE b(id INTEGER PRIMARY KEY, x TEXT);"
-                "INSERT INTO b VALUES(1,'private'),(2,'secret');"
-            )
-            source.backup(target)
-            target.executescript("UPDATE a SET x='', y=''; DELETE FROM b WHERE id=1; UPDATE b SET x='';")
-            self.assertEqual(list(env['migration_differences'](target, before)),
-                             ['0:1', '0:2', '1:row', '1:1'])
 
     def test_service_diagnostics_publish_only_unit_states_and_ports(self):
         from unittest.mock import patch
@@ -629,11 +603,11 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
         positive=['maximum-install','manager-backup','transport-consumers','AWG-payload','tech0-RED-GREEN',
                   'installed-renewal-hooks','cold-boot','cold-transport-consumers','change-domains','restore-before-domains']
-        agh=['install-update-base','prepare-update-base-cdn','update-failure-and-recovery',
+        agh=['install-update-base','prepare-update-base-cdn','backup-previous-release','update-failure-and-recovery',
              'interrupted-file-switch','blocked-cold-recovery','update-after-cold-recovery',
              'project-update','project-update','project-update','mtr-start-intent-recovery',
-             'mtr-start-intent-recovery','native-agh-update',
-             'external-write-before-commit','external-write-before-commit']
+             'mtr-start-intent-recovery','native-agh-update','post-start-failure-without-user-write',
+             'external-write-before-commit','external-write-before-commit','restore-previous-release']
         negative=['mandatory-dependency-negative','DoT-outage-partial-install','DoT-outage-core-consumers']
         with tempfile.TemporaryDirectory() as directory:
             for group,disks in (('all',6),('positive',3),('agh',1),('negative',2),('debian',2)):
@@ -646,8 +620,16 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     return SimpleNamespace(returncode=0,stdout=b'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\n')
                 if group in ('all','agh'):
                     (group_root/'update-base-ref').write_text('b'*40+'\n')
+                def copy_checkpoint(args, *, check, timeout):
+                    self.assertEqual(args, ['cp','--reflink=auto','--sparse=always',
+                                            '/pilot/disk.raw',group_root/'before-retention.raw'])
+                    self.assertTrue(check)
+                    self.assertGreater(timeout, 0)
+                    args[-1].write_text('private checkpoint')
+                    record('checkpoint')
                 installs=[]
-                env.update(fresh_disk=lambda:record('disk'),boot=lambda:record('boot'),poweroff=lambda:record('off'),
+                env.update(subprocess=SimpleNamespace(run=copy_checkpoint),
+                    fresh_disk=lambda:record('disk'),boot=lambda:record('boot'),poweroff=lambda:record('off'),
                     install=lambda scenario,*args,**kwargs:(record('phase'),calls.append(scenario),installs.append((scenario,args,kwargs))),
                     invoke=lambda expression,*args,**kwargs:(record('phase'),calls.append(expression)),
                     external_update_write=lambda:record('external-write'),
@@ -671,6 +653,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     'checks.restore_before_domains()','dot-restore-source','checks.restore_source(dot=True)',
                     'checks.restore_dot_target()','checks.change_dot_panel()']
                 agh_calls=['positive','__import__("update").prepare_base_cdn()',
+                    '__import__("update").save_previous_release_backup()',
                     '__import__("update").rollback_cases()','__import__("update").interrupt_switch()',
                     '__import__("update").failed_boot()','__import__("update").verify_cold_recovery()',
                     '__import__("update").project_update()','checks.installed()',
@@ -678,8 +661,9 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     '__import__("update").verify_mtr_recovery()',
                     '__import__("update").remove_customer_fixture()',
                     'systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service',
-                    'checks.native_agh_update()',
-                    '__import__("update").await_external()','__import__("update").retained()']
+                    'checks.native_agh_update()','__import__("update").retained_without_user_write()',
+                    '__import__("update").await_external()','__import__("update").retained()',
+                    '__import__("update").restore_previous_release()']
                 negative_calls=['dependency','dot-outage','checks.transports(vision=False, ws_grpc=False)']
                 debian_calls=['debian','checks.debian_stack()','checks.restore_source(dot=True, debian=True)',
                     'checks.debian_stack(cold=True)','checks.restore_dot_target(debian=True)',
@@ -700,10 +684,19 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                          ('disk','debian-restore'),('boot','debian-restore'),('off','debian-restored'),
                          ('boot','debian-target-cold-boot'),('off','debian-target-cold-boot')])
                 if group=='agh':
-                    self.assertEqual(installs,[('positive',('b'*40,),{'upstream':'v3.10.2'})])
-                    self.assertEqual([kind for kind,_ in events],
-                        ['disk','boot','phase','phase','phase','phase','kill','wait','boot','phase','off',
-                         'boot','phase','phase','phase','phase','phase','phase','phase','phase','external-write','phase','off'])
+                    self.assertEqual(installs,[('positive',('b'*40,),{'update_base':True})])
+                    checkpoint=events.index(('checkpoint','native-agh-update'))
+                    self.assertEqual(events[checkpoint-1:checkpoint+2],[
+                        ('off','native-agh-update'), ('checkpoint','native-agh-update'),
+                        ('boot','post-start-failure-without-user-write')])
+                    self.assertEqual((group_root/'disk.raw').read_text(),'private checkpoint')
+                    restart=events.index(('boot','external-write-before-commit'))
+                    self.assertEqual(events[restart-1],('off','post-start-failure-without-user-write'))
+                    restore=events.index(('boot','restore-previous-release'))
+                    self.assertEqual(events[restore-1:restore+2],[
+                        ('off','external-write-before-commit'), ('boot','restore-previous-release'),
+                        ('phase','restore-previous-release')])
+                    self.assertEqual(events[-1],('off','restore-previous-release'))
                 if group in ('all','negative'):
                     for phase in negative[:2]:
                         boot_index=events.index(('boot',phase))

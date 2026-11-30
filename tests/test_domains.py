@@ -357,14 +357,12 @@ curl() {
     cp "$REPOSITORY/${url#https://fixture/}" "$target"
 }
 '''
-            names = ('check_certificate_identity', 'check_webroot_lineage', 'check_no_legacy_certbot_cron',
-                     'check_acme_http', 'check_certificate_renewal', 'render_certificate_hook',
-                     'check_xray_runtime', 'check_configured_xray_runtime', 'check_installation',
-                     'check_awg_reinstall_owner', 'ui_text', 'msg_err', 'render_adguard_dot','render_hysteria_cover')
-            body += '\n'.join(function(name) for name in names)+'\n'+source+'\nprepare_domains_tools\n'
+            body = 'source "$REPOSITORY/x-ui-latest.sh"\n' + body
+            body += source + '\nprepare_domains_tools\nbash "$DOMAINS_STAGE/checks.sh" baseline\n'
             result = subprocess.run(['bash', '-c', body], capture_output=True, text=True,
                                     env={**os.environ, 'REPOSITORY': str(ROOT)})
             self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+            self.assertEqual(json.loads(result.stdout), baseline())
 
     def test_hysteria_static_backend_unknown_objects_refuse_before_backup(self):
         for fault in ('root','proxy','host','backup','primary','link'):

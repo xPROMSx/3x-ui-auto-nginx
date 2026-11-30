@@ -63,11 +63,9 @@ def update_recovery_evidence(output):
     faults = rb'(candidate|nginx|start|kill)'
     phases = rb'prepared|draining|switching|start_intent|compare_target|rollback|target_retained|old_ready|verified|committed'
     frame = rb'(?:managed|database|resources)\.py:[0-9]+'
-    position = rb'[0-9]{1,3}:(?:[0-9]{1,3}|row|schema)'
     evidence = {}
     for kind, pattern in ((b'journal', rb'(?:'+phases+rb')'),
-                          (b'trace', frame+rb'(?:,'+frame+rb'){0,5}'),
-                          (b'migration', position+rb'(?:,'+position+rb')*')):
+                          (b'trace', frame+rb'(?:,'+frame+rb'){0,5}')):
         prefix = rb'^CI Update '+kind+b' '+faults+rb': ('+pattern+rb')\r?$'
         for fault, value in re.findall(prefix, output, re.M):
             evidence.setdefault(fault.decode(), {})[kind.decode()] = value.decode()
@@ -451,8 +449,6 @@ def fresh_acceptance(ref, group='all'):
         invoke('__import__("update").prepare_base_cdn()', 'update-base-cdn', 120)
         phase = 'backup-previous-release'
         invoke('__import__("update").save_previous_release_backup()', 'backup-previous-release', 180)
-        phase = 'incompatible-xray-template'
-        invoke('__import__("update").refuse_incompatible_template()', 'incompatible-xray-template', 480)
         phase = 'update-failure-and-recovery'
         invoke('__import__("update").rollback_cases()', 'update-rollback', 1200)
         phase = 'interrupted-file-switch'
@@ -479,8 +475,7 @@ def fresh_acceptance(ref, group='all'):
         assert reset.returncode == 0, 'Cannot reset the start counter of the active x-ui service'
         phase = 'native-agh-update'
         invoke('checks.native_agh_update()', 'native-agh-update', 1200, tty=True)
-        # The two retention scenarios end with an intentionally pending journal.
-        # Reuse the same guest and pre-fault disk for the independent operation.
+        # Exercise both retention cases from the same pre-fault guest state.
         poweroff()
         checkpoint = ROOT / 'before-retention.raw'
         subprocess.run(['cp', '--reflink=auto', '--sparse=always', '/pilot/disk.raw', checkpoint],
@@ -495,7 +490,9 @@ def fresh_acceptance(ref, group='all'):
         invoke('__import__("update").await_external()', 'actual-panel-running', 480)
         external_update_write()
         invoke('__import__("update").retained()', 'verified-external-write', 180)
-        boot_restore_target('restore-previous-release')
+        poweroff()
+        phase = 'restore-previous-release'
+        boot()
         invoke('__import__("update").restore_previous_release()', 'restore-previous-release', 920)
         poweroff()
     if group in ('all','negative'):

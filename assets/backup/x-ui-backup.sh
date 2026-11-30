@@ -2698,6 +2698,9 @@ cmd_restore() {
         fi
     done
     snapshot_restore_target
+    if [[ -f "$ROLLBACK_DIR/files$DB" ]]; then
+        sync -f -- "$ROLLBACK_DIR" || die 'Cannot synchronize the snapshot of the current installation.'
+    fi
     RESTORE_MUTATED=1
     cleanup_adguard || die 'Cannot clean target AdGuard Home; core state was not replaced.'
     stage 'Stopping services and restoring managed state'
@@ -2731,7 +2734,20 @@ cmd_restore() {
     check_health
     trap cleanup EXIT
     RESTORE_RECOVERY=0 RESTORE_MUTATED=0
-    rm -rf -- "$ROLLBACK_DIR"
+    if [[ -f "$ROLLBACK_DIR/files$DB" ]]; then
+        local previous="$BACKUP_STORE/.previous-${ROLLBACK_DIR##*/.rollback-}"
+        if mv -T -- "$ROLLBACK_DIR" "$previous"; then
+            ROLLBACK_DIR=$previous
+            sync -f -- "$BACKUP_STORE" || warn 'Could not synchronize the retained snapshot directory name.'
+        fi
+        if [[ ${XUI_RESTORE_LANG:-en} == ru ]]; then
+            ok "Снимок заменённой установки сохранён в $ROLLBACK_DIR"
+        else
+            ok "Snapshot of the replaced installation retained at $ROLLBACK_DIR"
+        fi
+    else
+        rm -rf -- "$ROLLBACK_DIR"
+    fi
     ROLLBACK_DIR=''
     tune_conntrack || warn 'Conntrack: shared tuning helper could not run.'
     printf '\nRestore completed successfully.\n'

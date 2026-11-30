@@ -5131,6 +5131,19 @@ update_fail() {
 update_action() (
     (( EUID == 0 )) || { update_fail "$(ui_text 'Run Update as root.' 'Запустите обновление от root.')"; exit 1; }
     local manifest=/etc/x-ui/auto-nginx-managed.json answer base=/var/lib/3x-ui-auto-nginx stage status=0
+    if [[ -L "$base/update/source" ]] && python3 -I -c '
+import json, sys
+with open(sys.argv[1]) as file:
+    journal = json.load(file)
+sys.exit((journal.get("operation"), journal.get("phase")) != ("update", "target_retained"))
+' "$base/change-domains/journal.json" 2>/dev/null; then
+        ui_wrap '' "$(ui_text 'The failed Update kept the target installation. Closing it preserves the current database and binaries and opens Backup and Restore.' 'После неудачного Update сохранена целевая установка. Закрытие сохранит текущую базу с бинарниками и откроет доступ к Backup и Restore.')"
+        ui_note 'Type YES to close the failed Update: ' 'Введите YES, чтобы закрыть неудачный Update: '
+        IFS= read -r answer || exit 0
+        [[ "$answer" == YES ]] || exit 0
+        UI_LANG="$UI_LANG" bash "$base/update/source/assets/update/driver.sh" close-retained
+        exit $?
+    fi
     if ! python3 -I - "$manifest" 2>/dev/null <<'PYCOMPAT'
 import json, pathlib, sys
 try:

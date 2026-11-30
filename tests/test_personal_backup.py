@@ -1402,6 +1402,26 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
         self.assertEqual(json.loads((self.root / 'services.json').read_text())['x-ui'], 'active')
         self.assertEqual(self.run_tool('list').returncode, 0)
 
+    def test_same_host_restore_keeps_existing_cutover_snapshots(self):
+        archive = self.backup()
+        database = self.path('/etc/x-ui/x-ui.db')
+        store = self.path('/var/backups/x-ui')
+        previous = set(store.glob('.previous-*'))
+        for value in ('first-late-write', 'second-late-write'):
+            with sqlite3.connect(database) as db:
+                db.execute("INSERT INTO settings(key,value) VALUES('restore-fixture',?)", (value,))
+            result = self.run_tool('restore', archive)
+            self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+            kept, = set(store.glob('.previous-*')) - previous
+            previous.add(kept)
+            self.assertEqual(kept.stat().st_mode & 0o777, 0o700)
+            with sqlite3.connect(kept / 'files/etc/x-ui/x-ui.db') as db:
+                self.assertEqual(db.execute("SELECT value FROM settings WHERE key='restore-fixture'").fetchone(),
+                                 (value,))
+            with sqlite3.connect(database) as db:
+                self.assertIsNone(db.execute("SELECT value FROM settings WHERE key='restore-fixture'").fetchone())
+        self.assertEqual(set(store.glob('.previous-*')), previous)
+
     def test_service_states_survive_backup_and_repeated_restore(self):
         for service, active, enabled in (('x-ui','inactive',True), ('x-ui','active',False),
                 ('x-ui','failed',False), ('nginx','inactive',False),

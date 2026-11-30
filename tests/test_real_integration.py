@@ -731,6 +731,17 @@ EOF
                 stop(server);stop(nginx)
         self.passed.append('REALITY xver 0/1 native handshake / TLS fallback / trusted source / forged PROXY')
 
+    def test_native_migration_cli_does_not_signal_success_on_corrupt_database(self):
+        folder = self.root / 'corrupt-migration'
+        folder.mkdir(mode=0o700)
+        (folder / 'x-ui.db').write_bytes(b'not a SQLite database')
+        result = subprocess.run(
+            [self.xui, 'setting', '-show'], cwd=self.root, capture_output=True, timeout=30,
+            env={**os.environ, 'XUI_DB_TYPE':'sqlite', 'XUI_DB_FOLDER':str(folder),
+                 'XUI_BIN_FOLDER':str(self.root/'bin'), 'XUI_LOG_FOLDER':str(folder)},
+        )
+        self.assertNotIn(b'current panel settings as follows:', result.stdout.splitlines())
+
     def test_domain_updates_preserve_native_schema_and_host_client_bindings(self):
         from test_integrated_features import helper
         domains=helper('domains');root=self.root/'native-domain-root';folder=root/'etc/x-ui';folder.mkdir(parents=True)

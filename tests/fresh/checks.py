@@ -1002,6 +1002,12 @@ def change_domains(single=False, panel_target='panel-next.example.test'):
                 elif key=='address' and previous['inbound_id'] in [roles[n] for n in ('reality','ws','grpc','xhttp')]:
                     assert current[key]==new_panel
                 else:assert previous[key]==current[key],'Host ID, metadata or v3.11 field changed'
+        changed_roles = set()
+        if new_panel != panel:
+            changed_roles.update(('ws','grpc','amneziawg'))
+        if new_reality != reality:
+            changed_roles.update(('reality','hysteria2'))
+        changed_inbounds = {roles[role] for role in changed_roles if role in roles}
         for previous,current in zip(before['inbounds'],after['inbounds']):
             for key in previous:
                 if key in ('up','down'):
@@ -1027,9 +1033,11 @@ def change_domains(single=False, panel_target='panel-next.example.test'):
                             for item in stream['tlsSettings']['certificates']:
                                 item.pop('certificateFile');item.pop('keyFile')
                     assert old_stream==new_stream,'Unrelated transport or private key settings changed'
+                elif key=='snapshot_revision' and previous['id'] in changed_inbounds:
+                    assert current[key] and current[key]!=previous[key], 'Changed inbound revision was not renewed'
                 elif key=='share_addr' and previous['id']==roles['amneziawg']:
                     assert current[key]==new_panel
-                else:assert previous[key]==current[key],'Inbound identity/configuration changed'
+                else:assert previous[key]==current[key],'Unexpected inbound field change: '+key
         marker=json.loads(Path('/etc/x-ui/auto-nginx-managed.json').read_text())
         assert marker['domains']==dict(panel=new_panel,reality=new_reality,vision='vision.example.test')
         assert marker['inbound_roles']==roles and not Path('/var/lib/3x-ui-auto-nginx/change-domains/journal.json').exists()
