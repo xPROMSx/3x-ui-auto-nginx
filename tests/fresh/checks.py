@@ -1185,9 +1185,14 @@ def _native_agh_update():
         if hashlib.sha256(image).digest()==expected80: break
         time.sleep(.05)
     else: raise AssertionError('Native AGH updater did not exec official .80')
-    assert int(run('systemctl','show','AdGuardHome','-p','MainPID','--value'))==pid
     private_command('signed-updated-health',['bash','-c',
-        'source /usr/local/lib/3x-ui-pro/managed-adguard.sh; agh_config && agh_unit && agh_health && agh_dns_probe'])
+        'source /usr/local/lib/3x-ui-pro/managed-adguard.sh; '
+        'agh_config && agh_unit || exit 1; '
+        # The new executable can already be visible before AGH binds DNS.
+        'deadline=$((SECONDS + 15)); until agh_listeners 2>/dev/null; do '
+        '(( SECONDS < deadline )) || { echo "Updated AGH listeners not ready"; exit 1; }; '
+        'sleep 0.1; done; agh_health && agh_dns_probe'])
+    assert int(run('systemctl','show','AdGuardHome','-p','MainPID','--value'))==pid
     # This archive deliberately contains disabled core inbounds. AGH's signed
     # health gate above checks its real listeners/DNS/DoH; preserve Disable
     # here. The final Restore consumer phase explicitly enables core roles and

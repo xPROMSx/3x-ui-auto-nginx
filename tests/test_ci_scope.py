@@ -549,6 +549,52 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         self.assertTrue(touched.exists())
         self.assertEqual(env['LIMIT'].read_text(), 'invalid_directive;\n')
 
+    def test_retained_recovery_requires_a_current_completed_onfailure_unit(self):
+        import ast
+        from types import SimpleNamespace
+
+        tree = ast.parse((ROOT/'tests/fresh/update.py').read_text())
+        helper = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                      and node.name == 'wait_for_retained_recovery')
+        code = compile(ast.Module(body=[helper], type_ignores=[]), 'update.py', 'exec')
+
+        def state(active, finished, pid=0, exit_code=1):
+            return (f'ActiveState={active}\nExecMainExitTimestampMonotonic={finished}\n'
+                    f'MainPID={pid}\nExecMainStatus={exit_code}\nResult=exit-code\n')
+
+        states = iter((state('failed', 20), state('activating', 0, pid=123), state('failed', 50)))
+        sleeps = []
+        env = dict(checks=SimpleNamespace(run=lambda *args: next(states)),
+                   time=SimpleNamespace(monotonic=lambda: 0, sleep=sleeps.append))
+        exec(code, env)
+        env['wait_for_retained_recovery'](42)
+        self.assertEqual(sleeps, [0.1, 0.1])
+        env['checks'].run = lambda *args: state('failed', 50, exit_code=75)
+        with self.assertRaisesRegex(AssertionError, '75'):
+            env['wait_for_retained_recovery'](42)
+
+    def test_agh_native_update_waits_for_listeners_before_health(self):
+        import ast
+
+        tree = ast.parse((ROOT/'tests/fresh/checks.py').read_text())
+        call = next(node for node in ast.walk(tree)
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id == 'private_command' and isinstance(node.args[0], ast.Constant)
+                    and node.args[0].value == 'signed-updated-health')
+        command = ast.literal_eval(call.args[1])
+        with tempfile.TemporaryDirectory() as directory:
+            helper = Path(directory)/'managed-adguard.sh'
+            helper.write_text(
+                'tries=0\nagh_config() { return 0; }\nagh_unit() { return 0; }\n'
+                'agh_listeners() { tries=$((tries + 1)); echo listener; (( tries == 2 )); }\n'
+                'agh_health() { echo health; (( tries == 2 )); }\n'
+                'agh_dns_probe() { echo dns; }\n'
+            )
+            command[-1] = command[-1].replace('/usr/local/lib/3x-ui-pro/managed-adguard.sh', str(helper))
+            result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.splitlines(), ['listener', 'listener', 'health', 'dns'])
+
     def test_native_agh_failure_reports_only_the_current_operation(self):
         import ast
         import contextlib
