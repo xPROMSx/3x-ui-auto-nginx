@@ -1632,7 +1632,9 @@ check_panel_listener() {
     local port pid listeners attempt
     port=$(sqlite3 "$DB" "SELECT value FROM settings WHERE key='webPort';") || return 1
     [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port > 0 && 10#$port <= 65535 )) || return 1
-    for attempt in {1..10}; do
+    # Type=simple becomes active before native SQLite initialization and listen.
+    # Give the panel the same 15-second startup window as Update.
+    for attempt in {1..30}; do
         pid=$(systemctl show -p MainPID --value x-ui) || return 1
         if [[ "$pid" =~ ^[0-9]+$ && "$pid" -gt 1 && $(readlink -f "/proc/$pid/exe") == /usr/local/x-ui/x-ui ]]; then
             listeners=$(ss -H -ltnp "sport = :$port") || return 1

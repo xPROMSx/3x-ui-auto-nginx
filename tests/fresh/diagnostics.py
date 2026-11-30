@@ -86,6 +86,41 @@ def restore_failure(text):
     return stage, reason
 
 
+PANEL_RESTORE_EVENTS = {
+    'panel-start': 'Started x-ui.service',
+    'panel-stop': 'Stopping x-ui.service',
+    'panel-exit': 'x-ui.service: Main process exited',
+    'panel-start-limit': 'x-ui.service: Start request repeated too quickly',
+    'panel-web-listener': 'Web server running HTTP',
+    'sqlite-lock': 'database is locked',
+    'panel-db-error': 'Error initializing database:',
+    'panel-web-error': 'Error starting web server:',
+    'panel-sub-error': 'Error starting sub server:',
+    'certbot-start': 'Starting certbot.service',
+}
+
+
+def panel_restore_events(output):
+    events = []
+    first = None
+    for line in output.splitlines():
+        try:
+            entry = json.loads(line)
+            timestamp = int(entry['__MONOTONIC_TIMESTAMP'])
+            message = entry['MESSAGE']
+        except (ValueError, KeyError, TypeError):
+            continue
+        if not isinstance(message, str):
+            continue
+        for event, marker in PANEL_RESTORE_EVENTS.items():
+            if marker in message:
+                if first is None:
+                    first = timestamp
+                events.append((event, (timestamp - first) // 1000))
+                break
+    return events[-24:]
+
+
 def update_base_failure(output):
     """Classify known installer messages without publishing the private log."""
     lines = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', output).splitlines()

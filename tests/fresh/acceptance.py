@@ -15,7 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from kvm import preflight
 
 from diagnostics import VISION_STAGES, domain_failure, vision_detail, api_restart_metrics, api_restart_nginx_errors
-from diagnostics import dot_restore_package_report, public_service_diagnostics, restore_failure, update_base_failure
+from diagnostics import (
+    PANEL_RESTORE_EVENTS, dot_restore_package_report, public_service_diagnostics, restore_failure, update_base_failure,
+)
 
 ROOT = Path('/pilot')
 REPO = Path('/repo')
@@ -166,12 +168,16 @@ def invoke(expression, result_name, timeout=180, tty=False):
         report[phase+'_dns_probes'] = probes
     if result.returncode:
         failure_location(result.stdout+result.stderr)
-        if phase == 'restore-before-domains':
+        if phase in ('restore-before-domains', 'native-agh-update'):
             private = ssh('cat /root/pilot/restore-before-domains.private.log', 15)
             if private.returncode == 0:
                 stage, reason = restore_failure(private.stdout.decode(errors='replace'))
                 report['restore_before_domains_failure'] = dict(stage=stage, reason=reason)
                 print(f'Pre-Change Domains Restore failure: {stage} / {reason}', flush=True)
+            for event, milliseconds in re.findall(rb'^CI Restore service event: ([a-z-]+) ([0-9]{1,7})\r?$',
+                                                   result.stdout, re.M):
+                if event.decode() in PANEL_RESTORE_EVENTS:
+                    print(f'Restore service event: {event.decode()} +{int(milliseconds)}ms', flush=True)
         if phase == 'native-agh-update':
             for detail in public_service_diagnostics(result.stdout+result.stderr):
                 print(phase+' '+detail, flush=True)

@@ -1,5 +1,5 @@
 """Installed-stack, Backup UI and actual subscription consumer checks in the guest."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import base64
 import hashlib
 import http.client
@@ -23,7 +23,9 @@ from urllib.parse import parse_qs, urlsplit
 import uuid
 import ssl
 
-from diagnostics import agh_listener_diagnostics, dot_restore_package_counts, probe_dns, restore_failure, validate_dns
+from diagnostics import (
+    agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns,
+)
 
 ROOT = Path('/root/pilot')
 os.umask(0o077)
@@ -1252,11 +1254,21 @@ def restore_before_domains():
     env={**os.environ,**json.loads((ROOT/'environment.json').read_text())}
     log=ROOT/'restore-before-domains.private.log'
     run('sysctl', '-q', '-w', 'net.netfilter.nf_conntrack_max=7680')
+    started = int(time.time())
     with log.open('wb',buffering=0) as output:
         result=subprocess.run(['bash','-c','source "$1"; backup_action restore','fixture',str(ROOT/'x-ui-latest.sh')],
                               input=(str(archive)+'\nn\nn\nYES\n').encode(),stdout=output,stderr=subprocess.STDOUT,
                               env=env,timeout=480)
         os.fsync(output.fileno())
+    if result.returncode:
+        with suppress(OSError, subprocess.TimeoutExpired):
+            events = subprocess.run(
+                ['journalctl', '--since', f'@{started}', '-u', 'x-ui', '-u', 'certbot.service',
+                 '-o', 'json', '--no-pager', '-n', '200'],
+                capture_output=True, timeout=10,
+            )
+            for event, milliseconds in panel_restore_events(events.stdout):
+                print(f'CI Restore service event: {event} {milliseconds}', flush=True)
     assert result.returncode==0,'Pre-Change Domains Restore failed; private log retained'
     assert 'Restore: SUCCESS' in log.read_text() and 'Overall: SUCCESS' in log.read_text()
     assert int(run('sysctl', '-n', 'net.netfilter.nf_conntrack_max')) >= 131072

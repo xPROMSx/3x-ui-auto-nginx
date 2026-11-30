@@ -196,6 +196,11 @@ if name == 'systemctl':
                 (root / 'etc/x-ui/x-ui.db').write_bytes(b'corrupt')
 elif name == 'ss':
     if '-ltnp' in args:
+        if os.environ.get('PANEL_LISTENER') == 'delayed':
+            probes = sum(json.loads(line)[:3] == ['ss', '-H', '-ltnp']
+                         for line in (root/'commands').read_text().splitlines())
+            if probes <= 10:
+                sys.exit(0)
         if os.environ.get('PANEL_LISTENER') != 'missing':
             address = '0.0.0.0' if os.environ.get('PANEL_LISTENER') == 'public' else '127.0.0.1'
             pid = 99999 if os.environ.get('PANEL_LISTENER') == 'foreign' else 54321
@@ -1699,6 +1704,10 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn('Previous managed state/service states restored and checked', result.stderr)
                 self.assertEqual(self.path('/etc/x-ui/target-marker').read_text(), 'previous target')
+        (self.root/'commands').write_text('')
+        result = self.run_tool('restore', archive, PANEL_LISTENER='delayed')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(sum(call[:3] == ['ss', '-H', '-ltnp'] for call in self.commands()), 11)
         states = json.loads((self.root/'services.json').read_text())
         states['x-ui'] = 'inactive'
         (self.root/'services.json').write_text(json.dumps(states))

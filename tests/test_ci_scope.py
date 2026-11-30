@@ -365,6 +365,13 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
             ('archive', 'retained-lineage'))
         self.assertEqual(diagnostics.restore_failure(
             '==> ' + secret + '\nValueError: ' + secret), ('unknown', 'unknown'))
+        events = [dict(__MONOTONIC_TIMESTAMP=when, MESSAGE=message) for when, message in (
+            ('9000000', 'Started x-ui.service - x-ui Service.'),
+            ('9200000', secret),
+            ('14500000', 'Web server running HTTPS on ' + secret),
+        )]
+        self.assertEqual(diagnostics.panel_restore_events('\n'.join(map(json.dumps, events))),
+                         [('panel-start', 0), ('panel-web-listener', 5500)])
         self.assertEqual(counts, dict(apt_404=1, apt_failed_to_fetch=2, apt_unable_to_locate=1,
                                       apt_lock_held=1, dpkg_error=1, timeout=1))
         line = 'DoT Restore package diagnostics: 1 ' + ' '.join(map(str, counts.values()))
