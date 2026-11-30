@@ -1,4 +1,5 @@
 """Installed-stack, Backup UI and actual subscription consumer checks in the guest."""
+from contextlib import contextmanager
 import base64
 import hashlib
 import http.client
@@ -810,6 +811,20 @@ def search_domain_regression():
     return {'tech0_old_RED':True,'tech0_current_GREEN':True}
 
 
+@contextmanager
+def certbot_saved_lineage():
+    # The guest uses a global server override for issuance. With two accounts,
+    # renewal needs to take both the server and the account from the lineage.
+    config = Path('/etc/letsencrypt/cli.ini')
+    original = config.read_bytes()
+    assert original == b'server = https://10.0.2.2:14000/dir\n'
+    try:
+        config.write_bytes(b'')
+        yield
+    finally:
+        config.write_bytes(original)
+
+
 def renewal():
     from configobj import ConfigObj
     core_enable(False,names=('reality',))
@@ -817,9 +832,6 @@ def renewal():
                     ('panel.example.test','reality.example.test','vision.example.test')]
     before = [run('openssl','x509','-in',str(cert),'-noout','-serial') for cert in certificates]
     server = 'https://10.0.2.2:14000/dir'
-    config = Path('/etc/letsencrypt/cli.ini')
-    original = config.read_bytes()
-    assert original == f'server = {server}\n'.encode()
     lineages = set(Path('/etc/letsencrypt/renewal').glob('*.conf'))
     assert {path.stem for path in lineages} == {cert.parent.name for cert in certificates}
     accounts = {}
@@ -828,13 +840,9 @@ def renewal():
         assert params['server'] == server and params['account']
         accounts[path] = params['account']
 
-    # A global server override makes Certbot skip the account saved in the lineage.
-    try:
-        config.write_bytes(b'')
+    with certbot_saved_lineage():
         result = subprocess.run(['certbot','renew','--force-renewal','--non-interactive','--no-random-sleep-on-renew'],
                                 capture_output=True,timeout=180)
-    finally:
-        config.write_bytes(original)
     (ROOT/'renewal.private.log').write_bytes(result.stdout+result.stderr)
     assert result.returncode == 0, 'Installed Certbot renewal/deploy hooks failed'
     for path, account in accounts.items():

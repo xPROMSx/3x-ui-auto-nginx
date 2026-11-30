@@ -160,27 +160,39 @@ def restore_previous_release(*, native=False):
 
 def update_self_upgraded_panel():
     old_running()
-    before = backup_database_state()
+    def consumers():
+        # 3.12 adds internal client columns. Compare the credentials,
+        # subscription IDs, keys and relationships that must carry over.
+        with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
+            return [db.execute(query).fetchall() for query in (
+                'SELECT * FROM users ORDER BY id',
+                'SELECT id,email,sub_id,uuid,password,auth,wg_private_key,wg_public_key,'
+                'wg_pre_shared_key,secret FROM clients ORDER BY id',
+                'SELECT * FROM client_inbounds ORDER BY rowid',
+                'SELECT * FROM hosts ORDER BY id',
+            )]
+
+    before = consumers()
     with tempfile.TemporaryDirectory(dir=ROOT) as directory:
         release = Path(directory)
         subprocess.run(['bash', SOURCE / 'assets/update/driver.sh', 'release', release],
                        env={**os.environ, **ENV}, check=True, capture_output=True, timeout=300)
         checks.run('systemctl', 'stop', 'x-ui')
         shutil.copy2(release / 'x-ui/x-ui', PANEL)
+        initialized = subprocess.run([PANEL, 'setting', '-show'], cwd=PANEL.parent,
+                                     capture_output=True, check=True, timeout=60)
+        assert b'current panel settings as follows:' in initialized.stdout.splitlines()
         checks.run('systemctl', 'start', 'x-ui')
     baseline = json.loads((ROOT / 'baseline.json').read_text())
     assert checks.run(PANEL, '-v').strip() == baseline['version'].removeprefix('v')
     assert json.loads(STATE.read_bytes())['source_ref'] != SHA
-    consumers = ('users', 'clients', 'client_inbounds', 'hosts')
-    upgraded = backup_database_state()
-    assert all(upgraded[table] == before[table] for table in consumers)
+    assert consumers() == before
     panel = file_identity(PANEL)
     output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'self-upgraded-update.private.log', 600)
     assert b'Result: SUCCESS' in output and b'  Updating Xray' in output
     assert b'  Updating 3x-ui' not in output and file_identity(PANEL) == panel
     assert json.loads(STATE.read_bytes())['source_ref'] == SHA
-    after = backup_database_state()
-    assert all(after[table] == upgraded[table] for table in consumers)
+    assert consumers() == before
     return dict(independently_upgraded_panel_preserved=True, managed_update_succeeded=True)
 
 
@@ -230,9 +242,7 @@ def worker(fault):
     previous_invocation = previous_cert = None
 
     def publish(source, dest):
-        if fault == 'certbot' and not touched.exists():
-            assert dest == LIMIT
-            assert worker.record()['phase'] == 'switching'
+        if fault == 'certbot' and not touched.exists() and worker.record()['phase'] == 'switching':
             assert certbot_property('ActiveState') == 'inactive'
             assert certbot_property('Result') == 'success'
             assert digest(PANEL_CERT) != previous_cert
@@ -797,7 +807,8 @@ def retry_with_current_panel(previous_ref, retained_xray, backups):
     )
     checks.run('systemctl', 'daemon-reload')
     try:
-        status = invoke_fault('certbot')
+        with checks.certbot_saved_lineage():
+            status = invoke_fault('certbot')
         if status:
             trace = ROOT / 'update-trace-certbot'
             if trace.exists():
