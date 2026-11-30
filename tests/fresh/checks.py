@@ -785,8 +785,11 @@ def amneziawg():
                         response = subprocess.run(['curl','-q','-fsS','--noproxy','',
                             '--proxy',f'socks5h://127.0.0.1:{socks}','--max-time','30',
                             'http://8.8.8.9:18081'+nonce],capture_output=True,timeout=40)
-                        assert response.returncode == 0 and response.stdout == ('FRESH-INSTALL-'+nonce).encode(), \
-                            'Installed AWG did not transfer byte-exact origin response'
+                        expected = ('FRESH-INSTALL-'+nonce).encode()
+                        if response.returncode or response.stdout != expected:
+                            print(f'CI AWG transfer failure: curl={response.returncode} bytes={len(response.stdout)} '
+                                  f'expected={len(expected)} client-alive={int(process.poll() is None)}', flush=True)
+                            raise AssertionError('Installed AWG did not transfer byte-exact origin response')
                         results['AWG_payload'] = True
                     finally:
                         try: os.killpg(process.pid,signal.SIGTERM)
@@ -1086,6 +1089,8 @@ def _native_agh_update():
     def private_command(name,args,input=None,timeout=180):
         with (directory/(name+'.private.log')).open('wb') as log:
             result=subprocess.run(args,input=input,stdout=log,stderr=subprocess.STDOUT,env=env,timeout=timeout)
+        if result.returncode:
+            print(f'CI AGH operation failure: {name} {result.returncode}', flush=True)
         assert result.returncode==0,'AGH acceptance operation failed: '+name
     download('https://github.com/AdguardTeam/AdGuardHome/releases/download/v0.107.79/AdGuardHome_linux_amd64.tar.gz',
              directory/'legacy.tar.gz','c48f4a43000665484c5ec28177de11a004759b620dae8f77b2aabefc9ef3687f')
@@ -1261,6 +1266,7 @@ def restore_before_domains():
                               env=env,timeout=480)
         os.fsync(output.fileno())
     if result.returncode:
+        print('CI Pre-Change Domains Restore failed', flush=True)
         with suppress(OSError, subprocess.TimeoutExpired):
             events = subprocess.run(
                 ['journalctl', '--since', f'@{started}', '-u', 'x-ui', '-u', 'certbot.service',

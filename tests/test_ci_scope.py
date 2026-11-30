@@ -549,6 +549,52 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         self.assertTrue(touched.exists())
         self.assertEqual(env['LIMIT'].read_text(), 'invalid_directive;\n')
 
+    def test_native_agh_failure_reports_only_the_current_operation(self):
+        import ast
+        import contextlib
+        import io
+        import time
+
+        tree = ast.parse((ROOT/'tests/fresh/acceptance.py').read_text())
+        functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
+                     and node.name in ('invoke', 'failure_location')]
+        code = compile(ast.Module(body=functions, type_ignores=[]), 'acceptance.py', 'exec')
+        diagnostics = self.diagnostics()
+        restored = '/root/pilot/agh-update-acceptance/restore-historical.private.log'
+        stale = '/root/pilot/restore-before-domains.private.log'
+        with tempfile.TemporaryDirectory() as directory:
+            for name, expected in (('enable-repeat', []), ('restore-historical', [restored])):
+                with self.subTest(operation=name), contextlib.redirect_stdout(io.StringIO()) as output:
+                    read_logs = []
+
+                    def ssh(command, *args, **kwargs):
+                        if command.startswith('python3 -c'):
+                            return subprocess.CompletedProcess([], 1,
+                                f'CI AGH operation failure: {name} 7\r\n'.encode(), b'')
+                        if command in ('cat ' + stale, 'cat ' + restored):
+                            read_logs.append(command.removeprefix('cat '))
+                            return subprocess.CompletedProcess([], 0,
+                                b'==> Final checks\n[FAIL] private log contents\n', b'')
+                        return subprocess.CompletedProcess([], 1, b'', b'')
+
+                    env = dict(ROOT=Path(directory), phase='native-agh-update', report={}, ssh=ssh,
+                               re=re, time=time, REPO=ROOT,
+                               agh_operation_failure=diagnostics.agh_operation_failure,
+                               public_service_diagnostics=diagnostics.public_service_diagnostics,
+                               restore_failure=diagnostics.restore_failure)
+                    exec(code, env)
+                    with self.assertRaisesRegex(AssertionError, 'Guest phase failed'):
+                        env['invoke']('checks.native_agh_update()', 'native-agh-update')
+                    self.assertEqual(read_logs, expected)
+                    self.assertEqual(env['report']['agh_operation_failure'], dict(name=name, exit_code=7))
+                    self.assertIn(f'AGH operation failed: {name} exit=7', output.getvalue())
+                    self.assertNotIn('private log contents', output.getvalue())
+        self.assertIsNone(diagnostics.agh_operation_failure(b'CI AGH operation failure: unknown-command 11\n'))
+        awg = b'CI AWG transfer failure: curl=52 bytes=0 expected=35 client-alive=1'
+        self.assertEqual(diagnostics.awg_transfer_failure(awg + b'\r\n'),
+                         dict(curl_exit=52, body_bytes=0, expected_bytes=35, client_alive=True))
+        self.assertIsNone(diagnostics.awg_transfer_failure(awg + b' private payload\n'))
+
     def test_service_diagnostics_publish_only_unit_states_and_ports(self):
         from unittest.mock import patch
         diagnostics = self.diagnostics()

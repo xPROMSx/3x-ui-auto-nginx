@@ -16,7 +16,8 @@ from kvm import preflight
 
 from diagnostics import VISION_STAGES, domain_failure, vision_detail, api_restart_metrics, api_restart_nginx_errors
 from diagnostics import (
-    PANEL_RESTORE_EVENTS, dot_restore_package_report, public_service_diagnostics, restore_failure, update_base_failure,
+    PANEL_RESTORE_EVENTS, agh_operation_failure, awg_transfer_failure, dot_restore_package_report,
+    public_service_diagnostics, restore_failure, update_base_failure,
 )
 
 ROOT = Path('/pilot')
@@ -168,7 +169,8 @@ def invoke(expression, result_name, timeout=180, tty=False):
         report[phase+'_dns_probes'] = probes
     if result.returncode:
         failure_location(result.stdout+result.stderr)
-        if phase in ('restore-before-domains', 'native-agh-update'):
+        if (phase in ('restore-before-domains', 'native-agh-update')
+                and b'CI Pre-Change Domains Restore failed' in result.stdout.splitlines()):
             private = ssh('cat /root/pilot/restore-before-domains.private.log', 15)
             if private.returncode == 0:
                 stage, reason = restore_failure(private.stdout.decode(errors='replace'))
@@ -179,8 +181,23 @@ def invoke(expression, result_name, timeout=180, tty=False):
                 if event.decode() in PANEL_RESTORE_EVENTS:
                     print(f'Restore service event: {event.decode()} +{int(milliseconds)}ms', flush=True)
         if phase == 'native-agh-update':
+            failed_operation = agh_operation_failure(result.stdout)
+            if failed_operation:
+                name, code = failed_operation
+                report['agh_operation_failure'] = dict(name=name, exit_code=code)
+                print(f'AGH operation failed: {name} exit={code}', flush=True)
+                if name == 'restore-historical':
+                    historical = ssh('cat /root/pilot/agh-update-acceptance/restore-historical.private.log', 15)
+                    if historical.returncode == 0:
+                        stage, reason = restore_failure(historical.stdout.decode(errors='replace'))
+                        print(f'AGH historical Restore failure: {stage} / {reason}', flush=True)
             for detail in public_service_diagnostics(result.stdout+result.stderr):
                 print(phase+' '+detail, flush=True)
+        if b'CI AWG transfer failure:' in result.stdout:
+            awg = awg_transfer_failure(result.stdout)
+            if awg:
+                report['awg_transfer_failure'] = awg
+                print('AWG transfer failure:', awg, flush=True)
         if phase == 'dot-clean-target':
             failure = re.search(rb'^DoT Restore failure stage: (manager|preflight|packages|archive|replace|startup|health|unknown)\r?$', result.stdout, re.M)
             if failure:

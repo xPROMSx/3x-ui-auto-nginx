@@ -59,6 +59,28 @@ def public_service_diagnostics(output):
             yield match[1]
 
 
+def agh_operation_failure(output):
+    match = re.search(
+        rb'^CI AGH operation failure: '
+        rb'(enable-stopped|enable-first|enable-repeat|restore-historical|enable-after-restore|signed-updated-health)'
+        rb' (-?[0-9]{1,3})\r?$', output, re.M,
+    )
+    if match:
+        return match[1].decode(), int(match[2])
+    return None
+
+
+def awg_transfer_failure(output):
+    match = re.search(
+        rb'^CI AWG transfer failure: curl=(-?[0-9]{1,3}) bytes=([0-9]{1,8})'
+        rb' expected=([0-9]{1,8}) client-alive=([01])\r?$', output, re.M,
+    )
+    if match:
+        status, received, expected, running = map(int, match.groups())
+        return dict(curl_exit=status, body_bytes=received, expected_bytes=expected, client_alive=bool(running))
+    return None
+
+
 def restore_failure(text):
     stages = {
         'Restore preflight': 'preflight',
