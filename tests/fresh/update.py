@@ -125,7 +125,7 @@ def save_previous_release_backup():
     return dict(previous_release_backup_v3=True)
 
 
-def restore_previous_release():
+def restore_previous_release(*, native=False):
     assert PANEL.exists() and DB.exists() and not JOURNAL.exists()
     archive = Path((ROOT / 'restore-archive-path').read_text())
     expected = json.loads((ROOT / 'restore-expected.json').read_text())
@@ -147,12 +147,41 @@ def restore_previous_release():
     assert digest(saved / 'files' / XRAY.relative_to('/')) == current_xray
     with closing(sqlite3.connect((saved / 'files' / DB.relative_to('/')).as_uri() + '?mode=ro', uri=True)) as db:
         assert db.execute("SELECT value FROM settings WHERE key='lateRestoreFixture'").fetchone() == ('preserve',)
-        assert db.execute("SELECT count(*) FROM hosts WHERE remark='external-update-case'").fetchone() == (1,)
+        assert db.execute("SELECT count(*) FROM hosts WHERE remark='external-update-case'").fetchone() == (int(not native),)
+        if native:
+            template = db.execute("SELECT value FROM settings WHERE key='xrayTemplateConfig'").fetchone()[0]
+            assert any(outbound['tag'] == 'incompatible-vless' for outbound in json.loads(template)['outbounds'])
     for unit in ('x-ui', 'nginx', 'AdGuardHome', 'certbot.timer', 'ssh'):
         checks.run('systemctl', 'is-active', '--quiet', unit)
     checks.transports(positive_only=True)
     return dict(previous_release_restored_without_upgrade=True, clients_settings_triggers_preserved=True,
                 replaced_stack_and_late_writes_preserved=True)
+
+
+def update_self_upgraded_panel():
+    old_running()
+    before = backup_database_state()
+    with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+        release = Path(directory)
+        subprocess.run(['bash', SOURCE / 'assets/update/driver.sh', 'release', release],
+                       env={**os.environ, **ENV}, check=True, capture_output=True, timeout=300)
+        checks.run('systemctl', 'stop', 'x-ui')
+        shutil.copy2(release / 'x-ui/x-ui', PANEL)
+        checks.run('systemctl', 'start', 'x-ui')
+    baseline = json.loads((ROOT / 'baseline.json').read_text())
+    assert checks.run(PANEL, '-v').strip() == baseline['version'].removeprefix('v')
+    assert json.loads(STATE.read_bytes())['source_ref'] != SHA
+    consumers = ('users', 'clients', 'client_inbounds', 'hosts')
+    upgraded = backup_database_state()
+    assert all(upgraded[table] == before[table] for table in consumers)
+    panel = file_identity(PANEL)
+    output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'self-upgraded-update.private.log', 600)
+    assert b'Result: SUCCESS' in output and b'  Updating Xray' in output
+    assert b'  Updating 3x-ui' not in output and file_identity(PANEL) == panel
+    assert json.loads(STATE.read_bytes())['source_ref'] == SHA
+    after = backup_database_state()
+    assert all(after[table] == upgraded[table] for table in consumers)
+    return dict(independently_upgraded_panel_preserved=True, managed_update_succeeded=True)
 
 
 def invoke_fault(fault, *, background=False):
@@ -202,9 +231,12 @@ def worker(fault):
 
     def publish(source, dest):
         if fault == 'certbot' and not touched.exists():
-            assert dest == LIMIT and worker.record()['phase'] == 'switching'
-            assert certbot_property('ActiveState') == 'inactive' and certbot_property('Result') == 'success'
-            assert digest(PANEL_CERT) != previous_cert and invocation('x-ui') != previous_invocation
+            assert dest == LIMIT
+            assert worker.record()['phase'] == 'switching'
+            assert certbot_property('ActiveState') == 'inactive'
+            assert certbot_property('Result') == 'success'
+            assert digest(PANEL_CERT) != previous_cert
+            assert invocation('x-ui') != previous_invocation
             touched.touch()
         original(source, dest)
         if fault == 'nginx' or dest != LIMIT or touched.exists():
@@ -307,6 +339,8 @@ def worker(fault):
             # The exception text and arguments may contain private data.
             assets = SOURCE / 'assets'
             public = {assets / f'update/{name}.py' for name in ('managed', 'database', 'resources')}
+            if fault == 'certbot':
+                public.add(ROOT / 'update.py')
             frames = []
             for cause in (error, error.__cause__ or error.__context__):
                 if cause is None:
@@ -763,7 +797,12 @@ def retry_with_current_panel(previous_ref, retained_xray, backups):
     )
     checks.run('systemctl', 'daemon-reload')
     try:
-        assert invoke_fault('certbot') == 0
+        status = invoke_fault('certbot')
+        if status:
+            trace = ROOT / 'update-trace-certbot'
+            if trace.exists():
+                print('CI Update trace certbot: ' + trace.read_text(), flush=True)
+        assert status == 0
     finally:
         drop_in.unlink()
         checks.run('systemctl', 'daemon-reload')

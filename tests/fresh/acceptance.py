@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from kvm import preflight
 
 from diagnostics import VISION_STAGES, domain_failure, vision_detail, api_restart_metrics, api_restart_nginx_errors
-from diagnostics import dot_restore_package_report, public_service_diagnostics, update_base_failure
+from diagnostics import dot_restore_package_report, public_service_diagnostics, restore_failure, update_base_failure
 
 ROOT = Path('/pilot')
 REPO = Path('/repo')
@@ -60,9 +60,9 @@ def update_recovery_results(output):
 
 
 def update_recovery_evidence(output):
-    faults = rb'(candidate|nginx|start|kill)'
+    faults = rb'(candidate|nginx|start|kill|certbot)'
     phases = rb'prepared|draining|switching|start_intent|compare_target|rollback|target_retained|old_ready|verified|committed'
-    frame = rb'(?:managed|database|resources)\.py:[0-9]+'
+    frame = rb'(?:managed|database|resources|update)\.py:[0-9]+'
     evidence = {}
     for kind, pattern in ((b'journal', rb'(?:'+phases+rb')'),
                           (b'trace', frame+rb'(?:,'+frame+rb'){0,5}')):
@@ -146,6 +146,10 @@ def invoke(expression, result_name, timeout=180, tty=False):
         status = re.search(rb'^CI Update saved profile HTTP: ([1-5][0-9]{2})\r?$', result.stdout, re.M)
         if status:
             report['update_saved_profile_http'] = int(status[1])
+        evidence = update_recovery_evidence(result.stdout + result.stderr)
+        if 'certbot' in evidence:
+            report['update_certbot_failure'] = evidence['certbot']
+            print('Update Certbot failure:', evidence['certbot'], flush=True)
     diagnostics = ssh('cat /root/pilot/dns-diagnostics.jsonl', 15)
     if diagnostics.returncode == 0:
         probes = [json.loads(line) for line in diagnostics.stdout.splitlines()]
@@ -162,11 +166,17 @@ def invoke(expression, result_name, timeout=180, tty=False):
         report[phase+'_dns_probes'] = probes
     if result.returncode:
         failure_location(result.stdout+result.stderr)
+        if phase == 'restore-before-domains':
+            private = ssh('cat /root/pilot/restore-before-domains.private.log', 15)
+            if private.returncode == 0:
+                stage, reason = restore_failure(private.stdout.decode(errors='replace'))
+                report['restore_before_domains_failure'] = dict(stage=stage, reason=reason)
+                print(f'Pre-Change Domains Restore failure: {stage} / {reason}', flush=True)
         if phase == 'native-agh-update':
             for detail in public_service_diagnostics(result.stdout+result.stderr):
                 print(phase+' '+detail, flush=True)
         if phase == 'dot-clean-target':
-            failure = re.search(rb'^DoT Restore failure stage: (manager|preflight|packages|archive|replace|startup|unknown)\r?$', result.stdout, re.M)
+            failure = re.search(rb'^DoT Restore failure stage: (manager|preflight|packages|archive|replace|startup|health|unknown)\r?$', result.stdout, re.M)
             if failure:
                 report['dot_restore_failure_stage'] = failure[1].decode()
                 if failure[1] == b'packages':
@@ -483,6 +493,8 @@ def fresh_acceptance(ref, group='all'):
         phase = 'post-start-failure-without-user-write'
         boot()
         invoke('__import__("update").retained_without_user_write()', 'target-retained-idle', 520)
+        phase = 'restore-after-native-xray-failure'
+        invoke('__import__("update").restore_previous_release(native=True)', 'restore-after-native-xray-failure', 920)
         poweroff()
         checkpoint.replace(ROOT / 'disk.raw')
         phase = 'external-write-before-commit'
@@ -494,6 +506,8 @@ def fresh_acceptance(ref, group='all'):
         phase = 'restore-previous-release'
         boot()
         invoke('__import__("update").restore_previous_release()', 'restore-previous-release', 920)
+        phase = 'update-self-upgraded-panel'
+        invoke('__import__("update").update_self_upgraded_panel()', 'update-self-upgraded-panel', 720, tty=True)
         poweroff()
     if group in ('all','negative'):
         phase = 'mandatory-dependency-negative'

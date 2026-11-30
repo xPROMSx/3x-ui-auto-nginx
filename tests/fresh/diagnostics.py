@@ -59,6 +59,33 @@ def public_service_diagnostics(output):
             yield match[1]
 
 
+def restore_failure(text):
+    stages = {
+        'Restore preflight': 'preflight',
+        'Установка нужных программ / Installing required packages': 'packages',
+        'Проверка архива / Checking the archive': 'archive',
+        'Stopping services and restoring managed state': 'replace',
+        'Restoring saved service states': 'startup',
+        'Final checks': 'health',
+    }
+    seen = re.findall(r'^==> (.+)$', text, re.M)
+    stage = stages.get(seen[-1], 'unknown') if seen else 'manager'
+    causes = (
+        ('retained-lineage', 'Target Certbot lineage has no project ownership:'),
+        ('live-hook', 'Unowned target project deploy-hook.'),
+        ('certbot-account', 'Invalid/conflicting managed Certbot account metadata.'),
+        ('certbot-renewal', 'Certbot renewal is running or its state is unknown.'),
+        ('staged-core', 'Staged core validation failed;'),
+        ('snapshot-copy', 'Cannot copy rollback state:'),
+        ('snapshot-sync', 'Cannot synchronize the snapshot of the current installation.'),
+        ('nginx-config', 'nginx -t failed; nginx was not started.'),
+        ('panel-listener', 'Restored localhost panel listener is missing or has an unexpected owner'),
+        ('service-health', 'Restore failed mandatory health checks;'),
+    )
+    reason = next((label for label, message in causes if message in text), 'unknown')
+    return stage, reason
+
+
 def update_base_failure(output):
     """Classify known installer messages without publishing the private log."""
     lines = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', output).splitlines()

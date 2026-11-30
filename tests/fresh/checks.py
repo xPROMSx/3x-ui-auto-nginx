@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, urlsplit
 import uuid
 import ssl
 
-from diagnostics import agh_listener_diagnostics, dot_restore_package_counts, probe_dns, validate_dns
+from diagnostics import agh_listener_diagnostics, dot_restore_package_counts, probe_dns, restore_failure, validate_dns
 
 ROOT = Path('/root/pilot')
 os.umask(0o077)
@@ -230,13 +230,7 @@ def restore_dot_target(debian=False):
                                 stdout=output, stderr=subprocess.STDOUT, env=env, timeout=1500)
     text = log.read_text(errors='replace')
     if result.returncode:
-        stages = {'Restore preflight': 'preflight',
-                  'Установка нужных программ / Installing required packages': 'packages',
-                  'Проверка архива / Checking the archive': 'archive',
-                  'Stopping services and restoring managed state': 'replace',
-                  'Restoring saved service states': 'startup'}
-        seen = re.findall(r'^==> (.+)$', text, re.M)
-        stage = stages.get(seen[-1], 'unknown') if seen else 'manager'
+        stage, _ = restore_failure(text)
         print('DoT Restore failure stage: '+stage, flush=True)
         if stage == 'packages':
             counts = dot_restore_package_counts(text.rsplit('\n==> ', 1)[-1])

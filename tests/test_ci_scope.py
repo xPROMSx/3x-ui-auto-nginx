@@ -359,6 +359,12 @@ E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 11
 E: Sub-process /usr/bin/dpkg returned an error code (1)
 '''
         counts = diagnostics.dot_restore_package_counts(private)
+        self.assertEqual(diagnostics.restore_failure(
+            '==> Проверка архива / Checking the archive\n'
+            '[FAIL] Target Certbot lineage has no project ownership: ' + secret),
+            ('archive', 'retained-lineage'))
+        self.assertEqual(diagnostics.restore_failure(
+            '==> ' + secret + '\nValueError: ' + secret), ('unknown', 'unknown'))
         self.assertEqual(counts, dict(apt_404=1, apt_failed_to_fetch=2, apt_unable_to_locate=1,
                                       apt_lock_held=1, dpkg_error=1, timeout=1))
         line = 'DoT Restore package diagnostics: 1 ' + ' '.join(map(str, counts.values()))
@@ -508,6 +514,10 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         self.assertIn('Update recovery candidate: PASS',output.getvalue())
         self.assertIn('Update recovery nginx: FAIL',output.getvalue())
         self.assertIn('Update recovery start: NOT RUN',output.getvalue())
+        self.assertEqual(env['update_recovery_evidence'](
+            b'CI Update trace certbot: managed.py:700,update.py:209\n'
+            + f'CI Update journal certbot: {secret}\n'.encode()),
+            {'certbot': {'trace': 'managed.py:700,update.py:209'}})
         self.assertIn('Update recovery kill: NOT RUN',output.getvalue())
         self.assertNotIn(secret,output.getvalue())
 
@@ -607,7 +617,8 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
              'interrupted-file-switch','blocked-cold-recovery','update-after-cold-recovery',
              'project-update','project-update','project-update','mtr-start-intent-recovery',
              'mtr-start-intent-recovery','native-agh-update','post-start-failure-without-user-write',
-             'external-write-before-commit','external-write-before-commit','restore-previous-release']
+             'restore-after-native-xray-failure','external-write-before-commit','external-write-before-commit',
+             'restore-previous-release','update-self-upgraded-panel']
         negative=['mandatory-dependency-negative','DoT-outage-partial-install','DoT-outage-core-consumers']
         with tempfile.TemporaryDirectory() as directory:
             for group,disks in (('all',6),('positive',3),('agh',1),('negative',2),('debian',2)):
@@ -662,8 +673,9 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     '__import__("update").remove_customer_fixture()',
                     'systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service',
                     'checks.native_agh_update()','__import__("update").retained_without_user_write()',
+                    '__import__("update").restore_previous_release(native=True)',
                     '__import__("update").await_external()','__import__("update").retained()',
-                    '__import__("update").restore_previous_release()']
+                    '__import__("update").restore_previous_release()','__import__("update").update_self_upgraded_panel()']
                 negative_calls=['dependency','dot-outage','checks.transports(vision=False, ws_grpc=False)']
                 debian_calls=['debian','checks.debian_stack()','checks.restore_source(dot=True, debian=True)',
                     'checks.debian_stack(cold=True)','checks.restore_dot_target(debian=True)',
@@ -691,12 +703,12 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                         ('boot','post-start-failure-without-user-write')])
                     self.assertEqual((group_root/'disk.raw').read_text(),'private checkpoint')
                     restart=events.index(('boot','external-write-before-commit'))
-                    self.assertEqual(events[restart-1],('off','post-start-failure-without-user-write'))
+                    self.assertEqual(events[restart-1],('off','restore-after-native-xray-failure'))
                     restore=events.index(('boot','restore-previous-release'))
                     self.assertEqual(events[restore-1:restore+2],[
                         ('off','external-write-before-commit'), ('boot','restore-previous-release'),
                         ('phase','restore-previous-release')])
-                    self.assertEqual(events[-1],('off','restore-previous-release'))
+                    self.assertEqual(events[-1],('off','update-self-upgraded-panel'))
                 if group in ('all','negative'):
                     for phase in negative[:2]:
                         boot_index=events.index(('boot',phase))

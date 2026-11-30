@@ -1407,6 +1407,7 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
         database = self.path('/etc/x-ui/x-ui.db')
         store = self.path('/var/backups/x-ui')
         previous = set(store.glob('.previous-*'))
+        snapshots = {}
         for value in ('first-late-write', 'second-late-write'):
             with sqlite3.connect(database) as db:
                 db.execute("INSERT INTO settings(key,value) VALUES('restore-fixture',?)", (value,))
@@ -1415,12 +1416,15 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
             kept, = set(store.glob('.previous-*')) - previous
             previous.add(kept)
             self.assertEqual(kept.stat().st_mode & 0o777, 0o700)
-            with sqlite3.connect(kept / 'files/etc/x-ui/x-ui.db') as db:
-                self.assertEqual(db.execute("SELECT value FROM settings WHERE key='restore-fixture'").fetchone(),
-                                 (value,))
+            snapshots[kept / self.member('/etc/x-ui/x-ui.db')] = value
             with sqlite3.connect(database) as db:
                 self.assertIsNone(db.execute("SELECT value FROM settings WHERE key='restore-fixture'").fetchone())
         self.assertEqual(set(store.glob('.previous-*')), previous)
+        for path, value in snapshots.items():
+            self.assertTrue(path.is_file())
+            with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) as db:
+                self.assertEqual(db.execute("SELECT value FROM settings WHERE key='restore-fixture'").fetchone(),
+                                 (value,))
 
     def test_service_states_survive_backup_and_repeated_restore(self):
         for service, active, enabled in (('x-ui','inactive',True), ('x-ui','active',False),
