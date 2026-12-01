@@ -279,8 +279,9 @@ def restore_dot_verified(debian=False, cold=False):
 def change_dot_panel():
     target = 'panel-next.example.test'
     log = ROOT/'domains-1.private.log'
-    output = manager_tty(f'1\n2\n1\n{target}\nYES\n0\n'.encode(), log, timeout=360)
-    assert ('SUCCESS: Panel='+target).encode() in output
+    with domain_operation_log(log):
+        output = manager_tty(f'1\n2\n1\n{target}\nYES\n0\n'.encode(), log, timeout=360)
+        assert ('SUCCESS: Panel='+target).encode() in output
     assert not Path('/var/lib/3x-ui-auto-nginx/change-domains/journal.json').exists()
     evidence = json.loads((ROOT/'restore-expected.json').read_text())
     dot_verified(target, evidence['query'])
@@ -950,6 +951,18 @@ def manager_tty(answers, log, timeout, *, term='dumb', color=False):
     return output
 
 
+@contextmanager
+def domain_operation_log(log):
+    log.unlink(missing_ok=True)
+    try:
+        yield
+    except Exception:
+        with suppress(OSError):
+            if log.is_file():
+                print('CI Change Domains failure log: '+log.name, file=sys.stderr, flush=True)
+        raise
+
+
 def change_domains(single=False, panel_target='panel-next.example.test'):
     """Same installed VM: actual menu, Backup, Pebble, SQL and real consumers."""
     protected=('/etc/nginx/sites-available/vision.conf','/etc/nginx/sites-available/vision-acme.conf',
@@ -987,8 +1000,10 @@ def change_domains(single=False, panel_target='panel-next.example.test'):
         original=set(Path('/var/backups/x-ui').glob('*.tar.gz'))
         language='1' if choice=='1' else '2'
         answers=language+'\n2\n'+choice+'\n'+(new_panel+'\n' if choice in ('1','3') else '')+(new_reality+'\n' if choice in ('2','3') else '')+'YES\n0\n'
-        output = manager_tty(answers.encode(), ROOT/('domains-'+choice+'.private.log'), timeout=360)
-        assert b'ROLLBACK_UNVERIFIED' not in output and b'SUCCESS: Panel=' in output
+        log = ROOT/('domains-'+choice+'.private.log')
+        with domain_operation_log(log):
+            output = manager_tty(answers.encode(), log, timeout=360)
+            assert b'ROLLBACK_UNVERIFIED' not in output and b'SUCCESS: Panel=' in output
         created=set(Path('/var/backups/x-ui').glob('*.tar.gz'))-original
         assert len(created)==1 and json.loads(run('bash','/usr/local/bin/x-ui-backup','inspect',str(next(iter(created)))))['format_version']==3
         if choice=='1':(ROOT/'before-domains-archive').write_text(str(next(iter(created))))
@@ -1063,8 +1078,9 @@ def native_agh_update():
     try:
         return _native_agh_update()
     except Exception:
-        for line in agh_listener_diagnostics('/opt/AdGuardHome/managed.json'):
-            print('CI service: '+line, file=sys.stderr, flush=True)
+        with suppress(Exception):
+            for line in agh_listener_diagnostics('/opt/AdGuardHome/managed.json'):
+                print('CI service: '+line, file=sys.stderr, flush=True)
         raise
 
 
@@ -1088,7 +1104,12 @@ def _native_agh_update():
         assert digest(target)==sha,'Acceptance download checksum mismatch'
     def private_command(name,args,input=None,timeout=180):
         with (directory/(name+'.private.log')).open('wb') as log:
-            result=subprocess.run(args,input=input,stdout=log,stderr=subprocess.STDOUT,env=env,timeout=timeout)
+            try:
+                result=subprocess.run(args,input=input,stdout=log,stderr=subprocess.STDOUT,env=env,timeout=timeout)
+            except subprocess.TimeoutExpired:
+                with suppress(OSError):
+                    print(f'CI AGH operation failure: {name} timeout', flush=True)
+                raise
         if result.returncode:
             print(f'CI AGH operation failure: {name} {result.returncode}', flush=True)
         assert result.returncode==0,'AGH acceptance operation failed: '+name

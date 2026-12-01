@@ -63,10 +63,10 @@ def agh_operation_failure(output):
     match = re.search(
         rb'^CI AGH operation failure: '
         rb'(enable-stopped|enable-first|enable-repeat|restore-historical|enable-after-restore|signed-updated-health)'
-        rb' (-?[0-9]{1,3})\r?$', output, re.M,
+        rb' (-?[0-9]{1,3}|timeout)\r?$', output, re.M,
     )
     if match:
-        return match[1].decode(), int(match[2])
+        return match[1].decode(), None if match[2] == b'timeout' else int(match[2])
     return None
 
 
@@ -245,6 +245,11 @@ def vision_detail(log, source):
             r'(?:(?:curl|nginx|systemctl|command) exited with -?[0-9]{1,3}(?: \((?:connection refused/unavailable|HTTP error response|request timed out|TLS handshake failed|empty response|connection receive failed|certificate verification failed)\))?|command timed out|OS error \(errno (?:[0-9]{1,3}|None)\))',reason))
         return dict(stage=stage,reason=reason if safe else 'unknown',rollback=rollback)
     return None
+
+
+def domain_failure_log(output):
+    match = re.search(rb'^CI Change Domains failure log: (domains-[123]\.private\.log)\r?$', output, re.M)
+    return match[1].decode() if match else None
 
 
 def domain_failure(log, source):
