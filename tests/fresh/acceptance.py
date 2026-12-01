@@ -19,7 +19,7 @@ from kvm import preflight
 from diagnostics import VISION_STAGES, domain_failure, vision_detail, api_restart_metrics, api_restart_nginx_errors
 from diagnostics import (
     PANEL_RESTORE_EVENTS, agh_operation_failure, awg_transfer_failure, dot_restore_package_report,
-    domain_failure_log, public_service_diagnostics, restore_failure, update_base_failure,
+    domain_failure_log, public_service_diagnostics, restore_failure, update_base_failure, update_recovery_evidence,
 )
 
 ROOT = Path('/pilot')
@@ -103,19 +103,6 @@ def update_recovery_results(output):
     for name, status in re.findall(pattern, output, re.M):
         results[name.decode()] = status.decode()
     return results
-
-
-def update_recovery_evidence(output):
-    faults = rb'(candidate|nginx|start|kill|certbot)'
-    phases = rb'prepared|draining|switching|start_intent|compare_target|rollback|target_retained|old_ready|verified|committed'
-    frame = rb'(?:managed|database|resources|update)\.py:[0-9]+'
-    evidence = {}
-    for kind, pattern in ((b'journal', rb'(?:'+phases+rb')'),
-                          (b'trace', frame+rb'(?:,'+frame+rb'){0,5}')):
-        prefix = rb'^CI Update '+kind+b' '+faults+rb': ('+pattern+rb')\r?$'
-        for fault, value in re.findall(prefix, output, re.M):
-            evidence.setdefault(fault.decode(), {})[kind.decode()] = value.decode()
-    return evidence
 
 
 def boot():
@@ -246,7 +233,12 @@ def invoke(expression, result_name, timeout=180, tty=False):
             awg = awg_transfer_failure(result.stdout)
             if awg:
                 report['awg_transfer_failure'] = awg
-                print('AWG transfer failure:', awg, flush=True)
+                print('::notice title=Full Fresh AWG::'+json.dumps(awg), flush=True)
+        if result_name == 'target-retained-idle':
+            evidence = update_recovery_evidence(result.stdout+b'\n'+result.stderr)
+            if idle := evidence.get('idle-after-start'):
+                report['update_idle_failure'] = idle
+                print('::notice title=Full Fresh idle-after-start::'+json.dumps(idle), flush=True)
         if phase == 'dot-clean-target':
             failure = re.search(rb'^DoT Restore failure stage: (manager|preflight|packages|archive|replace|startup|health|unknown)\r?$', result.stdout, re.M)
             if failure:

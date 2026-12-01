@@ -595,6 +595,88 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         with self.assertRaisesRegex(AssertionError, '75'):
             env['wait_for_retained_recovery'](42)
 
+    def test_retained_update_cannot_start_from_a_stale_xray_config(self):
+        import ast
+        from contextlib import closing
+        import shutil
+        import sqlite3
+        from types import SimpleNamespace
+        import uuid
+
+        tree = ast.parse((ROOT/'tests/fresh/update.py').read_text())
+        functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
+                     and node.name == 'retained_without_user_write']
+        xray = self.repo/'xray'
+        config = xray.with_name('config.json')
+        db = self.repo/'x-ui.db'
+        state = self.repo/'state.json'
+        state.write_text('{}')
+        with sqlite3.connect(db) as connection:
+            connection.execute('CREATE TABLE settings(key,value)')
+        (self.repo/'update-previous-xray').write_text('historical')
+        template = {'outbounds': []}
+        config.write_text('{"outbounds":[]}')
+        ready = []
+
+        def verify(state, *, target):
+            self.assertFalse(target)
+            self.assertFalse(config.exists(), 'Previous Xray config survived the stop/start fixture')
+            self.assertEqual(xray.read_text(), 'historical')
+            with sqlite3.connect(db) as connection:
+                saved, = connection.execute('SELECT value FROM settings').fetchone()
+            self.assertEqual(json.loads(saved), template)
+            config.write_text(saved)
+            ready.append('verified')
+
+        class WorkerReached(Exception):
+            pass
+
+        def invoke(fault):
+            self.assertEqual(fault, 'idle-after-start')
+            self.assertEqual(ready, ['verified'], 'Worker started while only the stale config passed -test')
+            raise WorkerReached()
+
+        env = dict(ROOT=self.repo, DB=db, XRAY=xray, STATE=state, uuid=uuid, tempfile=tempfile,
+                   Path=Path, closing=closing, sqlite3=sqlite3, shutil=shutil, json=json,
+                   time=__import__('time'), checks=SimpleNamespace(run=lambda *args: None),
+                   subprocess=SimpleNamespace(run=lambda *args, **kwargs: SimpleNamespace(returncode=0)),
+                   fixture_panel=lambda _: None, effective_template=lambda _: template,
+                   prepare_target_restart=lambda: None, invoke_fault=invoke,
+                   update_worker=lambda: SimpleNamespace(verified_health=verify))
+        exec(compile(ast.Module(body=functions, type_ignores=[]), 'update.py', 'exec'), env)
+        with self.assertRaises(WorkerReached):
+            env['retained_without_user_write']()
+
+    def test_agh_failure_evidence_adds_only_allowlisted_restore_and_update_context(self):
+        from contextlib import redirect_stdout
+        import io
+
+        d = self.diagnostics()
+        awg = b'CI AWG transfer failure: curl=56 bytes=0 expected=35 client-alive=1\n'
+        context = b'CI AWG context: enabled-agh socks=connected http=000 origin=ok owner=ok client-xray=missing\n'
+        self.assertEqual(d.awg_transfer_failure(awg + context),
+            dict(curl_exit=56, body_bytes=0, expected_bytes=35, client_alive=True,
+                 restore='enabled-agh', socks='connected', http_status=0, origin='ok',
+                 owner='ok', client_xray='missing'))
+        self.assertNotIn('restore', d.awg_transfer_failure(awg + context.replace(b'enabled-agh', b'private-url')))
+        self.assertNotIn('origin', d.awg_transfer_failure(awg + context.replace(b'origin=ok', b'origin=private-url')))
+        env = self.acceptance('post-start-failure-without-user-write',
+            lambda command, *args, **kwargs: subprocess.CompletedProcess([], 1, (
+                b'CI Update exit idle-after-start: 1\n'
+                b'CI Update journal idle-after-start: before-journal\n'
+                b'CI Update trace idle-after-start: managed.py:707,database.py:35\n'
+                b'CI Update reason idle-after-start: sqlite-not-open\n'
+                b'CI Update trace idle-after-start: private-url\n'
+                b'CI Update reason idle-after-start: private-url\n'), b''))
+        with redirect_stdout(io.StringIO()) as output, self.assertRaisesRegex(AssertionError, 'Guest phase failed'):
+            env['invoke']('update.retained_without_user_write()', 'target-retained-idle')
+        self.assertEqual(env['report']['update_idle_failure'],
+            dict(exit='1', journal='before-journal', trace='managed.py:707,database.py:35',
+                 reason='sqlite-not-open'))
+        self.assertNotIn('private-url', json.dumps(env['report']))
+        self.assertIn('::notice title=Full Fresh idle-after-start::', output.getvalue())
+        self.assertNotIn('private-url', output.getvalue())
+
     def test_agh_native_update_waits_for_listeners_before_health(self):
         import ast
 

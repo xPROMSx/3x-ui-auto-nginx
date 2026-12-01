@@ -718,7 +718,42 @@ def transports(vision=True, panel_domain='panel.example.test', positive_only=Fal
         (root/'transport-result.json').write_text(json.dumps(results))
     return results
 
-def amneziawg():
+def awg_transfer_context(restore, response, process, binary):
+    # curl reports pretransfer after SOCKS negotiation. The origin probe
+    # bypasses AWG and executes only after the single transfer has failed.
+    metrics = re.search(rb'^CI AWG curl: ([0-9]{1,3}\.[0-9]{6}) ([0-9]{3})$', response.stderr, re.M)
+    socks = 'unknown' if not metrics else 'connected' if float(metrics[1]) else 'incomplete'
+    status = metrics[2].decode() if metrics else '000'
+    owner = client = 'unknown'
+    with suppress(OSError, subprocess.SubprocessError):
+        children = subprocess.run(['pgrep', '-P', str(process.pid)], capture_output=True, timeout=2)
+        if children.returncode in (0, 1):
+            client = 'missing'
+            for pid in children.stdout.split():
+                with suppress(FileNotFoundError):
+                    if Path(f'/proc/{int(pid)}/exe').samefile(binary):
+                        client = 'running'
+                        break
+    with suppress(OSError, subprocess.SubprocessError):
+        result = subprocess.run(
+            ['bash', '-c', 'source "$1"; check_awg_reinstall_owner', 'fixture', ROOT/'x-ui-latest.sh'],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+        )
+        owner = 'ok' if result.returncode == 0 else 'failed'
+    origin = 'failed'
+    connection = http.client.HTTPConnection('10.0.2.2', 18081, timeout=2)
+    with suppress(OSError, http.client.HTTPException):
+        connection.request('GET', '/AWG-diagnostic')
+        reply = connection.getresponse()
+        expected = b'FRESH-INSTALL-/AWG-diagnostic'
+        if reply.status == 200 and reply.read(len(expected) + 1) == expected:
+            origin = 'ok'
+    connection.close()
+    print(f'CI AWG context: {restore} socks={socks} http={status} origin={origin} '
+          f'owner={owner} client-xray={client}', flush=True)
+
+
+def amneziawg(restore='standalone'):
     root=ROOT; results={}
     with sqlite3.connect('file:/etc/x-ui/x-ui.db?mode=ro', uri=True) as source:
         rows = source.execute("SELECT port,settings FROM inbounds WHERE protocol='amneziawg' AND enable=1").fetchall()
@@ -785,11 +820,14 @@ def amneziawg():
                         nonce = '/AWG/'+os.urandom(8).hex()
                         response = subprocess.run(['curl','-q','-fsS','--noproxy','',
                             '--proxy',f'socks5h://127.0.0.1:{socks}','--max-time','30',
+                            '--write-out','%{stderr}\nCI AWG curl: %{time_pretransfer} %{http_code}\n',
                             'http://8.8.8.9:18081'+nonce],capture_output=True,timeout=40)
                         expected = ('FRESH-INSTALL-'+nonce).encode()
                         if response.returncode or response.stdout != expected:
                             print(f'CI AWG transfer failure: curl={response.returncode} bytes={len(response.stdout)} '
                                   f'expected={len(expected)} client-alive={int(process.poll() is None)}', flush=True)
+                            with suppress(Exception):
+                                awg_transfer_context(restore, response, process, temporary/'bin'/binary.name)
                             raise AssertionError('Installed AWG did not transfer byte-exact origin response')
                         results['AWG_payload'] = True
                     finally:
@@ -1153,7 +1191,7 @@ def _native_agh_update():
     change_domains(single=True,panel_target='panel-legacy.example.test')
     historical_archive=Path((ROOT/'before-domains-archive').read_text())
     historical_digest=digest(historical_archive)
-    restore_before_domains()
+    restore_before_domains('historical-agh')
     enabled_before=run('systemctl','is-enabled','AdGuardHome')
     run('systemctl','stop','AdGuardHome')
     private_command('enable-stopped',['bash',str(ROOT/'x-ui-latest.sh'),'--enable-agh-updates'])
@@ -1168,7 +1206,7 @@ def _native_agh_update():
         assert json.loads(metadata.read_text())['updates_enabled'] is True
         assert '--no-check-update' not in unit.read_text()
         assert adguard_state()==user_state
-    change_domains(single=True,panel_target='panel-enabled.example.test');restore_before_domains()
+    change_domains(single=True,panel_target='panel-enabled.example.test');restore_before_domains('enabled-agh')
     # Restore an archive created before enablement with the current trusted tool.
     private_command('restore-historical',['bash','-c','source "$1"; backup_action restore','fixture',str(ROOT/'x-ui-latest.sh')],
                     input=(str(historical_archive)+'\nn\nn\nYES\n').encode(),timeout=480)
@@ -1234,7 +1272,7 @@ def _native_agh_update():
     (negative/'AdGuardHome.sig').write_bytes(signature)
     with (negative/'AdGuardHome').open('ab') as binary: binary.write(b'altered')
     assert verify_negative()!=0,'Altered real executable was accepted'
-    change_domains(single=True,panel_target='panel-updated.example.test');restore_before_domains()
+    change_domains(single=True,panel_target='panel-updated.example.test');restore_before_domains('signed-agh')
     updated_archive=Path((ROOT/'before-domains-archive').read_text())
     assert json.loads(run('bash','/usr/local/bin/x-ui-backup','inspect',str(updated_archive)))['adguard_home'] is True
     with tarfile.open(updated_archive) as saved:
@@ -1247,7 +1285,7 @@ def _native_agh_update():
                 invalid_real_signature_and_binary_refused_before_execution=True)
 
 
-def restore_before_domains():
+def restore_before_domains(awg_restore='before-domains'):
     """Restore the real pre-switch archive on the same installed, switched VM."""
     import hashlib,tarfile
     archive=Path((ROOT/'before-domains-archive').read_text())
@@ -1323,6 +1361,6 @@ def restore_before_domains():
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==digest
     assert core_flags()==dict(reality=False,hysteria2=False,xhttp=False)
     core_enable(True)
-    mtr_packages();installed();transports(positive_only=True);amneziawg()
+    mtr_packages();installed();transports(positive_only=True);amneziawg(awg_restore)
     return dict(original_Backup_restored_after_Both=True,original_SQLite_clients_keys_Vision_AGH=True,
                 native_services_and_consumers=True,mtr_tiny_preserved=True,source_archive_unchanged=True)
