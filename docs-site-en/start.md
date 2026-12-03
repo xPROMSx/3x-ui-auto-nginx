@@ -1,212 +1,209 @@
 ---
-title: "Установка 3x-ui на Ubuntu и Debian: первый запуск"
-description: "Пошаговая установка 3X-UI AUTO NGINX на чистый VPS: подготовка доменов, вход по SSH, настройка Xray и проверка первого подключения."
+title: "Install 3x-ui on Ubuntu and Debian: getting started"
+description: "Step-by-step installation of 3X-UI AUTO NGINX on a fresh VPS: prepare domains, connect via SSH, configure Xray and test your first connection."
 ---
 
-!!! note "Translation pending"
-    This guide is temporarily shown in Russian in the English preview. The full English translation is being prepared.
+# Getting started: from a fresh VPS to your first connection
 
-# Первый запуск: от чистого VPS до первого подключения
+This is a self-contained guide for beginners. You will prepare your server and domains, install 3X-UI AUTO NGINX, work through the seven installer prompts and test your connection. No previous experience configuring nginx or Xray is required.
 
-Это самостоятельная инструкция для новичка. Ты подготовишь сервер и домены, установишь 3X-UI AUTO NGINX, разберёшься с семью вопросами установщика и проверишь подключение. Не нужно заранее уметь настраивать nginx или Xray.
+!!! danger "Installation is for a new VPS or a deliberate reinstallation only"
+    On an existing server, download the latest manager and use the [project update](guides/update.md). The **1. Installation** option deletes existing managed data after confirmation. Save a Backup outside the VPS before reinstalling.
 
-!!! danger "Установка только для нового VPS или осознанной переустановки"
-    На действующем сервере скачай актуальный менеджер и используй [обновление проекта](guides/update.md). Пункт «1. Установка» после подтверждения удаляет прежние управляемые данные. Перед переустановкой сохрани Backup вне VPS.
-
-**Содержание:** [Что подготовить](#start-requirements) · [Подключение по SSH](#start-ssh) · [Скачать менеджер](#start-download) · [Ответы на вопросы](#start-questions) · [Проверка результата](#start-check) · [Управление установленным VPS](#manage-vps).
+**Contents:** [What you need](#start-requirements) · [Connect via SSH](#start-ssh) · [Download the manager](#start-download) · [Answer the prompts](#start-questions) · [Verify the result](#start-check) · [Manage an existing VPS](#manage-vps).
 
 <a id="start-requirements"></a>
 
-## 1. Что подготовить
+## 1. What you need
 
-- **Чистый VPS** с Ubuntu 24.04 LTS, Ubuntu 26.04 LTS или Debian 13. VPS (Virtual Private Server) - виртуальный сервер, который ты арендуешь у хостинг-провайдера.
-- **Доступ по SSH** - удалённый терминал. Нужен вход от `root` или пользователь с правом выполнять `sudo`.
-- **Два разных домена или поддомена**: для панели и подписок, а также для REALITY.
-- **Доступные из интернета порты** TCP 80 и 443, UDP 443. Некоторые хостеры требуют открыть их дополнительно в своей панели. TCP 853 понадобится только при включении DoT для устройств.
+- **A fresh VPS** running Ubuntu 24.04 LTS, Ubuntu 26.04 LTS or Debian 13. A VPS (Virtual Private Server) is a virtual server you rent from a hosting provider.
+- **SSH access** - a remote terminal. You need to log in as `root` or as a user with `sudo` privileges.
+- **Two distinct domains or subdomains**: one for the panel and subscriptions, and another for REALITY.
+- **Internet-accessible ports** TCP 80 and 443, UDP 443. Some hosting providers require you to open them in their control panel as well. TCP 853 is needed only if you enable DoT for your devices.
 
-!!! tip "Какую операционную систему выбрать?"
-    Новичку подойдёт **Ubuntu 24.04 LTS**, поскольку у неё длительная поддержка и много документации. Ubuntu 26.04 LTS и Debian 13 тоже поддерживаются. Рекомендую начинать с действительно чистой ОС, на которой ещё нет стороннего nginx, 3x-ui и других веб-сервисов.
+!!! tip "Which operating system should you choose?"
+    **Ubuntu 24.04 LTS** is a good starting point for beginners because it has long-term support and extensive documentation. Ubuntu 26.04 LTS and Debian 13 are also supported. Start with a genuinely fresh OS that does not already have third-party nginx, 3x-ui or other web services installed.
 
-### Настрой домены
+### Configure your domains
 
-Например, у тебя есть `example.com`:
+Suppose you own `example.com`:
 
-| Для чего нужен | Поддомен | DNS-запись |
+| Purpose | Subdomain | DNS record |
 | --- | --- | --- |
-| Панель, подписки и HTTPS | `panel.example.com` | A → IPv4 твоего VPS |
-| Подключение REALITY | `reality.example.com` | A → тот же IPv4 |
+| Panel, subscriptions and HTTPS | `panel.example.com` | A → your VPS's IPv4 address |
+| REALITY connection | `reality.example.com` | A → the same IPv4 address |
 
-Имена вымышленные, замени их собственными. **A-запись** сопоставляет домен с IPv4-адресом. Если у домена есть **AAAA-записи** для IPv6, они должны указывать на работающий IPv6 этого же VPS. Иначе часть устройств будет попадать на неправильный адрес.
+These are fictional names; replace them with your own. An **A record** maps a domain to an IPv4 address. If your domain has **AAAA records** for IPv6, they must point to a working IPv6 address on the same VPS. Otherwise, some devices will reach the wrong address.
 
-Подожди, пока домены начнут разрешаться в правильный IP. Установщик получает сертификаты автоматически, но для этого домен панели должен быть доступен, а TCP 80 открыт извне.
+Wait until the domains resolve to the correct IP. The installer obtains certificates automatically, but the panel domain must be reachable and TCP port 80 must be open to the internet.
 
 <a id="start-ssh"></a>
 
-## 2. Подключись по SSH
+## 2. Connect via SSH
 
-Для установки и всех операций менеджера нужны права `root` (администратора Linux). Рекомендуем подключаться через [Termius](https://termius.com/) или использовать встроенный SSH-клиент Windows.
+Installation and all manager operations require `root` privileges (Linux administrator access). We recommend [Termius](https://termius.com/) or the built-in Windows SSH client.
 
-**На своём компьютере**, например в PowerShell на Windows 11, выполни:
-
-```powershell
-ssh root@IP_ТВОЕГО_VPS
-```
-
-Замени `IP_ТВОЕГО_VPS` адресом сервера. Если хостер запрещает прямой вход root, подключись под выданным им пользователем, например `ubuntu`:
+**On your computer**, for example in PowerShell on Windows 11, run:
 
 ```powershell
-ssh ubuntu@IP_ТВОЕГО_VPS
+ssh root@YOUR_VPS_IP
 ```
 
-Только если вошёл под обычным пользователем с правами sudo, выполни **на VPS**:
+Replace `YOUR_VPS_IP` with your server's IP address. If your provider does not allow direct root login, connect using the account it provided, for example `ubuntu`:
+
+```powershell
+ssh ubuntu@YOUR_VPS_IP
+```
+
+Only if you logged in as a regular user with sudo privileges, run **on the VPS**:
 
 ```bash
 sudo -i
 ```
 
-При необходимости введи пароль своей учётной записи. Перед запуском установщика проверь, что работаешь от root:
+Enter your account password if prompted. Before launching the installer, check that you are running as root:
 
 ```bash
 whoami
 ```
 
-Должно появиться `root`. Следующие команды выполняются **на VPS от root**, а не на твоём компьютере. При новом подключении под обычным пользователем снова выполни `sudo -i`.
+The result should be `root`. Run the following commands **on the VPS as root**, not on your computer. When reconnecting as a regular user, run `sudo -i` again.
 
-**Рекомендуем настроить вход по SSH-ключу.** В [отдельной инструкции](guides/ssh-keys.md) показано, как создать и отправить ключ на VPS через Termius или PowerShell в Windows 11, проверить вход и сохранить доступ к серверу.
+**We recommend setting up SSH key authentication.** The [dedicated guide](guides/ssh-keys.md) shows how to create and upload a key using Termius or PowerShell on Windows 11, verify login and keep access to the server.
 
-!!! danger "Переустановка удаляет управляемые данные"
-    Скачивание и запуск менеджера сами по себе ничего не переустанавливают. Пункт **«1. Установка»** на уже настроенном VPS после подтверждения заменяет базу 3x-ui и конфигурацию nginx. Для совместимых установок используй пункт «7. Обновление». Если менеджер сообщает, что совместимость не подтверждена, сначала прочитай [руководство по обновлению проекта](guides/update.md).
+!!! danger "Reinstalling deletes managed data"
+    Downloading and launching the manager does not reinstall anything by itself. On an existing VPS, **1. Installation** replaces the 3x-ui database and nginx configuration after confirmation. For compatible installations, use **7. Update**. If the manager says compatibility is not confirmed, read the [project update guide](guides/update.md) first.
 
 <a id="start-download"></a>
 
-## 3. Скачай и открой установщик
+## 3. Download and launch the installer
 
-**На чистом VPS от root**:
+**On the fresh VPS as root:**
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Команда скачивает скрипт **последнего стабильного релиза**, затем запускает его. Если загрузка не удалась, установка не начнётся.
+This command downloads the script from the **latest stable release**, then runs it. If the download fails, installation will not begin.
 
-В интерактивном меню выбери **2 - Русский**, затем **1 - Установка**. Не закрывай SSH-сеанс до завершения.
+In the interactive menu, choose **1. English**, then **1. Installation**. Keep the SSH session open until installation finishes.
 
 <a id="start-questions"></a>
 
-## 4. Отвечай на вопросы установщика
+## 4. Answer the installer prompts
 
-Установщик задаст семь основных вопросов. Для обычного первого сервера рекомендую следующие ответы:
+The installer asks seven main questions. For a typical first server, we recommend the following answers:
 
-| Вопрос | Рекомендация | Почему |
+| Question | Recommendation | Why |
 | --- | --- | --- |
-| **1. Домен панели** | `panel.example.com` | Здесь работают панель, подписки и сайт-прикрытие |
-| **2. Домен REALITY** | `reality.example.com` | Отдельное имя для подключения REALITY |
-| **3. Усилить безопасность VPS?** | **Y** | Fail2ban, шифрованный DNS сервера и автоматические обновления безопасности |
-| **4. Дополнительные подключения?** | **N** | REALITY, XHTTP и Hysteria2 создаются и без них |
-| **5. Скрыть IP через WARP?** | **Y** на одиночном VPS, **N** на входном сервере каскада | Выбранные российские сайты будут видеть адрес Cloudflare |
-| **6. Установить AdGuard Home?** | **N**, если не нужен личный DNS | Не требуется для работы прокси |
-| **7. Создать клиента и подписку?** | **Y** | Сразу получишь ссылку для подключения телефона или компьютера |
+| **1. Panel domain** | `panel.example.com` | Hosts the panel, subscriptions and cover website |
+| **2. REALITY domain** | `reality.example.com` | Separate name for the REALITY connection |
+| **3. Enhance VPS security?** | **Y** | Fail2ban, encrypted server DNS and automatic security updates |
+| **4. Set up additional connections?** | **N** | REALITY, XHTTP and Hysteria2 are created anyway |
+| **5. Route Russian websites through Cloudflare WARP?** | **N** for a typical international installation or cascade entry server; **Y** if you specifically need WARP for Russian destinations | Russian destinations selected by routing rules see Cloudflare's IP |
+| **6. Install and configure AdGuard Home?** | **N** unless you need personal DNS | Not required for the proxy to work |
+| **7. Create a client and display a subscription link?** | **Y** | Get a link to connect your phone or computer immediately |
 
-### 3. Почему рекомендуется усилить безопасность VPS
+### 3. Why we recommend enhanced VPS security
 
-**Рекомендация: Y.** Дополнительная защита особенно полезна, если это твой первый сервер.
+**Recommendation: Y.** Extra security is particularly useful if this is your first server.
 
-- **Fail2ban** временно блокирует источники множества неудачных SSH-входов. Установщик не отключает вход по паролю и не заменяет SSH-ключи. Позже можно самостоятельно настроить вход по ключам и отключить пароль после проверки.
-- **DNS-over-TLS (DoT) самого VPS** шифрует глобальные DNS-запросы сервера через Cloudflare и Google. Это **не** DNS-сервер для твоих устройств. Запросы отдельных интерфейсов могут использовать свои DNS-настройки.
-- **Обновления безопасности** выполняются автоматически. По локальному времени VPS: обновление списков пакетов в **02:30**, установка обновлений в **02:50**. Если нужна перезагрузка, она может выполняться в **04:38 даже при активных пользовательских подключениях**.
+- **Fail2ban** temporarily blocks sources of repeated failed SSH login attempts. The installer does not disable password login or replace SSH keys. You can set up key authentication yourself later and disable password login after verifying access.
+- **DNS-over-TLS (DoT) for the VPS itself** encrypts the server's global DNS queries via Cloudflare and Google. It is **not** a DNS server for your devices. Individual network interfaces may use their own DNS settings.
+- **Security updates** run automatically. In the VPS's local time: package lists refresh at **02:30**, and updates install at **02:50**. If a reboot is required, it may happen at **04:38 even while users are connected**.
 
-Так система сама получает исправления nginx, ядра Linux и других пакетов безопасности. Расписание приведено заранее, чтобы ты знал о возможных ночных перезагрузках.
+The system receives security fixes for nginx, the Linux kernel and other packages automatically. The schedule is provided in advance so you know when overnight reboots may occur.
 
-[Подробно о защите VPS и примерах обновлений](guides/security.md).
+[More about VPS security and examples of security updates](guides/security.md).
 
-При необходимости установщик также может создать swap (дополнительную память на диске) размером 1 ГиБ. Эта настройка не зависит от выбора Security.
+The installer may also create a 1 GiB swap file (additional disk-backed memory) if needed. This is independent of your Security choice.
 
-### 4. Какие дополнительные подключения выбирать
+### 4. Which additional connections should you choose?
 
-**Рекомендация: N** для первой установки. REALITY, XHTTP и Hysteria2 уже создаются по умолчанию.
+**Recommendation: N** for your first installation. REALITY, XHTTP and Hysteria2 are already created by default.
 
-При ответе `Y` появятся отдельные вопросы о WebSocket/Trojan gRPC, XTLS Vision, AmneziaWG и дополнительном XHTTP для CDN. Например, **XTLS Vision требует третий домен**, а CDN-профиль потом нужно настраивать у CDN-провайдера. Нет необходимости включать всё сразу.
+Answering `Y` opens separate prompts for WebSocket/Trojan gRPC, XTLS Vision, AmneziaWG and additional CDN-compatible XHTTP. For example, **XTLS Vision requires a third domain**, and the CDN profile requires further configuration with your CDN provider. There is no need to enable everything at once.
 
-### 5. Cloudflare WARP: когда Y, а когда N
+### 5. Cloudflare WARP: when to choose Y or N
 
-**Обычный одиночный VPS:** в русском меню по умолчанию `Y`. При успешной настройке выбранные правилами Xray российские сайты и сервисы будут видеть IP Cloudflare вместо IP твоего VPS. Это позволяет не раскрывать прямой адрес VPS этим назначениям.
+**Ordinary standalone VPS:** the English-language menu defaults to `N` (the Russian menu defaults to `Y`). If enabled and successfully configured, Russian websites and services selected by Xray routing rules will see Cloudflare's IP instead of your VPS's IP. This avoids revealing your VPS's direct address to those destinations.
 
-WARP **не скрывает адрес от всех сайтов**, не является системным VPN и не влияет на трафик устройства, который вообще не отправлялся через прокси. При включении установщик регистрирует устройство в Cloudflare и принимает условия сервиса. Если Cloudflare недоступен, настройка WARP может завершиться частично.
+WARP **does not hide your address from every website**, is not a system-wide VPN, and does not affect device traffic that was never sent through the proxy. When enabled, the installer registers a device with Cloudflare and accepts its terms of service. If Cloudflare is unavailable, WARP configuration may finish with a partial result.
 
-!!! warning "Особый случай: входной сервер каскада"
-    Если VPS будет **входным** сервером цепочки из двух VPS, **выбирай N**. WARP на этом сервере несовместим с каскадом из-за правил маршрутизации Xray. На **выходном** сервере WARP разрешён. [Подробное руководство по каскаду](guides/cascade.md).
+!!! warning "Special case: cascade entry server"
+    If this VPS will be the **entry** server in a two-VPS cascade, **choose N**. WARP on that server is incompatible with Cascade because of the Xray routing rules. WARP is allowed on the **exit** server. [Detailed cascade guide](guides/cascade.md).
 
-### 6. Нужен ли AdGuard Home
+### 6. Do you need AdGuard Home?
 
-**Рекомендация: N**, если тебе пока нужен только прокси. AdGuard Home - необязательный личный DNS-сервер для фильтрации рекламы и управления DNS-запросами устройств.
+**Recommendation: N** if you only need a proxy for now. AdGuard Home is an optional personal DNS server for ad filtering and managing your devices' DNS queries.
 
-При `Y` появится панель AdGuard Home и персональный адрес DNS-over-HTTPS (DoH) на домене панели. Случайный путь затрудняет подбор, но не является полноценной аутентификацией. При желании для разных устройств можно настроить **ClientID** и список разрешённых клиентов. Чтобы пользоваться личным DNS, отдельно настрой устройство или приложение.
+If you answer `Y`, you get the AdGuard Home panel and a personal DNS-over-HTTPS (DoH) address on the panel domain. The randomized path makes it harder to guess, but is not full authentication. You can optionally configure **ClientIDs** for different devices and an allowed-client list. To use personal DNS, configure your device or app separately.
 
-Дополнительный **DoT для устройств** подходит, например, для функции «Частный DNS» Android. Он требует TCP 853, не передаёт ClientID, поэтому доступ к нему нельзя разграничить так же, как к DoH. Если он не нужен, оставь `N`. [Подробная инструкция по личному DNS и AdGuard Home](guides/dns.md).
+Optional **DoT for devices** is suitable for Android's Private DNS feature, for example. It requires TCP 853 and does not send a ClientID, so access cannot be restricted in the same way as with DoH. Leave this option at `N` if you do not need it. [Detailed personal DNS and AdGuard Home guide](guides/dns.md).
 
-### 7. Зачем создавать клиента сразу
+### 7. Why create a client immediately?
 
-**Y** - если нужен первый клиент и готовая подписка. **N** - если будешь переносить клиентов из Backup или создавать их вручную.
+Choose **Y** if you want your first client and a ready-to-use subscription. Choose **N** if you will import clients from a Backup or create them manually.
 
 <a id="start-check"></a>
 
-## 5. Проверь результат
+## 5. Verify the result
 
-По завершении установщик показывает адрес панели, логин, пароль, состояние компонентов и доступность обновления проекта. Если подписка первоначального клиента прошла проверку, установщик также покажет её ссылку.
+When installation finishes, the installer displays the panel address, username, password, component status and project update availability. If the initial client's subscription passed verification, the installer also displays its link.
 
-!!! warning "PARTIAL не означает, что весь сервер сломан"
-    При предупреждении или статусе PARTIAL проверь строки «Основной стек» и «Обновление проекта». Если основной стек работает, а обновление доступно, не запускай установку повторно. Например, при ошибке настройки глобального DNS-over-TLS (DoT) исходный DNS может быть восстановлен, а Update останется доступным. Если работа стека или откат не подтверждены, сначала разбери конкретную ошибку.
+!!! warning "PARTIAL does not mean the entire server is broken"
+    If you see a warning or PARTIAL status, check the **Core stack** and **Project Update** rows. If the core stack is running and Update is available, do not reinstall. For example, if global DNS-over-TLS (DoT) setup fails, the original DNS configuration may be restored while Update remains available. If stack health or rollback is not verified, investigate the specific error first.
 
-1. Сохрани данные панели и подписку в безопасном месте. **Не публикуй** пароли, ссылки и скриншоты с ними.
-2. Открой панель в браузере и проверь, что Xray запущен.
-3. Если установщик показал ссылку подписки, добавь её в поддерживаемое приложение на телефоне или компьютере.
-4. Включи прокси в приложении и проверь доступ к сайтам. При проверке публичного IP убедись, что запрос действительно проходит через прокси.
-5. Если установщик сообщил, что после обновления ОС требуется первоначальная перезагрузка, выполни её **на VPS от root** в подходящее время:
+1. Save your panel credentials and subscription somewhere secure. **Do not publish** passwords, links or screenshots containing them.
+2. Open the panel in your browser and check that Xray is running.
+3. If the installer displayed a subscription link, add it to a supported app on your phone or computer.
+4. Enable the proxy in the app and check access to websites. When checking your public IP, make sure the request actually goes through the proxy.
+5. If the installer reports that an initial reboot is required after OS updates, perform it **on the VPS as root** at a suitable time:
 
 ```bash
 reboot
 ```
 
-При успехе SSH-сеанс закроется, после запуска VPS к нему можно будет подключиться снова. Проверь панель и подключение повторно.
+The SSH session will close. Once the VPS has restarted, you can reconnect. Check the panel and your proxy connection again.
 
-Если что-то не работает, сначала прочитай конкретную ошибку установщика, проверь DNS-записи и порты. **Не запускай «Установку» ещё раз вслепую.**
+If something does not work, read the specific installer error first and check your DNS records and ports. **Do not run Installation again blindly.**
 
-## 6. Управление уже установленным VPS {#manage-vps}
+## 6. Manage an existing VPS {#manage-vps}
 
-Подключись по SSH к работающему VPS и при необходимости выполни `sudo -i`.
+Connect to the working VPS via SSH and run `sudo -i` if necessary.
 
-!!! warning "Всегда используй актуальный менеджер"
-    Сохранённый файл сам не обновляется. Для обслуживания скачивай новый стабильный релиз, а для обновления выбирай пункт 7. Ненужные предустановленные подключения отключай, не удаляй их и управляемые Host. [Правила совместимости](guides/update.md#manual-changes).
+!!! warning "Always use the latest manager"
+    A saved script does not update itself. Download the latest stable release for maintenance and choose option 7 to update. Disable unused preconfigured connections rather than deleting them or their managed Hosts. [Compatibility rules](guides/update.md#manual-changes).
 
-**На VPS от root** скачай и открой менеджер:
+**On the VPS as root**, download and launch the manager:
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Выбери русский язык. Не выбирай пункт «1. Установка» на работающем сервере.
+Select English. Do not select **1. Installation** on a working server.
 
-Для ежедневных задач есть другие пункты:
+Other menu options are available for day-to-day tasks:
 
-- **2 - Смена доменов**: [замена доменов панели и REALITY](guides/domains.md) без переустановки.
-- **3 - Резервные копии**: [полный Backup / Restore и перенос клиентов](guides/backup.md) в новую установку.
-- **4 - Telegram Web Proxy Manager**: [собственный Telegram WEB-прокси с HTTPS](guides/telegram-web-proxy.md), в том числе на входном VPS каскада.
-- **5 - Каскад**: [пошаговая настройка двух VPS](guides/cascade.md).
-- **6 - Данные моего сервера**: просмотр доступных адресов и сведений о сервере.
-- **7 - Обновление**: [обновление проекта на месте](guides/update.md#why-no-update) для совместимых установок v3.0.0 и новее.
+- **2. Change Domains**: [replace the panel and REALITY domains](guides/domains.md) without reinstalling.
+- **3. Backups**: [full Backup / Restore and client transfer](guides/backup.md) into a fresh installation.
+- **4. Telegram Web Proxy Manager**: [your own Telegram web proxy with HTTPS](guides/telegram-web-proxy.md), including on a cascade entry VPS.
+- **5. Cascade**: [step-by-step setup of two VPS instances](guides/cascade.md).
+- **6. My server details**: view available addresses and information about your server.
+- **7. Update**: [in-place project updates](guides/update.md#why-no-update) for compatible installations from v3.0.0 onward.
 
-!!! warning "Установка не обновляет существующий стек"
-    Выбери [подходящий способ обновления](guides/update.md). Для совместимых установок доступно обновление на месте. При отсутствии подтверждённого контракта можно перенести клиентов через Backup v3 в новую установку.
+!!! warning "Installation does not update an existing stack"
+    Choose the [appropriate update method](guides/update.md). In-place updates are available for compatible installations. If the required compatibility contract is not confirmed, you can transfer clients using a Backup v3 into a fresh installation.
 
-[Другие инструкции](guides/index.md){ .md-button }
-[SSH-ключи для Ubuntu](guides/ssh-keys.md){ .md-button }
-[Последний стабильный релиз](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest){ .md-button }
+[Other guides](guides/index.md){ .md-button }
+[SSH keys for Ubuntu](guides/ssh-keys.md){ .md-button }
+[Latest stable release](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest){ .md-button }
 
-!!! note "Авторство и использование материалов"
+!!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
 
-    Копирование и распространение нашего материала разрешено на условиях GNU GPL-3.0-only с сохранением авторства и ссылки на оригинал.
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
 
-    **Первоисточник:** [https://xpromsx.github.io/3x-ui-auto-nginx/start/](https://xpromsx.github.io/3x-ui-auto-nginx/start/)
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/start/](https://xpromsx.github.io/3x-ui-auto-nginx/start/)
 
-    [Условия использования материалов](terms.md)
+    [Terms of use for project materials](terms.md)

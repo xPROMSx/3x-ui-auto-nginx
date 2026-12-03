@@ -64,7 +64,7 @@ The [step-by-step cascade guide](cascade.md) explains domains, preparing both VP
 
 ## What Cloudflare WARP does
 
-For an ordinary standalone VPS, the Russian-language installation menu offers WARP. The installer adds the `warp-masque` outbound and rules for routing Russian destinations through Cloudflare. Websites matching those rules see Cloudflare's exit IP instead of your VPS IP. Other destinations follow the existing Xray routing rules.
+For a standalone VPS, the installer offers optional Cloudflare WARP (disabled by default in the English menu). The installer adds the `warp-masque` outbound and rules for routing Russian destinations through Cloudflare. Websites matching those rules see Cloudflare's exit IP instead of your VPS IP. Other destinations follow the existing Xray routing rules.
 
 WARP is a separate server-side routing feature; your device still connects using the selected 3x-ui profile.
 

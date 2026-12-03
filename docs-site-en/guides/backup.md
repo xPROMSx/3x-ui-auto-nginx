@@ -1,208 +1,205 @@
 ---
-title: "Backup 3x-ui: перенос на другой VPS и восстановление клиентов"
-description: "Как создать Backup v3, восстановить управляемый стек 3X-UI AUTO NGINX или перенести только клиентов и прежние ссылки подписок."
+title: "3x-ui Backup: move to another VPS and restore clients"
+description: "Create a Backup v3, restore the managed 3X-UI AUTO NGINX stack or transfer only clients and their existing subscription links."
 ---
 
-!!! note "Translation pending"
-    This guide is temporarily shown in Russian in the English preview. The full English translation is being prepared.
+# Backup, full restore and client transfer
 
-# Backup, полное восстановление и перенос клиентов
+## Two ways to preserve your server
 
-## Два способа сохранить свой сервер
+Choose the operation that matches your goal:
 
-Выбери нужную операцию по своей задаче:
+3X-UI AUTO NGINX includes **Backup / Restore v3**: you can store a backup of the managed stack outside the VPS, move it to another hosting provider and restore working services. This helps if your server fails, you want to move to another data center or you need to deploy the same configuration again.
 
-3X-UI AUTO NGINX включает **Backup / Restore v3**: резервную копию управляемого стека можно сохранить вне VPS, перенести к другому хостеру и восстановить работающие сервисы. Это помогает, если сервер вышел из строя, хочется переехать в другой дата-центр или нужно заново развернуть ту же конфигурацию.
+Since v2.8.0, the menu has offered another mode: **restore only clients and subscriptions**. It serves a different purpose: create a fresh installation and transfer users into it without replacing the new server configuration with the old one. **A fresh installation generates random subscription paths, and import restores the previous RAW and JSON paths from Backup v3.** Users therefore do not need new links simply because you reinstalled the project.
 
-Начиная с v2.8.0, в меню есть ещё один режим: **восстановление только клиентов и подписок**. Он предназначен для другой задачи - создать свежую установку проекта и перенести в неё своих пользователей, не заменяя всю новую серверную конфигурацию старой. **Новая установка создаёт случайные пути подписок, а импорт возвращает прежние пути RAW и JSON из Backup v3.** Благодаря этому пользователям не придётся получать новые ссылки только из-за переустановки.
-
-| Твоя цель | Какую операцию выбрать |
+| Your goal | Which operation to choose |
 | --- | --- |
-| Переехать к другому хостеру, сохранив управляемый стек, настройки и клиентов | **[Полный Backup v3 → Restore](#full-restore)** |
-| Вернуть прежнюю конфигурацию на том же VPS | **[Полное восстановление на текущем VPS](#same-host-restore)** |
-| Установить новую версию проекта с нуля, но сохранить пользователей | **[Свежая установка → Восстановить клиентов и подписки](#import-clients)** |
-| Обновить совместимую установку v3.0.0+ без переустановки | **[Обновление проекта](update.md#why-no-update)** - Backup создаётся автоматически перед изменениями |
-| Сохранить копию на случай аварии | **[Создать Backup](#create-backup)** и перенести архив с VPS на свой компьютер |
+| Move to another hosting provider while preserving the managed stack, settings and clients | **[Full Backup v3 → Restore](#full-restore)** |
+| Return to the previous configuration on the same VPS | **[Full restore on the current VPS](#same-host-restore)** |
+| Install a new project version from scratch while keeping users | **[Fresh installation → Restore clients and subscriptions](#import-clients)** |
+| Update a compatible v3.0.0+ installation without reinstalling | **[Project Update](update.md#why-no-update)** - a Backup is created automatically before changes |
+| Keep a copy in case of failure | **[Create a Backup](#create-backup)** and download the archive from the VPS to your computer |
 
-!!! warning "Формат архива и версия проекта - разные вещи"
-    Для полного Restore и переноса клиентов текущему менеджеру нужен **Backup v3**, который создаётся начиная с версии проекта v2.4.0. Старые форматы не поддерживаются. Полный Restore возвращает архивную конфигурацию, а не обновляет проект. Перед любым восстановлением сохрани копию архива вне VPS.
+!!! warning "The archive format and project version are different"
+    For full Restore and client transfer, the current manager requires **Backup v3**, created since project v2.4.0. Older formats are not supported. Full Restore returns the archived configuration; it does not update the project. Before any restore, keep a copy of the archive outside the VPS.
 
-## Что входит в полный Backup v3
+## What a full Backup v3 contains
 
-Резервная копия сохраняет управляемые проектом данные, необходимые для восстановления конфигурации:
+The backup preserves project-managed data required to restore the configuration:
 
-- **3x-ui и Xray:** базу панели, настройки подключений, клиентов и подписок, поддерживаемую статистику и правила маршрутизации.
-- **nginx:** управляемые конфигурации и маршруты к панели, подпискам и прокси-подключениям.
-- **HTTPS и сертификаты:** управляемые сертификаты и связанные с ними данные, нужные восстановлению.
-- **AdGuard Home:** его настройки и данные, если этот компонент установлен.
-- **Дополнительные компоненты проекта:** сайты-прикрытия, каскад и другие поддерживаемые управляемые настройки, если они есть.
+- **3x-ui and Xray:** the panel database, connection settings, clients, subscriptions, supported statistics and routing rules.
+- **nginx:** managed configurations and routes to the panel, subscriptions and proxy connections.
+- **HTTPS and certificates:** managed certificates and associated data required for recovery.
+- **AdGuard Home:** its settings and data, if installed.
+- **Additional project components:** cover websites, Cascade and other supported managed settings, if present.
 
-Таким образом, **полное Restore возвращает работоспособность управляемого проектом сервера**, а не только список клиентов. Можно восстановить проект на другом VPS, перенаправить домены на новый IP и продолжить пользоваться подключениями.
+A **full Restore brings back the working project-managed server**, not just the client list. You can restore the project on another VPS, point your domains to its new IP and continue using your connections.
 
-Операционная система, её SSH-ключи, учётные записи, чужие сервисы и произвольные настройки хостера не являются частью переносимого Backup. Подготовка самого нового VPS остаётся отдельным шагом.
+The operating system, its SSH keys, user accounts, third-party services and arbitrary hosting provider settings are not part of the portable Backup. Preparing the new VPS itself remains a separate step.
 
-!!! warning "Условия полного восстановления"
-    На новом VPS должны совпадать **семейство ОС, версия ОС и архитектура процессора** с резервной копией: например, Ubuntu 24.04 x86_64 → Ubuntu 24.04 x86_64. Для Ubuntu 26.04 и Debian 13 правило такое же. Перенос полноценного Backup с Ubuntu 24.04 на Ubuntu 26.04 не является обновлением системы. Поддерживаются архивы Backup v3.
+!!! warning "Requirements for full restore"
+    The new VPS must match the backup's **OS family, OS version and CPU architecture**, for example Ubuntu 24.04 x86_64 → Ubuntu 24.04 x86_64. The same rule applies to Ubuntu 26.04 and Debian 13. Moving a full Backup from Ubuntu 24.04 to Ubuntu 26.04 is not an OS upgrade. Backup v3 archives are supported.
 
-## Часть 1. Создай и сохрани резервную копию {#create-backup}
+## Part 1. Create and save a backup {#create-backup}
 
-Создай Backup [через меню](#backup-menu) (рекомендуем) или [через терминал](#backup-cli), затем [скачай архив](#download-backup).
+Create a Backup [through the menu](#backup-menu) (recommended) or [through the terminal](#backup-cli), then [download the archive](#download-backup).
 
-!!! warning "Архив содержит секреты"
-    В нём находятся пароли, данные клиентов и закрытые ключи. Не публикуй его, не передавай посторонним и не меняй права файла на общедоступные. Копия на том же VPS не спасёт при потере сервера.
+!!! warning "The archive contains secrets"
+    It contains passwords, client data and private keys. Do not publish it, share it with unauthorized people or make its file permissions public. A copy on the same VPS will not help if the server is lost.
 
-### Способ 1. Через меню менеджера {#backup-menu}
+### Option 1. Through the manager menu {#backup-menu}
 
-1. Подключись по SSH к действующему VPS. Если вошёл под обычным пользователем, выполни на VPS `sudo -i`.
-2. Скачай актуальный стабильный менеджер и открой его **на VPS от root**:
+1. Connect to the working VPS via SSH. If you logged in as a regular user, run `sudo -i` on the VPS.
+2. Download and launch the latest stable manager **on the VPS as root**:
 
     ```bash
     curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
     ```
-3. Выбери русский язык и **«3. Резервные копии» → «1. Создать резервную копию»**.
-4. Дождись сообщения «Архив создан и проверен» и запомни полный путь к архиву в `/var/backups/x-ui/`.
-5. Перейди к [скачиванию архива](#download-backup).
+3. Select English and choose **3. Backups → 1. Create backup**.
+4. Wait for **Archive created and verified** and note the full path to the archive under `/var/backups/x-ui/`.
+5. Proceed to [downloading the archive](#download-backup).
 
-### Способ 2. Через терминал {#backup-cli}
+### Option 2. Through the terminal {#backup-cli}
 
-Если утилита уже установлена, выполни **на VPS от root**:
+If the utility is already installed, run **on the VPS as root**:
 
 ```bash
 x-ui-backup backup
 ```
 
-Утилита создаст и проверит архив в `/var/backups/x-ui/`, затем покажет его путь. [Скачай архив](#download-backup).
+The utility creates and verifies the archive under `/var/backups/x-ui/`, then displays its path. [Download the archive](#download-backup).
 
-### Скачай архив на компьютер {#download-backup}
+### Download the archive to your computer {#download-backup}
 
-SFTP - передача файлов через SSH. В Termius открой SFTP-подключение к исходному VPS под той же SSH-учётной записью.
+SFTP is file transfer over SSH. In Termius, open an SFTP connection to the source VPS using the same SSH account.
 
-- Если входишь как root, перейди в `/var/backups/x-ui/` и скачай нужный файл.
-- Если входишь как обычный пользователь (например, `ubuntu`), каталог резервных копий защищён. В отдельном SSH-сеансе **от имени этого пользователя, не root**, создай доступную только ему копию:
+- If you log in as root, navigate to `/var/backups/x-ui/` and download the required file.
+- If you log in as a regular user (for example `ubuntu`), the backup directory is protected. In a separate SSH session **as that user, not root**, create a copy accessible only to that user:
 
 ```bash
-sudo install -m 600 -o "$(id -un)" /var/backups/x-ui/ИМЯ_АРХИВА.tar.gz "$HOME/ИМЯ_АРХИВА.tar.gz"
+sudo install -m 600 -o "$(id -un)" /var/backups/x-ui/ARCHIVE_NAME.tar.gz "$HOME/ARCHIVE_NAME.tar.gz"
 ```
 
-Замени имя в обеих частях команды на фактическое. Используй свободное имя в домашнем каталоге, чтобы не заменить другой файл. Скачай копию из домашнего каталога через SFTP. После проверки скачанного файла удали только временную копию из домашнего каталога, исходный Backup оставь.
+Replace the name in both parts of the command with the actual filename. Use an unused name in your home directory so you do not overwrite another file. Download the copy from your home directory over SFTP. After checking the downloaded file, delete only the temporary copy in your home directory; keep the original Backup.
 
-Проверь, что скачанный архив имеет то же имя и размер, что на сервере. Храни его в защищённом месте. **Backup сохранён.**
+Check that the downloaded archive has the same name and size as on the server. Store it somewhere secure. **Your Backup is saved.**
 
-## Часть 2. Полностью восстанови сервер у другого хостера {#full-restore}
+## Part 2. Fully restore your server with another hosting provider {#full-restore}
 
-Выбери этот сценарий, если новый VPS должен стать полноценной заменой старого. На нём не нужно предварительно устанавливать 3X-UI AUTO NGINX.
+Choose this scenario if the new VPS should fully replace the old one. You do not need to install 3X-UI AUTO NGINX on it beforehand.
 
-!!! danger "Restore заменяет данные целевого VPS"
-    Восстановление заменяет управляемый стек и содержимое затрагиваемых каталогов. Используй чистый VPS или заранее сохрани все важные данные. Не выбирай пункт «1. Установка» ради Restore. Восстанавливай только собственный доверенный архив.
+!!! danger "Restore replaces data on the destination VPS"
+    Restore replaces the managed stack and the contents of affected directories. Use a fresh VPS or save all important data in advance. Do not choose **1. Installation** just to perform Restore. Restore only your own trusted archive.
 
-### Шаг 1. Подготовь VPS и архив
+### Step 1. Prepare the VPS and archive
 
-Арендуй чистый VPS с той же ОС, версией ОС и архитектурой, что указаны в Backup. Если архива ещё нет, [создай и скачай его](#create-backup). Подготовь SSH-доступ и возможность менять DNS-записи прежних доменов.
+Rent a fresh VPS with the same OS, OS version and architecture as the Backup. If you do not have an archive yet, [create and download one](#create-backup). Prepare SSH access and the ability to change DNS records for the previous domains.
 
-!!! note "Только если используешь Telegram Web Proxy Manager"
-    Backup 3X-UI не сохраняет данные Telemt. Если TWPM установлен на целевом VPS, полный Restore будет заблокирован. Сохрани данные TWPM отдельно, удали его через пункт «6. Удалить Telegram-прокси» с удалением сертификата (`y`), затем выполни Restore. После новой установки TWPM ссылка Telegram изменится. При сообщении о старой неподдерживаемой схеме TWPM создай новый Backup на исходном сервере. [Руководство TWPM](telegram-web-proxy.md).
+!!! note "Only if you use Telegram Web Proxy Manager"
+    The 3X-UI Backup does not include Telemt data. If TWPM is installed on the destination VPS, full Restore is blocked. Save the TWPM data separately, uninstall it using **6. Uninstall Telegram proxy** and choose to remove its certificate (`y`), then perform Restore. After reinstalling TWPM, the Telegram link will change. If the manager reports an old unsupported TWPM layout, create a new Backup on the source server. [TWPM guide](telegram-web-proxy.md).
 
-### Шаг 2. Загрузи архив на новый VPS {#upload-backup}
+### Step 2. Upload the archive to the new VPS {#upload-backup}
 
-На **новом VPS** загрузи архив с компьютера через SFTP в штатный каталог `/var/backups/x-ui/`. Если каталога ещё нет, сначала создай его **на VPS от root**:
+On the **new VPS**, upload the archive from your computer over SFTP to the standard directory `/var/backups/x-ui/`. If the directory does not exist yet, create it **on the VPS as root**:
 
 ```bash
 mkdir -p -m 700 /var/backups/x-ui
 ```
 
-Сохрани приватные права файла архива (600). Если подключаешься по SSH не под root и SFTP не даёт записать архив в этот каталог, загрузи его в свой домашний каталог и запомни полный путь. Менеджер принимает и абсолютный путь. Не делай архив общедоступным.
+Keep the archive file permissions private (600). If you connect via SSH as a regular user and SFTP does not let you write to this directory, upload the archive to your home directory and note its full path. The manager also accepts an absolute path. Do not make the archive publicly accessible.
 
-### Шаг 3. Запусти восстановление
+### Step 3. Run Restore
 
-**На новом VPS от root** скачай и запусти менеджер:
-
-```bash
-curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
-```
-
-1. Выбери русский язык, затем **«3. Резервные копии» → «3. Восстановить резервную копию»**.
-2. Выбери номер своего архива из списка. Если загрузил его в другой каталог, введи абсолютный путь.
-3. Проверь показанные метаданные: ОС, архитектуру и компоненты.
-4. Ответь на вопросы о настройке автоматических обновлений безопасности и Fail2ban, а также включении UFW с защитой доступа по SSH. На Ubuntu 24.04/26.04 для обычного личного VPS рекомендуется включить UFW; при выборе N сохраняется прежнее состояние UFW. При включении автообновлений учитывай возможную ночную перезагрузку в 04:38 по времени VPS.
-5. Прочитай предупреждение и для подтверждения введи `YES`. Дождись итогового отчёта. Если на новой ОС ещё выполняется обновление, менеджер дождётся его завершения. Не перезагружай VPS во время Restore.
-
-Ожидаемый итог - `Restore: SUCCESS` и `Overall: SUCCESS`. Если данные восстановлены, но Security завершился частично, проверь SSH, UFW и службы безопасности, а не запускай Restore повторно вслепую.
-
-### Шаг 4. Направь домены на новый VPS и проверь работу
-
-Если IP изменился, обнови записи A и используемые AAAA для прежних доменов панели, REALITY и других восстановленных подключений. Проверь, что домены указывают на новый VPS.
-
-Открой панель по прежнему адресу, проверь Xray, сертификаты, AdGuard Home (если был установлен), подписку и реальное подключение устройства. Если включал UFW, не закрывая текущий SSH-сеанс, проверь новый вход по SSH. При использовании каскада проверь его состояние и трафик.
-
-**Готово:** когда сервисы работают на новом VPS, а устройства подключаются, перенос завершён. Не удаляй старый VPS и архив до этой проверки.
-
-### Верни прежнюю установку на текущем VPS {#same-host-restore}
-
-Полный Restore на том же VPS заменяет управляемый стек версиями и настройками из выбранного архива. Для Restore нужна та же ОС, её поддерживаемая версия и архитектура. При наличии TWPM действует ограничение полного Restore, описанное выше в шаге «Подготовь VPS и архив». Если менеджер сообщает о незавершённом Update, сначала [закрой его через меню](update.md#update-error).
-
-Подключись к VPS по SSH и при необходимости выполни `sudo -i`. **На VPS от root** скачай и открой актуальный менеджер:
+**On the new VPS as root**, download and launch the manager:
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Выбери **«3. Резервные копии» → «3. Восстановить резервную копию»**. Укажи свой проверенный архив, сверь дату и версию в предпросмотре и подтверди **YES**. После завершения проверь вход в панель, подключение клиента и новую SSH-сессию.
+1. Select English, then choose **3. Backups → 3. Restore backup**.
+2. Select your archive number from the list. If you uploaded it to another directory, enter the absolute path.
+3. Check the displayed metadata: OS, architecture and components.
+4. Answer the questions about configuring automatic security updates and Fail2ban, and enabling UFW while preserving SSH access. On Ubuntu 24.04/26.04, enabling UFW is recommended for an ordinary personal VPS. Choosing N retains the previous UFW state. If you enable automatic updates, remember that an overnight reboot may occur at 04:38 VPS local time.
+5. Read the warning and type `YES` to confirm. Wait for the final report. If an update is still running on the fresh OS, the manager waits until it finishes. Do not reboot the VPS during Restore.
 
-Менеджер покажет путь к снимку заменённой установки в `/var/backups/x-ui/.previous-*/`. Снимок включает базу `files/etc/x-ui/x-ui.db` и её бинарники. Старые снимки сохраняются. Если доступна рабочая панель до Restore, отдельный обычный Backup позволит позднее восстановить всю эту установку через меню. Для чтения данных из снимка используй его копию. Если нужно открыть записи в панели, используй штатный импорт базы 3x-ui на отдельной тестовой установке той же версии. Оставь восстановленной панели её собственную базу.
+The expected result is `Restore: SUCCESS` and `Overall: SUCCESS`. If data was restored but Security finished partially, check SSH, UFW and the security services instead of blindly running Restore again.
 
-## Часть 3. Перенеси только клиентов и подписки в новую установку {#import-clients}
+### Step 4. Point the domains to the new VPS and verify the result
 
-Этот режим нужен, если хочешь получить новую серверную конфигурацию, но сохранить пользователей. Для перехода с 2.x или намеренной чистой установки, включая ручное восстановление исходящих и маршрутов, используй [вторую часть руководства по обновлению проекта](update.md#client-reinstall). Для совместимых установок v3.0.0+ обычно достаточно [обновления на месте](update.md#why-no-update). Новая установка создаёт случайные пути RAW и JSON для подписок, а импорт возвращает прежние общие пути из Backup v3. При успешном переносе, сохранении домена панели и нужных типов подписок сохраняются и прежние URL.
+If the IP address has changed, update the A records and any AAAA records in use for the previous panel, REALITY and other restored connection domains. Make sure the domains point to the new VPS.
 
-!!! danger "Новая установка удаляет прежние управляемые данные"
-    Установить проект заново можно на новом или том же выделенном VPS. Перед переустановкой сохрани проверенный Backup за пределами сервера.
+Open the panel at its previous address and check Xray, certificates, AdGuard Home (if installed), your subscription and an actual device connection. If you enabled UFW, verify a new SSH login without closing your current SSH session. If you use Cascade, check its status and traffic.
 
-### Шаг 1. Сохрани клиентов и подготовь домены
+**Done:** once services are working on the new VPS and devices can connect, the migration is complete. Do not delete the old VPS or archive before this check.
 
-На действующем VPS [создай и скачай Backup v3](#create-backup). Чтобы сохранить прежние ссылки подписок, при новой установке используй тот же домен панели. Если IP изменился, обнови DNS до выпуска сертификатов; возможен перерыв в работе. При смене домена панели потребуются новые URL подписок.
+### Return to the previous installation on the current VPS {#same-host-restore}
 
-### Шаг 2. Установи проект на чистом VPS
+Full Restore on the same VPS replaces the managed stack with the versions and settings from the selected archive. Restore requires the same OS, its supported version and architecture. If TWPM is installed, the full Restore restriction described in "Prepare the VPS and archive" above applies. If the manager reports an unfinished Update, [close it through the menu](update.md#update-error) first.
 
-На новом или том же VPS [установи актуальную версию](update.md#install). Проверь панель и Xray. На вопрос о создании клиента ответь N, если переносишь клиентов из Backup.
-
-### Шаг 3. Загрузи архив и выполни импорт
-
-Если архив сохранился в `/var/backups/x-ui/` на том же VPS, загружать его повторно не нужно. Иначе [загрузи архив в штатный каталог](#upload-backup).
-
-!!! warning "Проверь входящие до импорта"
-    Клиенты получат все подходящие активные локальные входящие новой установки. Если раньше ты ограничивал доступ к отдельным входящим, проверь и восстанови индивидуальные привязки.
-
-**На VPS от root** скачай и открой актуальный менеджер:
+Connect to the VPS via SSH and run `sudo -i` if necessary. **On the VPS as root**, download and launch the latest manager:
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Выбери русский язык, затем **«3. Резервные копии» → «4. Восстановить клиентов и подписки»**. Выбери номер своего архива (или укажи полный путь, если он в другом каталоге), нажми Enter для продолжения и введи данные входа в **новую** панель и код 2FA, если она включена. Проверь отчёт о переносе клиентов.
+Choose **3. Backups → 3. Restore backup**. Select your verified archive, check the date and version in the preview and confirm with **YES**. Once finished, check panel login, a client connection and a new SSH session.
 
-**Что переносится:** клиентские идентификаторы и учётные данные, состояние, лимиты, сроки, поддерживаемые счётчики, общие пути RAW и JSON. Домен, сертификаты, конфигурация входящих и прочая серверная инфраструктура остаются новыми. Старые индивидуальные привязки клиентов не копируются.
+The manager displays the path to the snapshot of the replaced installation under `/var/backups/x-ui/.previous-*/`. The snapshot includes the database `files/etc/x-ui/x-ui.db` and its binaries. Older snapshots are retained. If the panel is working before Restore, a separate ordinary Backup will let you restore that entire installation later through the menu. Use a copy of the snapshot to read data from it. If you need to view records in the panel, use the standard 3x-ui database import on a separate test installation of the same version. Leave the restored panel's own database in place.
 
-Если на новой панели уже есть клиент с совпадающим email или идентификатором подписки, существующая запись сохраняется, а конфликтующая запись из архива пропускается. Проверь отчёт до переключения пользователей.
+## Part 3. Transfer only clients and subscriptions into a fresh installation {#import-clients}
 
-### Шаг 4. Проверь прежние подписки и подключения {#subscription-check}
+Use this mode if you want a new server configuration but need to keep your users. For migration from 2.x or a deliberate fresh installation, including manual recovery of outbounds and routes, follow the [second part of the project update guide](update.md#client-reinstall). For compatible v3.0.0+ installations, an [in-place update](update.md#why-no-update) is usually sufficient. A fresh installation generates random RAW and JSON subscription paths; import restores the previous shared paths from Backup v3. If transfer succeeds and you retain the panel domain and required subscription types, the previous URLs are preserved.
 
-Если домен панели сохранился, открой ранее выданную ссылку подписки в клиентском приложении и обнови её: прежний URL должен вернуть актуальные подключения нового VPS. При другом домене передай пользователям новый URL. Подключись с устройства, проверь доступ к сайтам и убедись, что используется новый VPS.
+!!! danger "Fresh installation deletes previous managed data"
+    You can reinstall the project on a new VPS or the same dedicated VPS. Before reinstalling, keep a verified Backup outside the server.
 
-**Готово:** клиенты работают с новой конфигурацией, а при сохранённом домене им не пришлось менять URL подписки.
+### Step 1. Save your clients and prepare the domains
 
-## Если восстановление или импорт завершились ошибкой
+On the working VPS, [create and download a Backup v3](#create-backup). To preserve previous subscription links, use the same panel domain in the fresh installation. If the IP address changes, update DNS before issuing certificates; connections may be briefly interrupted. Changing the panel domain requires new subscription URLs.
 
-До любой операции сохраняй исходный Backup отдельно. Полный Restore предусматривает проверку nginx и возврат управляемых данных при обнаруженном сбое. Не удаляй архив и диагностические данные, сначала прочитай конкретную ошибку и статус отката.
+### Step 2. Install the project on a fresh VPS
 
-Импорт клиентов добавляет данные в уже созданную панель, а не заменяет весь стек. Если нужен возврат исходного состояния новой установки, используй отдельно сохранённую резервную копию этой установки.
+On the new or current VPS, [install the latest version](update.md#install). Check the panel and Xray. Answer N when asked whether to create a client if you are transferring clients from a Backup.
 
-[Первый запуск](../start.md) · [Смена доменов](domains.md) · [Все инструкции](index.md)
+### Step 3. Upload the archive and import
 
-!!! note "Авторство и использование материалов"
+If the archive remains under `/var/backups/x-ui/` on the same VPS, do not upload it again. Otherwise, [upload the archive to the standard directory](#upload-backup).
+
+!!! warning "Check inbounds before importing"
+    Clients will receive all suitable active local inbounds of the new installation. If you previously restricted access to individual inbounds, check and restore the individual assignments.
+
+**On the VPS as root**, download and launch the latest manager:
+
+```bash
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
+```
+
+Select English, then **3. Backups → 4. Restore clients and subscriptions**. Choose your archive number (or enter its full path if stored elsewhere), press Enter to continue, and enter the login credentials for the **new** panel and the 2FA code if enabled. Check the client transfer report.
+
+**What is transferred:** client identifiers and credentials, status, limits, expiration dates, supported counters and shared RAW and JSON paths. The domain, certificates, inbound configuration and other server infrastructure remain new. Previous individual client assignments are not copied.
+
+If a client with the same email or subscription ID already exists on the new panel, the existing record is preserved and the conflicting record from the archive is skipped. Check the report before switching users over.
+
+### Step 4. Verify previous subscriptions and connections {#subscription-check}
+
+If you kept the panel domain, open the previously issued subscription link in the client app and refresh it: the old URL should return the current connections of the new VPS. If you changed the domain, give users the new URL. Connect from your device, check access to websites and verify that the new VPS is being used.
+
+**Done:** clients now use the new configuration, and if the domain was preserved, they did not need to change their subscription URLs.
+
+## If Restore or import fails
+
+Before any operation, keep the original Backup separately. Full Restore includes nginx validation and recovery of managed data if a failure is detected. Do not delete the archive or diagnostic data; read the specific error and rollback status first.
+
+Client import adds data to an existing panel rather than replacing the entire stack. If you need to return to the initial state of the new installation, use a separately saved backup of that installation.
+
+[Getting started](../start.md) · [Change domains](domains.md) · [All guides](index.md)
+
+!!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
 
-    Копирование и распространение нашего материала разрешено на условиях GNU GPL-3.0-only с сохранением авторства и ссылки на оригинал.
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
 
-    **Первоисточник:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/backup/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/backup/)
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/backup/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/backup/)
 
-    [Условия использования материалов](../terms.md)
+    [Terms of use for project materials](../terms.md)

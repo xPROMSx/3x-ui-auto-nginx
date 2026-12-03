@@ -1,321 +1,318 @@
 ---
-title: "Telegram WEB-прокси на своём VPS: Telemt и HTTPS"
-description: "Установка Telegram Web Proxy Manager на Ubuntu вместе с 3X-UI AUTO NGINX: обычный VPS или каскад, подключение Telegram, обновление и Backup."
+title: "Telegram WEB proxy on your own VPS: Telemt and HTTPS"
+description: "Install Telegram Web Proxy Manager on Ubuntu alongside 3X-UI AUTO NGINX: standalone VPS or cascade, Telegram connections, updates and Backup."
 ---
 
-!!! note "Translation pending"
-    This guide is temporarily shown in Russian in the English preview. The full English translation is being prepared.
+# Telegram WEB proxy: HTTPS, Telemt and your own website
 
-# Telegram WEB-прокси: HTTPS, Telemt и собственный сайт
+Telegram Web Proxy Manager (TWPM) is our separate free project for installing and maintaining a Telegram proxy. It is integrated into the 3X-UI AUTO NGINX menu, allowing you to use ordinary Xray connections and a dedicated proxy directly in Telegram on the same VPS.
 
-Telegram Web Proxy Manager (TWPM) - наш отдельный бесплатный проект для установки и обслуживания Telegram-прокси. Он интегрирован в меню 3X-UI AUTO NGINX: на одном VPS можно использовать обычные подключения Xray и отдельный прокси непосредственно в Telegram.
+**Choose one of the following guides.** Each is self-contained, from preparing the server to a working connection:
 
-**Выбери одну из двух инструкций.** Каждая рассчитана на самостоятельную установку от подготовки сервера до рабочего подключения:
+- [Part 1. Standard installation on a VPS](#direct-install).
+- [Part 2. Installation on a Russian cascade](#cascade-socks).
 
-- [Часть 1. Обычная установка на VPS](#direct-install).
-- [Часть 2. Установка на российском каскаде](#cascade-socks).
+In both cases, your phone or computer connects to Telegram using a ready-to-use WEB proxy link. You do not need a separate VPN app on the device.
 
-В обоих случаях телефон или компьютер подключается к Telegram через готовую ссылку WEB-прокси. Отдельное VPN-приложение на устройстве для этого не требуется.
+[Telemt maintenance and updates](#maintenance) · [Backup and migration](#twpm-backup).
 
-[Обслуживание и обновление Telemt](#maintenance) · [Backup и перенос](#twpm-backup).
+!!! warning "Separate project and separate data"
+    TWPM supports Ubuntu 24.04/26.04, not Debian 13. On a working 3X-UI server, download the latest manager and choose option 4, not **1. Installation**. A 3X-UI Backup does not replace a TWPM backup.
 
-!!! warning "Отдельный проект и отдельные данные"
-    TWPM поддерживает Ubuntu 24.04/26.04, а не Debian 13. На работающем 3X-UI скачай актуальный менеджер и выбери пункт 4, не «1. Установка». Backup 3X-UI не заменяет резервное копирование TWPM.
+## What WEB Proxy is and why use it
 
-## Что такое WEB Proxy и зачем он нужен
+WEB is a proxy type developed by the Telegram team. Unlike ordinary MTProxy with simulated TLS (FakeTLS), WEB carries MTProxy streams inside a genuine HTTPS connection. Telegram uses an embedded web component (WebView) to carry streams over a web transport. Standard MTProto encryption remains in use.
 
-WEB - тип прокси, разработанный командой Telegram. В отличие от обычного MTProxy с имитацией TLS (FakeTLS), WEB переносит потоки MTProxy внутри настоящего HTTPS-соединения. Telegram использует встроенный веб-компонент (WebView), который передаёт потоки через веб-транспорт. При этом сохраняется штатное шифрование MTProto.
+We use the compatible WEB implementation in **Telemt**. TWPM configures the HTTPS transport. A real nginx server accepts the TLS connection with a valid Let's Encrypt certificate, and Telemt handles proxy requests. Ordinary visitors' requests are directed to the cover website.
 
-Мы используем совместимую реализацию WEB в **Telemt**. В установке TWPM выбран HTTPS-транспорт. Настоящий nginx принимает TLS-соединение с действительным сертификатом Let's Encrypt, а Telemt обрабатывает прокси-запросы. Запросы обычного посетителя направляются на сайт-прикрытие.
+<div class="landing-route no-copy" aria-label="Telegram WEB route">Telegram → HTTPS :443 → nginx → Telemt → Telegram</div>
 
-<div class="landing-route no-copy" aria-label="Маршрут Telegram WEB">Telegram → HTTPS :443 → nginx → Telemt → Telegram</div>
+<div class="landing-route no-copy" aria-label="Ordinary visitor route">Browser → HTTPS :443 → nginx → Telemt → cover website</div>
 
-<div class="landing-route no-copy" aria-label="Маршрут обычного посетителя">Браузер → HTTPS :443 → nginx → Telemt → сайт-прикрытие</div>
+### Benefits of using it with 3X-UI AUTO NGINX
 
-### Что даёт сочетание с 3X-UI AUTO NGINX
+- **Genuine HTTPS.** The connection uses ordinary TLS with a certificate for your domain rather than a simulated handshake.
+- **A functioning website on the domain.** Opening the address in a browser shows pages, navigation and illustrations. For a fresh installation, the manager selects one of three themes: plants, the night sky or home cooking. The design is personalized, the pages are mobile-friendly and no external resources are required.
+- **Shared nginx.** The 3X-UI panel and connections already use TCP/443. nginx selects the appropriate service based on the domain name in TLS (SNI). TWPM requires a separate domain, but not another public port or web server.
+- **Your own route to Telegram.** Telemt can connect directly or through SOCKS5. On the entry VPS, we can use the existing cascade outbound.
+- **Independent management.** TWPM installs and maintains Telemt, its own website and certificate. Telemt updates verify the new version and can return to the previous working version on failure.
 
-- **Настоящий HTTPS.** Соединение использует обычный TLS с сертификатом для твоего домена, а не имитацию рукопожатия.
-- **Рабочий сайт на домене.** При открытии адреса в браузере видны страницы, меню и иллюстрации. Для новой установки менеджер выбирает одну из трёх тематик: растения, ночное небо или домашняя кухня. Оформление персонализируется, страницы адаптированы для телефона и не требуют внешних ресурсов.
-- **Общий nginx.** На TCP/443 уже работают панель и подключения 3X-UI. Nginx выбирает нужный сервис по имени домена в TLS (SNI). Для TWPM нужен отдельный домен, но не отдельный публичный порт или дополнительный веб-сервер.
-- **Собственный маршрут до Telegram.** Telemt может выходить напрямую или через SOCKS5. На входном VPS мы можем использовать готовое исходящее подключение каскада.
-- **Независимое управление.** TWPM устанавливает и обслуживает Telemt, свой сайт и сертификат. Обновление Telemt проверяет новую версию и предусматривает возврат к предыдущей рабочей при неудаче.
+From an outside observer's perspective, the initial connection goes to your domain over HTTPS on TCP/443. An ordinary website request returns real web pages. This is a useful distinction from a proxy that only simulates TLS or presents an empty placeholder page.
 
-С точки зрения внешнего наблюдателя начальное подключение идёт к твоему домену по HTTPS на TCP/443. Обычный запрос к сайту получает его реальные страницы. Это полезное отличие от прокси, который только имитирует TLS или показывает пустую заглушку.
+[Telegram WEB specification](https://github.com/telegramdesktop/tproxy-server/blob/master/PROTOCOL.md) · [WEB in Telemt (Russian)](https://github.com/telemt/telemt/blob/main/docs/WEB/WEB_PROXY.ru.md)
 
-[Спецификация WEB от Telegram](https://github.com/telegramdesktop/tproxy-server/blob/master/PROTOCOL.md) · [Описание WEB в Telemt](https://github.com/telemt/telemt/blob/main/docs/WEB/WEB_PROXY.ru.md)
+## Part 1. Standard Telegram WEB proxy installation {#direct-install}
 
-## Часть 1. Обычная установка Telegram WEB-прокси {#direct-install}
+This method is suitable if your VPS connects directly to Telegram servers. Everything runs on one server; no additional SOCKS5 proxy or Xray routing changes are required.
 
-Этот вариант подходит, если VPS напрямую соединяется с серверами Telegram. Установка выполняется на одном сервере, дополнительный SOCKS5 и настройки маршрутизации Xray не нужны.
+### Step 1. Prepare the VPS and domain
 
-### Шаг 1. Подготовь VPS и домен
+- A VPS running Ubuntu 24.04 or 26.04, x86_64 or ARM64, with working 3X-UI AUTO NGINX. [Getting started](../start.md).
+- SSH access with root privileges.
+- An unused domain or subdomain for TWPM, for example `tg.example.com`. Replace this example with your own.
+- The domain's DNS A record must point to the public IPv4 of the VPS where you install TWPM. If an AAAA record exists, verify that it points to the same server. For direct VPS access through Cloudflare, select **DNS only** (gray cloud).
+- Externally reachable TCP/80 for certificate issuance and TCP/443 for the website and proxy. TWPM does not change firewall settings itself.
+- A Telegram app version that supports the WEB proxy type.
 
-- VPS с Ubuntu 24.04 или 26.04, архитектура x86_64 или ARM64, рабочий 3X-UI AUTO NGINX. [Первый запуск проекта](../start.md).
-- SSH-доступ с правами root.
-- Свободный домен или поддомен для TWPM. Например, `tg.example.com`. Это пример, замени его своим.
-- DNS-запись A этого домена должна указывать на публичный IPv4 VPS, на котором устанавливаешь TWPM. Если есть AAAA, проверь её соответствие этому серверу. Для схемы с прямым подключением к VPS в Cloudflare выбери **DNS only** (серое облако).
-- Доступные извне TCP/80 (выпуск сертификата) и TCP/443 (сайт и прокси). TWPM не меняет firewall самостоятельно.
-- Версия приложения Telegram, поддерживающая тип прокси WEB.
+The TWPM domain must differ from the panel, REALITY and Vision domains and other existing nginx websites.
 
-Домен TWPM должен отличаться от доменов панели, REALITY, Vision и других действующих сайтов nginx.
+### Step 2. Connect to the VPS and check direct access to Telegram
 
-### Шаг 2. Подключись к VPS и проверь прямой доступ к Telegram
-
-Подключись к VPS по SSH. Если вошёл под обычным пользователем, выполни на VPS:
+Connect via SSH. If you logged in as a regular user, run on the VPS:
 
 ```bash
 sudo -i
 ```
 
-Если не уверен, что VPS может напрямую подключиться к Telegram, выполни **на VPS от root**:
+If you are unsure whether your VPS can connect directly to Telegram, run **on the VPS as root**:
 
 ```bash
 curl --noproxy '*' -fsS --connect-timeout 10 --max-time 30 https://api.telegram.org/ -o /dev/null && echo OK
 ```
 
-Если появилось `OK`, предварительная проверка прошла. Если Telegram недоступен напрямую, используй [часть 2](#cascade-socks).
+If `OK` appears, the preliminary test passed. If Telegram is not directly accessible, follow [part 2](#cascade-socks).
 
-### Шаг 3. Установи Telegram Web Proxy Manager {#install-twpm}
+### Step 3. Install Telegram Web Proxy Manager {#install-twpm}
 
-В SSH-сеансе **на VPS от root** скачай и открой актуальный менеджер 3X-UI:
+In your SSH session **on the VPS as root**, download and launch the latest 3X-UI manager:
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Не выбирай пункт «Установка» 3X-UI: существующий стек нам менять не нужно.
+Do not choose 3X-UI Installation: we do not need to modify the existing stack.
 
-Выбери **2. Русский**, затем **4. Telegram Web Proxy Manager**.
+Choose **1. English**, then **4. Telegram Web Proxy Manager**.
 
-При первом запуске появится вопрос:
+The first time you open it, you will see the following prompt:
 
 ``` { .text .no-copy }
-Хотите перейти к установке Telegram Web Proxy Manager? [Y/n]:
+Would you like to proceed with installing Telegram Web Proxy Manager? [Y/n]:
 ```
 
-Для продолжения нажми Enter или введи `y`. Откроется отдельный менеджер. При выборе языка выбери русский, затем **1. Установить Telegram-прокси**.
+Press Enter or type `y` to continue. A separate manager opens. When asked to choose a language, select English, then **1. Install Telegram proxy**.
 
-Менеджер задаст три вопроса:
+The manager asks three questions.
 
-Если Certbot обнаружит несколько учётных записей Let's Encrypt, TWPM предложит выбрать нужную. При одной существующей записи она используется автоматически; повторно регистрировать аккаунт не нужно.
+If Certbot detects several Let's Encrypt accounts, TWPM lets you select the appropriate one. If there is only one existing account, it is used automatically; you do not need to register another account.
 
-| Вопрос TWPM | Что ввести |
+| TWPM prompt | What to enter |
 |---|---|
-| Домен WEB-прокси | Подготовленный свободный домен, например `tg.example.com` |
-| Публичный IPv4 | Нажми Enter, если предложенный адрес совпадает с IPv4 VPS и DNS A. Иначе введи правильный адрес |
-| Подключаться через SOCKS5? [y/N] | `N` или Enter |
+| WEB domain | Your unused domain, for example `tg.example.com` |
+| Public IPv4 | Press Enter if the suggested address matches the VPS's IPv4 and DNS A record. Otherwise, enter the correct address |
+| Use SOCKS5 upstream? [y/N] | `N` or Enter |
 
-**Почему выбираем N:** SOCKS5 нужен, если Telemt должен подключаться к серверам Telegram через промежуточный прокси. В этом сценарии VPS уже имеет прямой доступ к Telegram, поэтому дополнительное подключение не требуется.
+**Why choose N:** SOCKS5 is needed when Telemt must connect to Telegram servers through an intermediate proxy. In this scenario, the VPS already has direct access to Telegram, so an additional connection is unnecessary.
 
-Менеджер получит HTTPS-сертификат, настроит nginx, установит Telemt и создаст многостраничный сайт. После успешной установки он покажет готовую ссылку вида `tg://webproxy?…`.
+The manager obtains an HTTPS certificate, configures nginx, installs Telemt and creates a multi-page website. Once installation succeeds, it displays a ready-to-use `tg://webproxy?…` link.
 
-### Шаг 4. Получи ссылку и проверь Telegram
+### Step 4. Obtain the link and test Telegram
 
-1. Открой выданную ссылку `tg://webproxy?…` на устройстве с поддержкой WEB. Подтверди добавление прокси и включи его в Telegram.
-2. Проверь, что мессенджер подключился: отправь сообщение, открой канал и загрузи медиа.
-3. Открой свой домен TWPM в обычном браузере через HTTPS. Должен открыться сайт с действительным сертификатом. Перейди по нескольким страницам.
-4. Проверь, что прежние подключения 3X-UI продолжают работать.
+1. Open the provided `tg://webproxy?…` link on a device with WEB support. Confirm adding the proxy and enable it in Telegram.
+2. Check that the messenger connects: send a message, open a channel and load media.
+3. Open your TWPM domain in an ordinary browser over HTTPS. A website with a valid certificate should load. Navigate through several pages.
+4. Verify that your existing 3X-UI connections still work.
 
-!!! warning "Не публикуй ссылку"
-    Ссылка WEB содержит секрет доступа. Храни её в безопасном месте и не публикуй скриншоты с ней. Это отдельная ссылка Telegram, не подписка 3X-UI.
+!!! warning "Do not publish the link"
+    The WEB link contains an access secret. Store it securely and do not publish screenshots containing it. This is a separate Telegram link, not a 3X-UI subscription.
 
-**Готово.** Теперь у тебя собственный Telegram WEB-прокси с прямым выходом, настоящим HTTPS и сайтом-прикрытием. Для дальнейшего управления используй [раздел обслуживания](#maintenance).
+**Done.** You now have your own Telegram WEB proxy with direct egress, genuine HTTPS and a cover website. For ongoing management, see [maintenance](#maintenance).
 
 ---
 
-## Часть 2. Установка Telegram WEB-прокси на российском каскаде {#cascade-socks}
+## Part 2. Install a Telegram WEB proxy on a Russian cascade {#cascade-socks}
 
-Если Telegram недоступен непосредственно с российского VPS, сначала подготовь [каскад из двух VPS](cascade.md). На входном VPS в Xray должно быть рабочее исходящее подключение `cascade-exit` к зарубежному серверу.
+If Telegram is not directly accessible from the Russian VPS, first prepare a [cascade across two VPS instances](cascade.md). Xray on the entry VPS must have a working `cascade-exit` outbound to the server abroad.
 
-<div class="landing-route no-copy" aria-label="Маршрут Telegram через каскад">Telegram → HTTPS → nginx → Telemt → локальный Mixed (SOCKS5) → Xray → зарубежный VPS → Telegram</div>
+<div class="landing-route no-copy" aria-label="Telegram cascade route">Telegram → HTTPS → nginx → Telemt → local Mixed (SOCKS5) → Xray → VPS abroad → Telegram</div>
 
-Так телефон соединяется с российским сервером, а Telemt обращается к Telegram через зарубежный. Обычные клиентские подключения 3X-UI продолжат использовать свои правила. На выходном сервере TWPM для этой схемы устанавливать не нужно.
+Your phone connects to the Russian server, and Telemt reaches Telegram through the server abroad. Ordinary 3X-UI client connections continue to use their existing rules. You do not need to install TWPM on the exit server for this setup.
 
-В этом варианте SOCKS5 - внутренний промежуточный прокси, через который Telemt будет передавать соединения в Xray. Он не нужен на телефоне: Telegram подключается только к WEB-прокси.
+Here, SOCKS5 is an internal intermediate proxy that forwards Telemt connections into Xray. It is not needed on your phone: Telegram connects only to the WEB proxy.
 
-### Шаг 1. Подготовь каскад и домен Telegram-прокси
+### Step 1. Prepare the cascade and Telegram proxy domain
 
-Понадобятся:
+You need:
 
-- Два VPS с работающим 3X-UI AUTO NGINX и настроенным [каскадом](cascade.md). Российский входной сервер должен работать на Ubuntu 24.04 или 26.04 (x86_64 или ARM64).
-- SSH-доступ к российскому VPS с правами root и доступ к его веб-панели 3x-ui.
-- Свободный домен или поддомен, например `tg-ru.example.com`, отличный от доменов панели, REALITY, Vision и других сайтов nginx.
-- DNS A-запись домена, указывающая на **публичный IPv4 российского входного VPS**, а не зарубежного. Если есть AAAA, проверь её соответствие серверу. Для прямого подключения в Cloudflare выбери **DNS only** (серое облако).
-- Доступные извне TCP/80 для выпуска сертификата и TCP/443 для WEB-прокси. TWPM не меняет firewall самостоятельно.
-- Версия приложения Telegram, поддерживающая WEB-прокси.
+- Two VPS instances running 3X-UI AUTO NGINX with a working [cascade](cascade.md). The Russian entry server must run Ubuntu 24.04 or 26.04 (x86_64 or ARM64).
+- SSH access with root privileges to the Russian VPS and access to its 3x-ui web panel.
+- An unused domain or subdomain, for example `tg-ru.example.com`, distinct from the panel, REALITY and Vision domains and other nginx websites.
+- A DNS A record pointing to the **public IPv4 of the Russian entry VPS**, not the server abroad. If an AAAA record exists, verify that it points to the same server. For direct connectivity through Cloudflare, choose **DNS only** (gray cloud).
+- Externally reachable TCP/80 for certificate issuance and TCP/443 for the WEB proxy. TWPM does not change firewall settings itself.
+- A Telegram app version supporting WEB proxies.
 
-Открой панель российского VPS. В **«Конфигурации Xray» → «Исходящие»** убедись, что есть `cascade-exit`. Это исходящее подключение к зарубежному серверу, которое менеджер создаёт при настройке каскада. Если его нет или каскад не работает, сначала заверши [настройку каскада](cascade.md).
+Open the Russian VPS panel. Under **Xray Configs → Outbounds**, verify that `cascade-exit` exists. This outbound to the server abroad is created by the manager when configuring Cascade. If it is missing or Cascade does not work, finish [setting up the cascade](cascade.md) first.
 
-Дальше все действия выполняем только на российском входном сервере.
+Perform all subsequent steps only on the Russian entry server.
 
-### Шаг 2. Создай локальное входящее Mixed
+### Step 2. Create a local Mixed inbound
 
-Всё делаем в панели **российского входного VPS**. Перед правкой сохрани [Backup](backup.md). Применение изменений Xray может ненадолго прервать активные подключения.
+Perform these steps in the **Russian entry VPS panel**. Save a [Backup](backup.md) before editing. Applying Xray changes may briefly interrupt active connections.
 
-!!! warning "SOCKS5 без авторизации должен быть только локальным"
-    Обязательно укажи адрес `127.0.0.1`. Не оставляй адрес пустым, не используй `0.0.0.0`, `::` или публичный IP. Не открывай выбранный порт в UFW или firewall хостера. Иначе посторонние могут использовать прокси без пароля.
+!!! warning "An unauthenticated SOCKS5 proxy must be local only"
+    Specify the address `127.0.0.1`. Do not leave it empty or use `0.0.0.0`, `::` or a public IP address. Do not open the selected port in UFW or your provider's firewall. Otherwise, strangers could use the proxy without a password.
 
-1. Открой **«Входящие» → «Создать подключение»**.
-2. На вкладке **«Основное»** заполни параметры:
+1. Open **Inbounds** and create a new inbound.
+2. In the main settings tab, enter:
 
-    | Поле | Значение |
+    | Field | Value |
     |---|---|
-    | Включить | Да |
-    | Примечание | `TWPM-SOCKS` |
-    | Протокол | `mixed` |
-    | Адрес | `127.0.0.1` |
-    | Порт | `10808` (пример свободного порта) |
+    | Enable | Yes |
+    | Remark | `TWPM-SOCKS` |
+    | Protocol | `mixed` |
+    | Listen address | `127.0.0.1` |
+    | Port | `10808` (example of an unused port) |
     | Auth | `noauth` |
-    | UDP | Выключено |
-    | Исключить из подписок | Включено, если поле доступно |
+    | UDP | Disabled |
+    | Exclude from subscriptions | Enabled, if the field is available |
 
-    Mixed умеет принимать SOCKS5 и HTTP-прокси на одном порту. Telemt будет использовать только SOCKS5. Если порт 10808 уже занят, выбери другой свободный порт и используй его далее везде.
+    Mixed accepts SOCKS5 and HTTP proxy connections on the same port. Telemt uses only SOCKS5. If port 10808 is already in use, choose another free port and use it consistently in the remaining steps.
 
-3. Остальные настройки оставь по умолчанию. Сниффинг отдельно включать не нужно: правило будет выбирать это входящее по тегу.
-4. Нажми **«Создать»**. Убедись, что подключение появилось в списке и включено.
+3. Leave other settings at their defaults. You do not need to enable sniffing separately: the routing rule selects this inbound by tag.
+4. Click **Create**. Make sure the inbound appears in the list and is enabled.
 
-Подключись по SSH к российскому VPS. Если вошёл под обычным пользователем, выполни на VPS `sudo -i`. Оставь этот SSH-сеанс открытым для дальнейших проверок.
+Connect to the Russian VPS via SSH. If you logged in as a regular user, run `sudo -i` on the VPS. Keep this SSH session open for the following checks.
 
-Проверь на российском VPS от root:
+On the Russian VPS as root, run:
 
 ```bash
 ss -ltnp 'sport = :10808'
 ```
 
-В локальном адресе должен быть `127.0.0.1:10808`, а не `0.0.0.0:10808` или `[::]:10808`. Если адрес другой, исправь его в панели прежде, чем продолжать.
+The local address must be `127.0.0.1:10808`, not `0.0.0.0:10808` or `[::]:10808`. If the address differs, correct it in the panel before continuing.
 
-### Шаг 3. Направь весь трафик Mixed в cascade-exit
+### Step 3. Route all Mixed traffic through cascade-exit
 
-На российском VPS в панели открой **«Конфигурации Xray» → «Маршрутизация» → «Маршрутизация»**. Добавь отдельное правило кнопкой над таблицей.
+In the Russian VPS panel, open **Xray Configs → Routing → Routing**. Add a separate rule using the button above the table.
 
-| Поле | Значение |
+| Field | Value |
 |---|---|
-| Включить | Да |
-| Комментарий | `TWPM - EXIT` |
-| Теги входящих | Выбери фактический тег созданного Mixed (по примечанию TWPM-SOCKS) |
-| Тег исходящего | `cascade-exit` |
-| Тег балансировщика | Пусто |
-| Домен, IP, Порт, Пользователь и остальные условия | Пусто |
+| Enable | Yes |
+| Remarks | `TWPM - EXIT` |
+| Inbound tags | Select the actual tag of the Mixed inbound you created (identified by the TWPM-SOCKS remark) |
+| Outbound tag | `cascade-exit` |
+| Balancer tag | Empty |
+| Domain, IP, Port, User and other conditions | Empty |
 
-Тег входящего - внутренний идентификатор подключения Xray, не обязательно совпадающий с его примечанием. Выбирай существующее подключение из списка.
+The inbound tag is Xray's internal connection identifier and does not necessarily match its remark. Select the existing inbound from the list.
 
-Нажми **«Создать»**. Перемести новое правило выше общих `CASCADE - RU`, `CASCADE - RU2` и `CASCADE - EXIT`, а также других общих правил, способных перехватить трафик этого Mixed. Служебные правила API и защиты внутренних адресов сохраняй. Нажми общее **«Сохранить»** в конфигурации Xray.
+Click **Create**. Move the new rule above the general `CASCADE - RU`, `CASCADE - RU2` and `CASCADE - EXIT` rules, as well as other broad rules that could catch traffic from this Mixed inbound. Keep the service API and internal-address protection rules. Click the main **Save** button in the Xray configuration.
 
-Xray применяет первое подходящее правило. Мы не указываем геоданные Telegram или конкретные IP: правило применяется только к созданному входящему и направляет весь его обычный внешний трафик на зарубежный сервер. Поэтому нет необходимости менять российские исключения для других пользователей.
+Xray applies the first matching rule. We do not specify Telegram geodata or individual IP addresses: the rule applies only to the inbound we created and routes all of its ordinary external traffic to the server abroad. There is therefore no need to change Russian exceptions for other users.
 
-Если у тебя уже настроен [балансировщик каскада](balancer.md), можно вместо исходящего выбрать существующий тег балансировщика. Заполняй только одно из этих полей.
+If you already have a [cascade balancer](balancer.md), you can select its existing tag instead of the outbound. Fill in only one of these fields.
 
-### Шаг 4. Проверь SOCKS5 до установки TWPM
+### Step 4. Test SOCKS5 before installing TWPM
 
-На российском VPS от root выполни:
+On the Russian VPS as root, run:
 
 ```bash
 curl --noproxy '' --proxy socks5h://127.0.0.1:10808 --connect-timeout 10 --max-time 30 https://api.ipify.org
 ```
 
-При обычном прямом выходе на зарубежном VPS команда должна показать его публичный IP. Если на выходе используется другой прокси, результат будет соответствовать его адресу.
+With ordinary direct egress from the VPS abroad, the command should show its public IP. If the exit uses another proxy, the result reflects that proxy's address.
 
-Если IP не соответствует ожидаемому выходу, проверь тег входящего и порядок правил. Доступ к API Telegram через SOCKS5 проверит сам TWPM при установке.
+If the IP does not match your expected exit, check the inbound tag and rule order. TWPM itself will check access to the Telegram API through SOCKS5 during installation.
 
-### Шаг 5. Установи TWPM на российском VPS
+### Step 5. Install TWPM on the Russian VPS
 
-В открытом SSH-сеансе **российского входного VPS от root** скачай и открой актуальный менеджер 3X-UI:
+In the open SSH session **on the Russian entry VPS as root**, download and launch the latest 3X-UI manager:
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Не выбирай пункт «Установка» 3X-UI: существующий стек нам менять не нужно.
+Do not choose 3X-UI Installation: we do not need to change the existing stack.
 
-Выбери **2. Русский**, затем **4. Telegram Web Proxy Manager**.
+Choose **1. English**, then **4. Telegram Web Proxy Manager**.
 
-При первом запуске появится вопрос:
+The first time you open it, you will see this prompt:
 
 ``` { .text .no-copy }
-Хотите перейти к установке Telegram Web Proxy Manager? [Y/n]:
+Would you like to proceed with installing Telegram Web Proxy Manager? [Y/n]:
 ```
 
-Для продолжения нажми Enter или введи `y`. Откроется отдельный менеджер. При выборе языка выбери русский, затем **1. Установить Telegram-прокси**.
+Press Enter or type `y` to continue. A separate manager opens. When asked to choose a language, select English, then **1. Install Telegram proxy**.
 
-Ответь на вопросы:
+Answer the following questions.
 
-Если Certbot обнаружит несколько учётных записей Let's Encrypt, выбери нужную из предложенных; единственная существующая запись используется автоматически.
+If Certbot detects multiple Let's Encrypt accounts, select the appropriate one. A single existing account is used automatically.
 
-| Вопрос TWPM | Что ввести |
+| TWPM prompt | What to enter |
 |---|---|
-| Домен WEB-прокси | Подготовленный домен российского VPS, например `tg-ru.example.com` |
-| Публичный IPv4 | Enter, если предложенный адрес совпадает с публичным IPv4 российского VPS и DNS A. Иначе введи его вручную |
-| Подключаться через SOCKS5? [y/N] | `Y` |
-| Хост SOCKS [127.0.0.1] | Enter (оставь `127.0.0.1`) |
-| Порт SOCKS | `10808` или другой порт, выбранный при создании Mixed |
+| WEB domain | Your prepared Russian VPS domain, for example `tg-ru.example.com` |
+| Public IPv4 | Enter if the suggested address matches the Russian VPS's public IPv4 and DNS A record. Otherwise, enter it manually |
+| Use SOCKS5 upstream? [y/N] | `Y` |
+| SOCKS host [127.0.0.1] | Enter (keep `127.0.0.1`) |
+| SOCKS port | `10808` or the other port you chose when creating Mixed |
 
-Менеджер проверит доступ к API Telegram через указанный SOCKS5, получит сертификат, настроит nginx, установит Telemt и создаст сайт. После успешной установки он покажет готовую ссылку вида `tg://webproxy?…`.
+The manager checks access to the Telegram API through the specified SOCKS5 proxy, obtains a certificate, configures nginx, installs Telemt and creates the website. After successful installation it displays a ready-to-use `tg://webproxy?…` link.
 
-### Шаг 6. Получи ссылку и проверь Telegram
+### Step 6. Obtain the link and test Telegram
 
-1. Открой выданную ссылку `tg://webproxy?…` на устройстве с поддержкой WEB. Подтверди добавление прокси и включи его в Telegram.
-2. Проверь, что Telegram подключился: отправь сообщение, открой канал и загрузи медиа.
-3. Открой домен TWPM российского VPS в обычном браузере через HTTPS. Должен открыться многостраничный сайт с действительным сертификатом.
-4. Проверь, что прежние подключения 3X-UI и каскад продолжают работать.
+1. Open the provided `tg://webproxy?…` link on a device with WEB support. Confirm adding the proxy and enable it in Telegram.
+2. Verify that Telegram connects: send a message, open a channel and load media.
+3. Open the Russian VPS's TWPM domain in an ordinary browser over HTTPS. A multi-page website with a valid certificate should load.
+4. Check that your previous 3X-UI connections and Cascade still work.
 
-!!! warning "Не публикуй ссылку"
-    Ссылка WEB содержит секрет доступа к твоему прокси. Храни её в безопасном месте. Это отдельная ссылка Telegram, не подписка 3X-UI.
+!!! warning "Do not publish the link"
+    The WEB link contains a secret that grants access to your proxy. Store it securely. This is a separate Telegram link, not a 3X-UI subscription.
 
-**Готово.** Telegram соединяется с российским VPS по HTTPS, а Telemt обращается к серверам Telegram через локальный SOCKS5 и зарубежный выход каскада.
+**Done.** Telegram connects to the Russian VPS over HTTPS, and Telemt reaches Telegram servers through the local SOCKS5 proxy and the cascade's exit abroad.
 
 ---
 
-## Обслуживание установленного Telegram-прокси {#maintenance}
+## Maintain an installed Telegram proxy {#maintenance}
 
-Для обычного обслуживания подключись по SSH, при необходимости выполни `sudo -i`. **На VPS от root** скачай актуальный менеджер:
+For ordinary maintenance, connect via SSH and run `sudo -i` if necessary. Download the latest manager **on the VPS as root**:
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Выбери **4. Telegram Web Proxy Manager**. Этот пункт загружает актуальную версию отдельного менеджера TWPM, но сам не обновляет Telemt. Для обновления движка используется пункт 2 в меню TWPM.
+Choose **4. Telegram Web Proxy Manager**. This option downloads the latest version of the separate TWPM manager, but does not update Telemt itself. Use option 2 in the TWPM menu to update the engine.
 
-Если GitHub недоступен и TWPM уже установлен, локальный менеджер можно открыть на VPS от root:
+If GitHub is unavailable and TWPM is already installed, you can launch the local manager on the VPS as root:
 
 ```bash
 telegram-web-proxy-manager
 ```
 
-В русском меню:
+In the English menu:
 
-| Пункт | Назначение |
+| Option | Purpose |
 |---|---|
-| 1. Установить Telegram-прокси | Новая установка или проверка существующей |
-| 2. Обновить Telemt | Проверка и безопасное обновление движка |
-| 3. Проверить состояние | Проверка действующей установки |
-| 4. Проверить и перезапустить службы | Проверка конфигурации, перезапуск Telemt и перечитывание nginx |
-| 5. Показать ссылку подключения | Повторный вывод секретной ссылки |
-| 6. Удалить Telegram-прокси | Удаление с подтверждением |
-| 0. Выход | Закрыть менеджер |
+| 1. Install Telegram proxy | New installation or check an existing one |
+| 2. Update Telemt | Check and safely update the engine |
+| 3. Check status | Check the current installation |
+| 4. Check and restart services | Validate configuration, restart Telemt and reload nginx |
+| 5. Show connection link | Display the secret link again |
+| 6. Uninstall Telegram proxy | Remove it after confirmation |
+| 0. Exit | Close the manager |
 
-Если Telegram перестал подключаться, сначала проверь состояние через пункт 3. В схеме с каскадом повтори проверку SOCKS5, затем проверь сайт через браузер. Не переустанавливай весь 3X-UI для исправления Telegram-прокси.
+If Telegram stops connecting, first check its status using option 3. In the cascade setup, repeat the SOCKS5 test and then check the website in a browser. Do not reinstall the entire 3X-UI stack to fix a Telegram proxy.
 
 <a id="twpm-backup"></a>
 
-### Backup и перенос VPS
+### Backup and VPS migration
 
-TWPM обслуживается отдельно. Backup v3 проекта 3X-UI не заменяет резервное копирование данных самого Telemt. Полный Restore 3X-UI на сервере с TWPM блокируется, чтобы не затереть его конфигурацию nginx. Перед Restore сохрани необходимые данные TWPM отдельно и следуй сообщению менеджера об удалении TWPM; после Restore установи его заново. При новой установке ссылка Telegram изменится.
+TWPM is maintained separately. 3X-UI Backup v3 does not replace a backup of Telemt's own data. Full 3X-UI Restore on a server with TWPM installed is blocked to avoid overwriting its nginx configuration. Before Restore, save the necessary TWPM data separately and follow the manager's instructions for uninstalling TWPM; reinstall it afterwards. A fresh TWPM installation changes the Telegram link.
 
-Если SOCKS5 больше не нужен, сначала удали TWPM штатным меню (если отказываешься от прокси), затем удали только своё правило `TWPM - EXIT` и входящее `TWPM-SOCKS` в панели, сохрани конфигурацию Xray. Не удаляй общие правила каскада и чужие подключения.
+If you no longer need SOCKS5, uninstall TWPM through its standard menu first (if you are removing the proxy), then delete only your `TWPM - EXIT` rule and `TWPM-SOCKS` inbound in the panel, and save the Xray configuration. Do not delete the general cascade rules or unrelated connections.
 
-## Полезные ссылки
+## Useful links
 
-- [Telegram Web Proxy Manager на GitHub](https://github.com/xPROMSx/telegram-web-proxy-manager) - исходный код, релизы и документация.
-- [Маршрутизация трафика в 3x-ui](routing.md) - как работает порядок правил.
-- [Каскад из двух VPS](cascade.md) - подготовка российского и зарубежного серверов.
+- [Telegram Web Proxy Manager on GitHub](https://github.com/xPROMSx/telegram-web-proxy-manager) - source code, releases and documentation.
+- [Traffic routing in 3x-ui](routing.md) - how rule order works.
+- [Cascade across two VPS instances](cascade.md) - prepare the Russian server and the server abroad.
 
-Основные формы настройки исходящих и маршрутизации сверены по исходникам 3x-ui 3.12.0, меню TWPM - по документации v1.3.5 (30 ноября 2026 года). Внешний вид формы может отличаться; проверяй работоспособность на своём VPS.
+The main outbound and routing configuration forms were checked against 3x-ui 3.12.0 source code, and the TWPM menu against v1.3.5 documentation, on November 30, 2026. The appearance of the forms may differ; verify that the configuration works on your own VPS.
 
-!!! note "Авторство и использование материалов"
+!!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
 
-    Копирование и распространение нашего материала разрешено на условиях GNU GPL-3.0-only с сохранением авторства и ссылки на оригинал.
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
 
-    **Первоисточник:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/telegram-web-proxy/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/telegram-web-proxy/)
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/telegram-web-proxy/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/telegram-web-proxy/)
 
-    [Условия использования материалов](../terms.md)
+    [Terms of use for project materials](../terms.md)

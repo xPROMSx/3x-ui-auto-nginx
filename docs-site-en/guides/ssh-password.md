@@ -1,68 +1,65 @@
 ---
-title: "Как отключить вход по паролю SSH на Ubuntu"
-description: "Безопасное отключение парольной аутентификации SSH на VPS с Ubuntu 24.04 или 26.04: проверка входа по ключу, настройка и откат."
+title: "How to disable SSH password login on Ubuntu"
+description: "Safely disable SSH password authentication on Ubuntu 24.04 or 26.04: verify key-based access, configure the server and roll back if needed."
 ---
 
-!!! note "Translation pending"
-    This guide is temporarily shown in Russian in the English preview. The full English translation is being prepared.
+# Disable SSH password login
 
-# Отключение входа по паролю через SSH
+If you have already set up an SSH key, we recommend disabling password login. Automated guessing of your account password will then no longer allow access to the VPS through SSH. For a typical personal server, this is one of the most useful security measures.
 
-Если ты уже настроил SSH-ключ, рекомендуем запретить вход по паролю. Тогда автоматический подбор пароля учётной записи не позволит подключиться к VPS через SSH. Для обычного личного сервера это один из самых полезных шагов защиты.
+This guide is for **Ubuntu 24.04 LTS and 26.04 LTS**. It does not remove your system password: you may still need it for `sudo` or to log in through your hosting provider's console. Settings for direct root login, the SSH port, existing keys and the firewall are not changed.
 
-Инструкция подходит для **Ubuntu 24.04 LTS и 26.04 LTS**. Она не удаляет системный пароль: он может по-прежнему понадобиться для `sudo` или входа через консоль хостера. Настройки разрешения прямого входа root, SSH-порт, существующие ключи и firewall не меняются.
+## Before you begin
 
-## Перед началом
+!!! danger "Verify key-based login first"
+    Do not disable password login until you have verified that you can open a new SSH connection using your key and obtain root privileges. Keep a backup of your private key. Leave the current working SSH session open until all checks are complete. Ideally, verify access to the VPS emergency console in your provider's control panel beforehand.
 
-!!! danger "Сначала проверь вход по ключу"
-    Не отключай пароль, пока не убедишься, что можешь открыть новое SSH-подключение по ключу и получить права root. Сохрани резервную копию закрытого ключа. Оставь текущий рабочий SSH-сеанс открытым до завершения всех проверок. Желательно заранее проверить доступ к аварийной консоли VPS в личном кабинете хостера.
+If you do not have a key yet, follow the [SSH keys guide for Termius or Windows](ssh-keys.md) first.
 
-Если ключа пока нет, сначала выполни [инструкцию по SSH-ключам через Termius или Windows](ssh-keys.md).
+**Complete the shared preparation below, then choose one of the two methods.** Both create the same file. You do not need to use both.
 
-**Сначала выполни общую подготовку ниже, затем выбери один из двух способов.** Они создают один и тот же файл. Выполнять оба не нужно.
+- [Option 1. Manual configuration](#method-manual) - create the file and apply the settings yourself.
+- [Option 2. Ready-to-run script](#method-script) - copy a single command block.
 
-- [Способ 1. Настройка вручную](#method-manual) - создай файл и примени настройки самостоятельно.
-- [Способ 2. Готовый скрипт](#method-script) - скопируй один блок команд.
+For both methods: [how to undo the change](#password-rollback) · [final verification](#password-check).
 
-Для обоих способов: [как отменить изменение](#password-rollback) · [заключительная проверка](#password-check).
-
-На VPS подключись под своей обычной SSH-учётной записью. Если это не root, выполни:
+Connect to the VPS using your usual SSH account. If it is not root, run:
 
 ```bash
 sudo -i
 ```
 
-Проверь, что работаешь от root:
+Verify that you are running as root:
 
 ```bash
 whoami
 ```
 
-Ожидаемый ответ: `root`. Все дальнейшие серверные команды выполняются в этом сеансе от root.
+The expected result is `root`. Run all remaining server commands in this session as root.
 
-Инструкция рассчитана на штатный OpenSSH в Ubuntu. Если ты или хостер настроили дополнительные правила `Match` (отдельные условия для пользователей или адресов), нестандартные файлы конфигурации или двухфакторный вход через SSH, сначала проверь их: общие настройки могут быть переопределены для отдельных подключений, а отключение интерактивной аутентификации может затронуть второй фактор.
+This guide assumes Ubuntu's standard OpenSSH configuration. If you or your provider have set up additional `Match` rules (conditions for individual users or addresses), non-standard configuration files or two-factor SSH authentication, check them first. Global settings may be overridden for individual connections, and disabling interactive authentication may affect the second factor.
 
-## Способ 1. Настройка вручную {#method-manual}
+## Option 1. Manual configuration {#method-manual}
 
-### 1. Создай отдельный файл настроек
+### 1. Create a separate configuration file
 
-В Ubuntu основной файл SSH-сервера находится в `/etc/ssh/sshd_config`. Обычно он подключает дополнительные файлы из `/etc/ssh/sshd_config.d/` в начале конфигурации. OpenSSH читает их в алфавитном порядке и для большинства параметров использует первое найденное значение.
+On Ubuntu, the main SSH server configuration file is `/etc/ssh/sshd_config`. It usually includes additional files from `/etc/ssh/sshd_config.d/` near the beginning. OpenSSH reads them in alphabetical order and uses the first value found for most options.
 
-Поэтому создадим файл `00-3x-ui-no-password.conf`, который будет прочитан раньше типичного файла cloud-init. Это позволяет не редактировать оригинальные настройки хостера и легко отменить изменение.
+We will therefore create `00-3x-ui-no-password.conf`, which is read before a typical cloud-init file. This avoids editing your hosting provider's original settings and makes the change easy to undo.
 
-Сначала проверь, существует ли файл:
+First, check whether the file already exists:
 
 ```bash
 ls -l /etc/ssh/sshd_config.d/00-3x-ui-no-password.conf
 ```
 
-Если файл уже существует, не перезаписывай его вслепую. Если его нет (сообщение о том, что файл не найден), открой редактор:
+If it exists, do not blindly overwrite it. If it does not exist (the command reports that the file could not be found), open the editor:
 
 ```bash
 nano /etc/ssh/sshd_config.d/00-3x-ui-no-password.conf
 ```
 
-Вставь три строки:
+Insert these three lines:
 
 ```text
 PubkeyAuthentication yes
@@ -70,27 +67,27 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 ```
 
-- `PubkeyAuthentication yes` разрешает вход по SSH-ключам.
-- `PasswordAuthentication no` запрещает обычный парольный вход.
-- `KbdInteractiveAuthentication no` запрещает интерактивную аутентификацию, через которую сервер также может запрашивать пароль.
+- `PubkeyAuthentication yes` allows SSH key authentication.
+- `PasswordAuthentication no` disables ordinary password login.
+- `KbdInteractiveAuthentication no` disables interactive authentication, which can also allow the server to prompt for a password.
 
-В nano нажми **Ctrl+O**, затем **Enter** для сохранения и **Ctrl+X** для выхода.
+In nano, press **Ctrl+O**, then **Enter** to save, and **Ctrl+X** to exit.
 
-### 2. Проверь конфигурацию до применения
+### 2. Verify the configuration before applying it
 
 ```bash
 sshd -t
 ```
 
-При успехе команда ничего не выводит. Если появилась ошибка, **не применяй изменения**: исправь файл или удали его по [инструкции отката](#password-rollback).
+On success, the command prints nothing. If an error appears, **do not apply the changes:** correct the file or remove it using the [rollback instructions](#password-rollback).
 
-Теперь проверь, какие параметры реально получит OpenSSH из всех файлов:
+Now check which settings OpenSSH will actually obtain from all the configuration files:
 
 ```bash
 sshd -T | grep -E '^(pubkeyauthentication|passwordauthentication|kbdinteractiveauthentication|authenticationmethods) '
 ```
 
-Для обычного сервера ожидается:
+For a typical server, expect:
 
 ``` { .text .no-copy }
 pubkeyauthentication yes
@@ -99,23 +96,23 @@ kbdinteractiveauthentication no
 authenticationmethods any
 ```
 
-Порядок строк может отличаться. Значение `authenticationmethods publickey` тоже подходит: оно требует вход по ключу. Если значения не совпадают или вывод отсутствует, не продолжай. Проверь приоритет других файлов и настройки хостера. При наличии правил `Match` требуется дополнительно проверить параметры конкретного подключения (см. документацию OpenSSH ниже).
+The order of the lines may differ. The value `authenticationmethods publickey` is also suitable because it requires key authentication. If the values differ or output is missing, do not continue. Check the priority of other configuration files and your provider's settings. If `Match` rules exist, you also need to verify the settings for the specific connection (see the OpenSSH documentation below).
 
-### 3. Примени изменения
+### 3. Apply the changes
 
-Только после успешной проверки выполни:
+Only after a successful check, run:
 
 ```bash
 systemctl reload ssh.service
 ```
 
-Команда перечитывает конфигурацию SSH-сервера. Перезагружать VPS не нужно. Не закрывай старый сеанс. Перейди сразу к [заключительной проверке входа](#password-check). Второй способ выполнять не нужно.
+This reloads the SSH server configuration. There is no need to reboot the VPS. Do not close the old session. Proceed directly to the [final login check](#password-check). You do not need to follow the second method.
 
-## Способ 2. Готовый скрипт {#method-script}
+## Option 2. Ready-to-run script {#method-script}
 
-Если не хочешь редактировать файл вручную, скопируй весь блок и выполни его **на VPS от root** в уже открытом рабочем SSH-сеансе. Перед запуском обязательно проверь новый вход по ключу, как описано выше.
+If you prefer not to edit the file manually, copy the entire block and run it **on the VPS as root** in the working SSH session you already have open. Before running it, verify a new key-based login as described above.
 
-Скрипт сначала записывает настройки во временный файл, затем создаёт отдельный файл конфигурации без перезаписи существующего. Проверяет синтаксис и итоговые общие параметры SSH и только затем перечитывает конфигурацию. При ошибке пытается удалить созданный файл; если применение не удалось, дополнительно перечитывает прежнюю конфигурацию. Если откат не подтверждён, не закрывай рабочий сеанс.
+The script first writes the settings to a temporary file, then creates a separate configuration file without overwriting an existing one. It verifies the syntax and effective global SSH settings before reloading the configuration. On error, it attempts to remove the file it created. If applying the settings fails, it also reloads the previous configuration. If rollback is not confirmed, keep the working session open.
 
 ```bash
 bash <<'EOF'
@@ -123,12 +120,12 @@ set -e
 file=/etc/ssh/sshd_config.d/00-3x-ui-no-password.conf
 
 if [ "$(id -u)" -ne 0 ]; then
-    echo "Ошибка: выполни sudo -i и повтори запуск."
+    echo "Error: run sudo -i and try again."
     exit 1
 fi
 
 if [ -e "$file" ] || [ -L "$file" ]; then
-    echo "Файл уже существует: $file. Проверь его вручную."
+    echo "File already exists: $file. Check it manually."
     exit 1
 fi
 
@@ -150,89 +147,89 @@ if ! sshd -t ||
    ! grep -qx 'kbdinteractiveauthentication no' <<< "$config" ||
    ! grep -Eq '^authenticationmethods (any|publickey)$' <<< "$config"; then
     if rm -- "$file"; then
-        echo "Ошибка проверки SSH. Созданный файл удалён; reload не выполнялся."
+        echo "SSH validation failed. The new file was removed; no reload was performed."
     else
-        echo "Не удалось удалить $file. Не закрывай текущий сеанс."
+        echo "Could not remove $file. Keep the current session open."
     fi
     exit 1
 fi
 
 if ! systemctl reload ssh.service; then
     if rm -- "$file" && sshd -t && systemctl reload ssh.service; then
-        echo "Ошибка применения SSH. Прежняя конфигурация перечитана."
+        echo "Failed to apply SSH settings. The previous configuration was reloaded."
     else
-        echo "Откат SSH не подтверждён. Не закрывай текущий сеанс. Проверь $file и службу ssh.service."
+        echo "SSH rollback was not verified. Keep the current session open. Check $file and ssh.service."
     fi
     exit 1
 fi
 
-echo "Настройки применены. Проверь новый вход по SSH-ключу."
+echo "Settings applied. Verify a new SSH key login."
 EOF
 ```
 
-Сообщение об успешном применении означает, что сервер принял настройки. Оно не заменяет проверку нового SSH-подключения. Перейди к [заключительной проверке](#password-check).
+The success message means the server accepted the settings. It does not replace checking a new SSH connection. Proceed to the [final verification](#password-check).
 
-## Заключительная проверка {#password-check}
+## Final verification {#password-check}
 
-### 1. Убедись, что ключ работает
+### 1. Make sure the key works
 
-На компьютере или телефоне открой **новое** подключение к тому же VPS в Termius с выбранным ключом. Если используешь PowerShell, подключись по инструкции [проверки входа по ключу](ssh-keys.md#powershell-key-check).
+On your computer or phone, open a **new** connection to the same VPS in Termius with the selected key. If you use PowerShell, connect using the [key-based login test](ssh-keys.md#powershell-key-check).
 
-В новом терминале убедись, что вошёл под правильным пользователем. Если это не root, проверь также, что можешь выполнить `sudo -i`. Парольная фраза закрытого ключа и запрос пароля от sudo не означают, что парольный вход по SSH остался включён.
+In the new terminal, check that you logged in as the correct user. If it is not root, also verify that you can run `sudo -i`. A private key passphrase or a password prompt from sudo does not mean SSH password login is still enabled.
 
-### 2. Убедись, что вход по паролю запрещён
+### 2. Make sure password login is disabled
 
-!!! warning "Не повторяй неудачные подключения много раз"
-    Если при установке 3X-UI AUTO NGINX ты включил расширенную безопасность VPS, Fail2ban может временно заблокировать твой IP-адрес за неудачные попытки SSH-входа. Одной проверки достаточно. Не перебирай пароли и не повторяй команду, если сервер уже ответил отказом. Сохраняй старый рабочий сеанс.
+!!! warning "Do not repeat failed login attempts"
+    If you enabled enhanced VPS security when installing 3X-UI AUTO NGINX, Fail2ban may temporarily block your IP address after failed SSH login attempts. One test is enough. Do not guess passwords or repeat the command if the server has already refused the connection. Keep the old working session open.
 
-На **своём компьютере в PowerShell или другом терминале с OpenSSH**, а не на VPS, выполни:
+On **your computer in PowerShell or another terminal with OpenSSH**, not on the VPS, run:
 
 ```bash
-ssh -o ControlPath=none -o BatchMode=no -o PubkeyAuthentication=no -o PasswordAuthentication=yes -o KbdInteractiveAuthentication=yes -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 root@IP_ТВОЕГО_VPS
+ssh -o ControlPath=none -o BatchMode=no -o PubkeyAuthentication=no -o PasswordAuthentication=yes -o KbdInteractiveAuthentication=yes -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 root@YOUR_VPS_IP
 ```
 
-Подставь IP VPS и пользователя, под которым успешно входил по ключу. Если прямой root-вход запрещён, используй свою учётную запись, например `ubuntu`. При нестандартном SSH-порте добавь `-p ПОРТ` после `ssh`.
+Substitute the VPS IP and the user you successfully logged in as with a key. If direct root login is disabled, use your own account, for example `ubuntu`. For a non-standard SSH port, add `-p PORT` after `ssh`.
 
-Эта команда открывает новое соединение, не используя уже открытый SSH-сеанс, и намеренно отключает использование ключа на стороне клиента. Она разрешает парольные методы на стороне клиента, чтобы проверить, предлагает ли их сервер. На обычном сервере с отключённым паролем она завершится сообщением наподобие:
+The command opens a new connection without reusing an existing SSH session and deliberately disables key authentication on the client side. It allows password-based methods on the client to check whether the server offers them. On a typical server with password login disabled, it ends with a message such as:
 
 ``` { .text .no-copy }
 Permission denied (publickey).
 ```
 
-Если сервер запрашивает пароль учётной записи или интерактивный код, либо в списке доступных методов в сообщении об отказе есть `password` или `keyboard-interactive`, не вводи пароль: прерви команду через Ctrl+C и проверь конфигурацию. Таймаут или отказ TCP-соединения сами по себе не доказывают, что парольный вход отключён.
+If the server prompts for your account password or an interactive code, or if the refusal message lists `password` or `keyboard-interactive` as available methods, do not enter a password. Cancel the command with Ctrl+C and check the configuration. A timeout or TCP connection refusal does not prove that password login is disabled.
 
-Если новое подключение по ключу работает, права администратора доступны, а парольный вход отклоняется, настройка завершена. Теперь можно закрыть старый сеанс.
+If a new key-based connection works, administrator privileges are available and password login is rejected, the setup is complete. You can now close the old session.
 
-## Где хранится файл и как отменить изменение {#password-rollback}
+## Where the file is stored and how to undo the change {#password-rollback}
 
-Оба способа создают один файл:
+Both methods create the same file:
 
 ```text
 /etc/ssh/sshd_config.d/00-3x-ui-no-password.conf
 ```
 
-Чтобы отменить именно эту настройку, **из оставленного открытым рабочего сеанса от root** удали созданный этой инструкцией файл и перечитай конфигурацию:
+To undo only this setting, remove the file created by this guide and reload the configuration **from the working root session you kept open**:
 
 ```bash
 rm -- /etc/ssh/sshd_config.d/00-3x-ui-no-password.conf &&
 sshd -t && systemctl reload ssh.service
 ```
 
-Не удаляй другие файлы из `sshd_config.d`. После удаления вернутся настройки из остальных файлов, поэтому парольный вход восстановится только если он был разрешён ранее. Если вход по ключу после изменения не работает, выполни этот откат до закрытия старого сеанса. При потере всех SSH-сеансов используй аварийную консоль хостера.
+Do not delete other files from `sshd_config.d`. After removing the file, the settings from the remaining files take effect again, so password login is restored only if it was previously allowed. If key-based login fails after the change, perform this rollback before closing the old session. If you lose all SSH sessions, use your hosting provider's emergency console.
 
-## Полезные ссылки
+## Useful links
 
-- [Документация Ubuntu: OpenSSH Server](https://ubuntu.com/server/docs/how-to/security/openssh/)
-- [Параметры sshd_config для Ubuntu 24.04](https://manpages.ubuntu.com/manpages/noble/man5/sshd_config.5.html)
-- [Параметры sshd_config для Ubuntu 26.04](https://manpages.ubuntu.com/manpages/resolute/man5/sshd_config.5.html)
+- [Ubuntu documentation: OpenSSH Server](https://ubuntu.com/server/docs/how-to/security/openssh/)
+- [sshd_config options for Ubuntu 24.04](https://manpages.ubuntu.com/manpages/noble/man5/sshd_config.5.html)
+- [sshd_config options for Ubuntu 26.04](https://manpages.ubuntu.com/manpages/resolute/man5/sshd_config.5.html)
 
-[Добавить SSH-ключ](ssh-keys.md) · [Расширенная безопасность VPS](security.md) · [Все инструкции](index.md)
+[Add an SSH key](ssh-keys.md) · [Enhanced VPS security](security.md) · [All guides](index.md)
 
-!!! note "Авторство и использование материалов"
+!!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
 
-    Копирование и распространение нашего материала разрешено на условиях GNU GPL-3.0-only с сохранением авторства и ссылки на оригинал.
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
 
-    **Первоисточник:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/ssh-password/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/ssh-password/)
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/ssh-password/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/ssh-password/)
 
-    [Условия использования материалов](../terms.md)
+    [Terms of use for project materials](../terms.md)

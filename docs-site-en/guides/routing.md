@@ -1,184 +1,181 @@
 ---
-title: "Маршрутизация Xray в 3x-ui: правила и примеры"
-description: "Как выбрать исходящий сервер для трафика по доменам, клиентам и входящим подключениям. Приоритет правил маршрутизации 3x-ui и примеры настройки."
+title: "Xray routing in 3x-ui: rules and examples"
+description: "Choose an outbound server for traffic by domain, client and inbound. Understand 3x-ui routing rule priority and follow configuration examples."
 ---
 
-!!! note "Translation pending"
-    This guide is temporarily shown in Russian in the English preview. The full English translation is being prepared.
+# Routing in 3x-ui: choose where traffic goes
 
-# Маршрутизация в 3x-ui: выбираем, куда отправлять трафик
+**Created:** November 23, 2026.
 
-**Создано:** 23 ноября 2026 года.
+The examples use the cascade's standard rules and 3x-ui routing forms. The main forms were checked against the 3.12.0 source code on November 30, 2026. Verify the resulting route with a real connection.
 
-Примеры основаны на штатных правилах каскада и формах маршрутизации 3x-ui; основные формы сверены по исходникам 3.12.0 (30 ноября 2026 года). Проверяй итоговый маршрут реальным подключением.
+## What routing does and what you will learn
 
-## Зачем нужна маршрутизация и чему ты научишься
-
-Когда телефон подключается к твоему VPS, это ещё не определяет, **через какой сервер запрос уйдёт к сайту**. Входящее подключение (inbound) принимает трафик от устройства. Исходящее (outbound) либо выпускает его непосредственно в интернет, либо отправляет дальше, например на другой VPS. **Правило маршрутизации** выбирает нужный выход.
+When your phone connects to your VPS, that does not yet determine **which server will send the request to the website**. An inbound accepts traffic from your device. An outbound either sends it directly to the internet or forwards it elsewhere, such as another VPS. A **routing rule** selects the appropriate exit.
 
 ``` { .text .no-copy }
-Телефон → входящее REALITY/XHTTP на VPS → правила Xray
-                                            ├─ direct → Интернет с этого VPS
-                                            ├─ blocked → запрос заблокирован
-                                            └─ backup-se → Второй VPS → Интернет
+Phone → REALITY/XHTTP inbound on VPS → Xray rules
+                                        ├─ direct → Internet from this VPS
+                                        ├─ blocked → request blocked
+                                        └─ backup-se → Second VPS → Internet
 ```
 
-В этой инструкции ты разберёшь готовые правила нашего каскада и сможешь перейти сразу к нужному примеру:
+This guide explains the rules provided by our cascade and lets you jump straight to the example you need:
 
-- [Только YouTube через второй сервер](#route-youtube).
-- [Весь обычный трафик через выбранный сервер](#route-all).
-- [Заблокировать российские ресурсы одному клиенту](#route-block-client).
-- [Отправить входящее XHTTP через второй сервер](#route-xhttp).
+- [Route only YouTube through a second server](#route-youtube).
+- [Route all ordinary traffic through a selected server](#route-all).
+- [Block Russian resources for one client](#route-block-client).
+- [Route an XHTTP inbound through a second server](#route-xhttp).
 
-Если впервые настраиваешь маршруты, сначала прочитай [как работает приоритет правил](#route-priority).
+If you are configuring routes for the first time, read [how rule priority works](#route-priority) first.
 
-Примеры ниже самостоятельны. Для примеров с `backup-se` сначала [добавь исходящее подключение](import-reality.md) и проверь его через HTTP. Для изменения `CASCADE - EXIT` нужен уже настроенный [каскад](cascade.md). Все теги ниже - примеры: в своей панели выбирай существующие значения.
+The following examples are independent. For examples using `backup-se`, first [add an outbound connection](import-reality.md) and test it over HTTP. Changing `CASCADE - EXIT` requires an existing [cascade](cascade.md). All tags below are examples; select the values that exist in your panel.
 
-## 1. Как наш каскад направляет трафик по умолчанию
+## 1. How our cascade routes traffic by default
 
-При подключении каскада через менеджер 3X-UI AUTO NGINX на **входном сервере** автоматически появляются исходящий `cascade-exit` и три правила в разделе **Xray → Маршрутизация → Маршрутизация**:
+When you connect a cascade using the 3X-UI AUTO NGINX manager, the **entry server** automatically gets the `cascade-exit` outbound and three rules under **Xray → Routing → Routing**:
 
-| Правило | Что совпадает | Куда отправляется |
+| Rule | What matches | Destination |
 | --- | --- | --- |
-| `CASCADE - RU` | Домены `geosite:category-ru` | `direct` |
-| `CASCADE - RU2` | IP назначения `geoip:ru` | `direct` |
-| `CASCADE - EXIT` | TCP и UDP, если предыдущие правила не сработали | `cascade-exit` |
+| `CASCADE - RU` | Domains in `geosite:category-ru` | `direct` |
+| `CASCADE - RU2` | Destination IPs in `geoip:ru` | `direct` |
+| `CASCADE - EXIT` | TCP and UDP if previous rules did not match | `cascade-exit` |
 
-**Почему сделано именно так?** Российские ресурсы обычно можно открывать с российского входного VPS непосредственно, не отправляя запрос в Европу и обратно. Так уменьшается лишний маршрут и сохраняется выход с российского IP для подходящих ресурсов. Остальной подходящий трафик идёт на зарубежный VPS. Это правило по умолчанию, а не запрет на собственные настройки.
+**Why is it configured this way?** Russian resources can usually be reached directly from a Russian entry VPS without sending a request to Europe and back. This avoids an unnecessary detour and preserves a Russian exit IP for relevant resources. Other matching traffic goes to the VPS abroad. This is the default behavior, not a restriction on custom settings.
 
 ``` { .text .no-copy }
-Запрос к российскому домену/IP → CASCADE - RU / RU2 → direct
-Остальной подходящий запрос      → CASCADE - EXIT     → зарубежный VPS
+Request to a Russian domain/IP → CASCADE - RU / RU2 → direct
+Other matching request         → CASCADE - EXIT     → VPS abroad
 ```
 
-`geosite:category-ru` и `geoip:ru` - наборы доменов и IP-диапазонов в геобазах Xray. Они не знают гражданство сайта и не охватывают безошибочно все ресурсы. Важен фактический домен или IP назначения и наличие подходящих данных для сопоставления.
+`geosite:category-ru` and `geoip:ru` are sets of domains and IP ranges in Xray's geodata. They do not know a website's nationality and do not cover every resource perfectly. What matters is the actual destination domain or IP and the availability of matching data.
 
-!!! info "Обычный маршрут каскада - не буквально весь интернет через Европу"
-    Российские исключения находятся **выше** `CASCADE - EXIT`, поэтому подходят первыми. Кроме того, раньше могут стоять служебные правила панели и твои собственные правила. Не удаляй служебные правила для `api` и внутренних адресов.
+!!! info "The normal cascade route does not send literally everything through Europe"
+    The Russian exceptions are **above** `CASCADE - EXIT`, so they match first. The panel's service rules and your custom rules may also appear earlier. Do not remove service rules for `api` and internal addresses.
 
-## 2. Приоритет правил: первое совпадение выигрывает {#route-priority}
+## 2. Rule priority: the first match wins {#route-priority}
 
-Xray рассматривает **включённые правила сверху вниз**. Как только условия какого-то правила совпали, выбирается указанный там выход или балансировщик; ниже расположенные правила для этого соединения уже не применяются.
+Xray evaluates **enabled rules from top to bottom**. As soon as a rule's conditions match, the selected outbound or balancer is used. Rules below it no longer apply to that connection.
 
-- **Разные типы условий в одном правиле** (например, «Пользователь» и «Домен») должны выполниться одновременно. Так удобно ограничить правило одним клиентом.
-- **Несколько значений одного поля** (например, два домена) позволяют совпасть с любым подходящим значением.
-- **Точечные правила располагай выше общих**: правило для YouTube - над `CASCADE - EXIT`; блокировку для одного пользователя - над общими `CASCADE - RU` и `CASCADE - RU2`.
-- Если правило вообще не совпало, Xray использует свой маршрут по умолчанию. Не полагайся на это случайно: порядок исходящих в конфигурации тоже имеет значение.
+- **Different condition types in one rule** (for example User and Domain) must match simultaneously. This is useful for restricting a rule to one client.
+- **Multiple values in one field** (for example two domains) match any qualifying value.
+- **Place specific rules above broad ones:** a YouTube rule goes above `CASCADE - EXIT`; a block for one user goes above the broad `CASCADE - RU` and `CASCADE - RU2` rules.
+- If no rule matches, Xray uses its default route. Do not rely on that accidentally: the order of outbounds in the configuration matters too.
 
-На странице **Xray → Маршрутизация** открой вкладку **«Маршрутизация»** со списком правил. Кнопка добавления находится над таблицей; значок карандаша редактирует существующее правило. Порядок можно менять перетаскиванием или командами перемещения. После правок нажми **«Сохранить»** на основной странице Xray.
+On **Xray → Routing**, open the **Routing** tab with the rule list. The add button is above the table; the pencil icon edits an existing rule. Change the order by dragging rules or using the move commands. After editing, click **Save** on the main Xray page.
 
-Для проверки нового правила удобно воспользоваться соседней вкладкой **тестирования маршрута** и дополнительно проверить настоящий запрос с подключённого устройства. Тест выбора маршрута и проверка выходного IP отвечают на разные вопросы.
+To check a new rule, use the adjacent route-testing tab and then verify an actual request from a connected device. Testing route selection and checking the exit IP answer different questions.
 
-!!! warning "Не забывай сохранять действующую конфигурацию"
-    Перед изменением маршрутизации сделай [резервную копию настроек](backup.md). Новый маршрут может временно прервать соединения. Если результат оказался неожиданным, верни прежнее значение или отключи созданное правило и снова сохрани Xray.
+!!! warning "Remember to save the working configuration"
+    Before changing routing, make a [backup of your settings](backup.md). A new route may briefly interrupt connections. If the result is unexpected, restore the previous value or disable the new rule, then save Xray again.
 
-## 3. Пример: только YouTube через второй сервер {#route-youtube}
+## 3. Example: route only YouTube through a second server {#route-youtube}
 
-**Результат:** YouTube отправляется через `backup-se`, а остальные сайты сохраняют прежние маршруты. Нужен работающий исходящий `backup-se`; готовый каскад необязателен.
+**Result:** YouTube goes through `backup-se`, while other websites retain their previous routes. You need a working `backup-se` outbound; an existing cascade is optional.
 
-Значение для поля «Домен» (можно скопировать кнопкой):
+Value for the Domain field (use the copy button):
 
 ```text
 geosite:youtube
 ```
 
-1. Убедись, что исходящий `backup-se` существует и успешно проходит [HTTP-тест](import-reality.md#http-test).
-2. Открой на **входном VPS** раздел **Xray → Маршрутизация**, вкладку со списком правил.
-3. Нажми кнопку добавления правила.
-4. В поле «Комментарий» введи `YouTube via backup`.
-5. В поле «Домен» вставь `geosite:youtube` из блока выше. Это набор доменов YouTube и сопутствующих ресурсов, а не один адрес `youtube.com`.
-6. В поле **«Тег исходящего» (outboundTag)** выбери `backup-se`. **«Тег балансировщика»** не заполняй.
-7. Оставь остальные условия пустыми, включи правило и создай его.
-8. Перемести правило выше общих правил, которые могут перехватить запрос. Если настроен каскад, поставь его выше `CASCADE - RU`, `CASCADE - RU2` и `CASCADE - EXIT`. Служебные правила не удаляй.
-9. Нажми общее **«Сохранить»** для Xray.
+1. Make sure the `backup-se` outbound exists and passes the [HTTP test](import-reality.md#http-test).
+2. On the **entry VPS**, open **Xray → Routing**, then the tab containing the rule list.
+3. Click the add-rule button.
+4. In the Remarks field, enter `YouTube via backup`.
+5. Paste `geosite:youtube` from the block above into the Domain field. This is a set of YouTube and related domains, not just `youtube.com`.
+6. In **Outbound tag (outboundTag)**, select `backup-se`. Leave **Balancer tag** empty.
+7. Leave all other conditions empty, enable the rule and create it.
+8. Move it above broad rules that could catch the request. If Cascade is configured, place it above `CASCADE - RU`, `CASCADE - RU2` and `CASCADE - EXIT`. Do not delete service rules.
+9. Click the main **Save** button for Xray.
 
-Проверь маршрут для имени вроде `www.youtube.com` и затем открой видео через устройство, подключённое к входному VPS. Для сопоставления доменов Xray должен получать доменное имя: оно может поступать из прокси-запроса или через sniffing (определение домена по данным соединения), если функция включена. Когда приложение обращается только по IP и Xray не знает домен, правило `geosite` может не сработать.
+Check the route for a hostname such as `www.youtube.com`, then open a video from a device connected to the entry VPS. For domain matching, Xray must know the domain name: it can obtain it from the proxy request or through sniffing (detecting the domain from connection data), if enabled. If an app connects using only an IP address and Xray does not know the domain, a `geosite` rule may not match.
 
-**Откат:** выключи или удали только `YouTube via backup`, сохрани конфигурацию.
+**Rollback:** disable or delete only `YouTube via backup`, then save the configuration.
 
-## 4. Пример: весь обычный трафик через выбранный сервер {#route-all}
+## 4. Example: route all ordinary traffic through a selected server {#route-all}
 
-**Результат:** трафик пользовательских соединений, который не перехватывают более ранние служебные или специальные правила, уходит через `backup-se`.
+**Result:** user connection traffic that is not caught by earlier service or specific rules exits through `backup-se`.
 
-Этот пример рассчитан на работающий каскад с правилом `CASCADE - EXIT` и проверенным исходящим `backup-se`. Не создавай второе широкое правило. Используй существующее:
+This example assumes a working cascade with the `CASCADE - EXIT` rule and a verified `backup-se` outbound. Do not create a second broad rule. Use the existing one:
 
-1. Открой **Xray → Маршрутизация → Маршрутизация** на входном VPS.
-2. Найди `CASCADE - EXIT`. Запомни его текущий исходящий тег и состояние переключателей `CASCADE - RU` и `CASCADE - RU2`, чтобы при необходимости вернуть их. Нажми карандаш.
-3. Измени **«Тег исходящего»** с `cascade-exit` на `backup-se`. Балансировщик оставь пустым.
-4. Сохрани правило.
-5. Если нужен выход через `backup-se` также для российских сайтов, **отключи** `CASCADE - RU` и `CASCADE - RU2` переключателями. Это может нарушить доступ к сайтам, которым нужен российский IP. Если хочешь сохранить прежние российские исключения, не меняй их состояние.
-6. Нажми общее **«Сохранить»**.
+1. Open **Xray → Routing → Routing** on the entry VPS.
+2. Find `CASCADE - EXIT`. Note its current outbound tag and the enabled states of `CASCADE - RU` and `CASCADE - RU2` so you can restore them if needed. Click the pencil icon.
+3. Change **Outbound tag** from `cascade-exit` to `backup-se`. Leave the balancer empty.
+4. Save the rule.
+5. If you also need Russian websites to exit through `backup-se`, **disable** `CASCADE - RU` and `CASCADE - RU2` using their switches. This may break access to sites that require a Russian IP. If you want to keep the previous Russian exceptions, leave their states unchanged.
+6. Click the main **Save** button.
 
-Таким образом ты перенаправляешь общий маршрут, но не меняешь входящие профили и клиентов. Отключение двух российских правил затронет и российские ресурсы, поэтому сайты, которым нужен российский IP, могут перестать открываться как прежде.
+This redirects the general route without changing inbound profiles or clients. Disabling the two Russian rules also affects Russian resources, so sites requiring a Russian IP may no longer work as before.
 
-**Не удаляй `cascade-exit`, служебные правила Xray или клиента `cascade` на зарубежном VPS:** они принадлежат действующей конфигурации каскада. Менеджер каскада может по-прежнему считать входную роль настроенной. Перед последующим отключением каскада через менеджер проверь пользовательские маршруты и зависимости.
+**Do not delete `cascade-exit`, Xray service rules or the `cascade` client on the VPS abroad:** they belong to the existing cascade configuration. The cascade manager may still consider the entry role configured. Before disabling Cascade through the manager later, check custom routes and dependencies.
 
-**Проверка:** через устройство, действительно использующее входной VPS, открой страницу проверки IP. При прямом выходе с `backup-se` она должна показать публичный IP второго сервера (если там нет дополнительного WARP/прокси). Для каждого проверяемого сайта учитывай правила выше `CASCADE - EXIT`.
+**Verification:** from a device actually using the entry VPS, open an IP-checking website. If `backup-se` uses direct egress, it should show the public IP of the second server (provided it does not use additional WARP or a proxy). For every tested website, take into account rules above `CASCADE - EXIT`.
 
-**Откат:** верни в `CASCADE - EXIT` прежний исходящий тег и исходное состояние переключателей `CASCADE - RU` и `CASCADE - RU2`, сохрани.
+**Rollback:** restore the previous outbound tag in `CASCADE - EXIT` and the original enabled states of `CASCADE - RU` and `CASCADE - RU2`, then save.
 
-## 5. Пример: заблокировать российские ресурсы одному клиенту {#route-block-client}
+## 5. Example: block Russian resources for one client {#route-block-client}
 
-**Результат:** для выбранного клиента российские домены и IP блокируются, а остальные клиенты продолжают работать по прежним правилам. Каскад и второй VPS необязательны. Если каскада нет, размести новые правила выше общих правил, которые могли бы обработать этот трафик.
+**Result:** Russian domains and IPs are blocked for the selected client, while other clients continue using their existing rules. A cascade and a second VPS are optional. If there is no cascade, place the new rules above broad rules that could otherwise handle this traffic.
 
-Здесь понадобится **email клиента внутри 3x-ui** (идентификатор пользователя для правил Xray), а не логин от веб-панели. Допустим, email клиента - `example-client`.
+You will need the **client email within 3x-ui** (the user identifier for Xray rules), not the web panel login. Suppose the client's email is `example-client`.
 
-Создай **два отдельных правила** и размести их выше общих маршрутов (в каскаде - выше `CASCADE - RU`, `CASCADE - RU2` и `CASCADE - EXIT`):
+Create **two separate rules** and place them above the broad routes (for a cascade, above `CASCADE - RU`, `CASCADE - RU2` and `CASCADE - EXIT`):
 
-| Поле | Правило 1 | Правило 2 |
+| Field | Rule 1 | Rule 2 |
 | --- | --- | --- |
-| Комментарий | `Block RU domains for client` | `Block RU IP for client` |
-| Пользователь (user) | `example-client` | `example-client` |
-| Домен | `geosite:category-ru` | оставить пустым |
-| IP | оставить пустым | `geoip:ru` |
-| Тег исходящего | `blocked` | `blocked` |
+| Remarks | `Block RU domains for client` | `Block RU IP for client` |
+| User (user) | `example-client` | `example-client` |
+| Domain | `geosite:category-ru` | leave empty |
+| IP | leave empty | `geoip:ru` |
+| Outbound tag | `blocked` | `blocked` |
 
-1. Открой **Xray → Маршрутизация → Маршрутизация** на VPS, к которому подключается этот клиент, и нажми добавление правила.
-2. Выбери нужного клиента в поле **«Пользователь»** (панель может показывать список email).
-3. Заполни поля по колонке «Правило 1», оставь остальные условия пустыми, включи и создай правило.
-4. Создай второе правило по колонке «Правило 2», снова выбрав того же пользователя и выход `blocked`.
-5. Перемести оба правила выше общих правил каскада (или других общих правил, если каскада нет), не удаляя служебные правила, и нажми общее **«Сохранить»**.
+1. On the VPS the client connects to, open **Xray → Routing → Routing** and click the add-rule button.
+2. Select the appropriate client in the **User** field (the panel may display a list of email identifiers).
+3. Fill in the fields from the Rule 1 column, leave other conditions empty, enable and create the rule.
+4. Create the second rule using the Rule 2 column, selecting the same user and `blocked` outbound.
+5. Move both rules above the broad cascade rules (or other broad rules if there is no cascade), without deleting service rules, and click the main **Save** button.
 
-Почему два правила? Если заполнить одновременно `domain` и `ip` в одном, Xray будет искать соединение, удовлетворяющее **обоим** условиям. Два правила покрывают разные случаи. Блокировка по геобазам не является полным блокированием всех сайтов, связанных с Россией: домены могут отсутствовать в списке или разрешаться в зарубежные IP.
+Why two rules? If both `domain` and `ip` are filled in one rule, Xray looks for a connection satisfying **both** conditions. Two rules cover separate cases. Geodata-based blocking does not block every website associated with Russia: a domain may be missing from the list or resolve to an IP abroad.
 
-**Проверка:** открой подходящий ресурс через профиль `example-client`, затем повтори другим клиентом. Второй клиент не должен попасть под эти ограничения. Если правило неожиданно действует на всех, проверь, что поле «Пользователь» не осталось пустым.
+**Verification:** open a matching resource through the `example-client` profile, then repeat with another client. The second client should not be affected by these restrictions. If the rule unexpectedly applies to everyone, check that the User field is not empty.
 
-**Откат:** выключи оба добавленных правила, сохрани Xray.
+**Rollback:** disable both added rules and save Xray.
 
-## 6. Пример: отправить входящее XHTTP через второй сервер {#route-xhttp}
+## 6. Example: route an XHTTP inbound through a second server {#route-xhttp}
 
-**Результат:** подключения, пришедшие через выбранное **входящее XHTTP**, уходят через `backup-se`, а остальные входящие REALITY и Hysteria2 сохраняют свои маршруты. Нужны отдельное входящее XHTTP и проверенный исходящий `backup-se`; готовый каскад необязателен.
+**Result:** connections received through the selected **XHTTP inbound** exit through `backup-se`, while the other REALITY and Hysteria2 inbounds retain their routes. You need a separate XHTTP inbound and a verified `backup-se` outbound; an existing cascade is optional.
 
-**Осторожно с несколькими транспортами:** `inboundTag` различает входящие подключения, а не всегда отдельные транспорты одного входящего. Если одно входящее объединяет несколько способов приёма трафика, правило затронет **всё это входящее**, а не только XHTTP. Сначала проверь, что тег действительно принадлежит нужному отдельному входящему.
+**Be careful with multiple transports:** `inboundTag` distinguishes inbounds, not necessarily individual transports within one inbound. If one inbound accepts traffic in several ways, the rule affects **the entire inbound**, not only XHTTP. First confirm that the tag belongs to the separate inbound you need.
 
-1. Перейди на входном VPS в раздел **Входящие** и открой настройки нужного подключения **VLESS XHTTP**.
-2. Узнай и точно скопируй его **тег входящего (inboundTag)**. Не путай тег с названием клиента, портом или полем `network`.
-3. Открой **Xray → Маршрутизация → Маршрутизация** и создай правило.
-4. В поле «Комментарий» напиши `XHTTP via backup`.
-5. В поле **«Теги входящих» (inboundTag)** выбери найденный тег XHTTP.
-6. В поле **«Тег исходящего»** выбери `backup-se`. Остальные условия оставь пустыми.
-7. Перемести правило **выше общих маршрутов**, которые могли бы перехватить трафик XHTTP, включая правила каскада, если он настроен. Включи правило и нажми общее «Сохранить».
+1. On the entry VPS, open **Inbounds** and edit the relevant **VLESS XHTTP** connection.
+2. Find and copy its exact **inbound tag (inboundTag)**. Do not confuse it with a client name, a port or the `network` field.
+3. Open **Xray → Routing → Routing** and create a rule.
+4. Enter `XHTTP via backup` in the Remarks field.
+5. In **Inbound tags (inboundTag)**, select the XHTTP tag you found.
+6. In **Outbound tag**, choose `backup-se`. Leave all other conditions empty.
+7. Move the rule **above broad routes** that could catch XHTTP traffic, including cascade rules if configured. Enable the rule and click the main Save button.
 
-**Проверка:** подключись с устройства через профиль XHTTP и проверь внешний IP. Затем повтори через другое входящее подключение. Второе должно сохранить исходный маршрут, если другие правила его не меняют.
+**Verification:** connect from your device using the XHTTP profile and check the public IP. Then repeat using a different inbound. The second should retain its original route unless another rule changes it.
 
-**Откат:** отключи правило `XHTTP via backup` и сохрани Xray.
+**Rollback:** disable `XHTTP via backup` and save Xray.
 
-## На что ещё влияет маршрутизация
+## What else routing affects
 
-- **`direct` и `blocked` - тоже исходящие.** Первое выпускает трафик непосредственно с текущего VPS, второе отклоняет его.
-- **Сервисные правила не трогай.** В частности, правило для `api` нужно панели, а блокировка частных IP предотвращает нежелательные подключения к внутренним адресам.
+- **`direct` and `blocked` are outbounds too.** The first sends traffic directly from the current VPS; the second rejects it.
+- **Leave service rules alone.** In particular, the `api` rule is required by the panel, and blocking private IPs prevents unwanted connections to internal addresses.
 
-Если требуется не вручную выбирать один выход, а **автоматически переключаться на запасной VPS при отказе основного**, переходи к [руководству по балансировщику](balancer.md). Там существующее правило `CASCADE - EXIT` будет использовать тег балансировщика вместо прямого исходящего тега.
+If you need to **switch automatically to a backup VPS when the primary exit fails**, rather than manually selecting one exit, follow the [balancer guide](balancer.md). There, the existing `CASCADE - EXIT` rule uses a balancer tag instead of a direct outbound tag.
 
 ---
 
-[Добавляем исходящий сервер](import-reality.md) · [Резервный сервер для каскада](balancer.md) · [Каскад из двух VPS](cascade.md)
+[Add an outbound server](import-reality.md) · [Backup server for a cascade](balancer.md) · [Cascade across two VPS instances](cascade.md)
 
-!!! note "Авторство и использование материалов"
+!!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
 
-    Копирование и распространение нашего материала разрешено на условиях GNU GPL-3.0-only с сохранением авторства и ссылки на оригинал.
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
 
-    **Первоисточник:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/routing/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/routing/)
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/routing/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/routing/)
 
-    [Условия использования материалов](../terms.md)
+    [Terms of use for project materials](../terms.md)

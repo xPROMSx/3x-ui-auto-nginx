@@ -1,597 +1,594 @@
 ---
-title: "Настройка каскада из двух VPS в 3x-ui"
-description: "Пошаговая настройка каскада 3X-UI AUTO NGINX на двух VPS: подготовка серверов, соединение, проверка маршрутизации и обслуживание."
+title: "Set up a two-VPS cascade in 3x-ui"
+description: "Step-by-step setup of a 3X-UI AUTO NGINX cascade across two VPS instances: prepare servers, connect them, verify routing and maintain the setup."
 ---
 
-!!! note "Translation pending"
-    This guide is temporarily shown in Russian in the English preview. The full English translation is being prepared.
+# Cascade across two VPS instances: step-by-step setup
 
-# Каскад из двух VPS: пошаговая настройка
+This guide uses the latest stable manager. The main cascade rules and panel forms were checked against the project and 3x-ui 3.12.0 source code on November 30, 2026. You need to test the connection between your VPS instances on your own network.
 
-Инструкция по актуальному стабильному менеджеру. Основные правила каскада и формы панели сверены по исходникам проекта и 3x-ui 3.12.0 (30 ноября 2026 года). Проверку соединения между твоими VPS нужно выполнить в своей сети.
+**Where to start:** first read the [server and domain requirements](#cascade-requirements), then choose your situation.
 
-**С чего начать:** сначала ознакомься с [требованиями к серверам и доменам](#cascade-requirements), затем выбери свою ситуацию.
+- [I have two new VPS instances](#cascade-new-exit) - prepare the server abroad, then the Russian server.
+- [I already have a VPS abroad](#cascade-existing-exit) - check it, then prepare the Russian server.
+- [Both VPS instances are already installed](#cascade-existing-both) - check readiness without reinstalling.
 
-- [У меня два новых VPS](#cascade-new-exit) - подготовь зарубежный, затем российский сервер.
-- [У меня уже есть зарубежный VPS](#cascade-existing-exit) - проверь его, затем подготовь российский.
-- [У меня уже установлены оба VPS](#cascade-existing-both) - проверь готовность без переустановки.
+When both servers are ready, proceed to [connecting the servers](#cascade-connect).
 
-Когда оба сервера готовы, переходи к [соединению серверов](#cascade-connect).
+**Manage an existing cascade:** [connect the entry VPS](#cascade-entry-connect) · [verify the setup](#cascade-verify) · [common errors](#cascade-errors) · [disable Cascade](#cascade-disable) · [Backup and migration](#cascade-backup).
 
-**Управление готовым каскадом:** [подключение входного VPS](#cascade-entry-connect) · [проверка работы](#cascade-verify) · [частые ошибки](#cascade-errors) · [отключение](#cascade-disable) · [Backup и перенос](#cascade-backup).
+!!! warning "Do not reinstall a working server"
+    To configure Cascade on an existing VPS, use the latest manager and option 5. There must be no conflicting WARP configuration on the entry VPS; if necessary, [remove it using this guide](#cascade-remove-warp). WARP is allowed on the exit VPS. Save a Backup of both servers outside the VPS instances.
 
-!!! warning "Не переустанавливай работающий сервер"
-    Для каскада на уже настроенном VPS используй актуальный менеджер и пункт 5. На входном VPS не должно быть конфликтующей конфигурации WARP; при необходимости [удали её по инструкции](#cascade-remove-warp). На выходном VPS WARP разрешён. Сохрани Backup обоих серверов вне VPS.
+## What a cascade is and why use one
 
-## Что такое каскад и зачем он нужен
+A cascade connects two VPS instances in a chain. A VPS (Virtual Private Server) is a virtual server you rent from a hosting provider and manage yourself.
 
-Каскад позволяет объединить два VPS в одну цепочку. VPS (Virtual Private Server) - виртуальный сервер, который ты арендуешь у хостинг-провайдера и настраиваешь самостоятельно.
-
-В обычной схеме устройство подключается непосредственно к зарубежному VPS. В каскаде появляется промежуточный сервер, например в России.
+In a conventional setup, your device connects directly to a VPS abroad. A cascade adds an intermediate server, for example in Russia.
 
 ``` { .text .no-copy }
-Телефон, компьютер или роутер
+Phone, computer or router
              |
              v
-    Входной VPS (Россия)
+     Entry VPS (Russia)
              |
              v
-    Выходной VPS (Европа)
+     Exit VPS (Europe)
              |
              v
-          Интернет
+          Internet
 ```
 
-У каждого сервера своя задача.
+Each server has its own role.
 
-**Входной VPS** принимает подключения от твоих устройств. Именно его адрес указывают в клиентских приложениях. Он определяет, куда направить трафик: непосредственно в интернет или на второй сервер.
+The **entry VPS** accepts connections from your devices. Its address is the one you use in client apps. It determines where to send traffic: directly to the internet or to the second server.
 
-**Выходной VPS** принимает трафик от входного сервера и отправляет его к конечным сайтам и сервисам. При прямом выходе через него сайты видят публичный IP-адрес выходного VPS.
+The **exit VPS** accepts traffic from the entry server and sends it to the destination websites and services. With direct egress from the exit server, websites see its public IP address.
 
-Такая схема может помочь, когда прямое подключение к зарубежному серверу работает нестабильно, но соединения через российский VPS остаются доступными.
+This setup may help when a direct connection to a server abroad is unstable but connections through a Russian VPS remain available.
 
-Однако каскад не гарантирует обход любых блокировок. Между российским и зарубежным VPS тоже должно работать соединение. Кроме того, дополнительный сервер увеличивает задержку и может ограничивать итоговую скорость.
+However, a cascade cannot guarantee access through every kind of blocking. The connection between the Russian VPS and the VPS abroad must also work. The extra server increases latency and may limit overall throughput.
 
-### Как распределяется трафик
+### How traffic is routed
 
-По умолчанию 3X-UI AUTO NGINX настраивает следующие правила:
+By default, 3X-UI AUTO NGINX configures the following rules:
 
-- Российские домены из `geosite:category-ru` открываются напрямую через входной VPS.
-- Российские IP-адреса из `geoip:ru` тоже используют прямой выход.
-- Остальной подходящий трафик передаётся через зарубежный VPS, если его не обработали более ранние правила.
+- Russian domains in `geosite:category-ru` are accessed directly through the entry VPS.
+- Russian IP addresses in `geoip:ru` also use direct egress.
+- Other matching traffic goes through the VPS abroad, unless earlier rules have already handled it.
 
-Это означает, что каскад **не отправляет абсолютно весь трафик через зарубежный сервер**. При необходимости маршрутизацию российских сайтов можно изменить после настройки.
+This means the cascade **does not route absolutely all traffic through the VPS abroad**. If necessary, you can change the routing of Russian websites after setup.
 
-## 1. Что потребуется {#cascade-requirements}
+## 1. What you need {#cascade-requirements}
 
-Для начала подготовь:
+Prepare the following:
 
-1. Два VPS: один для входящих подключений, второй для выхода в интернет.
-2. Поддерживаемую ОС на каждом сервере: Ubuntu 24.04 LTS, Ubuntu 26.04 LTS или Debian 13. Чистая ОС нужна только для новой установки.
-3. По два домена или поддомена на каждый VPS: один для панели, другой для REALITY.
-4. SSH-доступ к обоим серверам с возможностью работать от `root`.
-5. Доступ к DNS-записям доменов, чтобы направить их на соответствующие серверы.
-6. Работающий 3X-UI AUTO NGINX на обоих VPS к моменту соединения. Если сервер уже установлен, не переустанавливай его.
+1. Two VPS instances: one for incoming connections and one for internet egress.
+2. A supported OS on each server: Ubuntu 24.04 LTS, Ubuntu 26.04 LTS or Debian 13. A fresh OS is needed only for a new installation.
+3. Two domains or subdomains per VPS: one for the panel and one for REALITY.
+4. SSH access to both servers with the ability to work as `root`.
+5. Access to the domains' DNS records so you can point them to the appropriate servers.
+6. Working 3X-UI AUTO NGINX installations on both VPS instances before connecting them. Do not reinstall an existing working server.
 
-На каждом сервере должны быть доступны входящие порты TCP 80 и 443, UDP 443. Если используешь DNS-over-TLS (DoT), дополнительно нужен TCP 853.
+Incoming TCP ports 80 and 443 and UDP port 443 must be accessible on each server. If you use DNS-over-TLS (DoT), TCP 853 is also required.
 
-Для каскада не требуется устанавливать отдельную панель управления, создавать вручную межсерверный VPN или редактировать конфигурацию Xray.
+You do not need to install a separate management panel, manually set up an inter-server VPN or edit the Xray configuration to create a cascade.
 
-### Пример распределения доменов
+### Example domain layout
 
-Допустим, у тебя есть домен `example.com`.
+Suppose you own `example.com`.
 
-| Назначение | Поддомен |
+| Purpose | Subdomain |
 |---|---|
-| Панель российского VPS | `ru-panel.example.com` |
-| REALITY российского VPS | `ru-reality.example.com` |
-| Панель зарубежного VPS | `eu-panel.example.com` |
-| REALITY зарубежного VPS | `eu-reality.example.com` |
+| Russian VPS panel | `ru-panel.example.com` |
+| Russian VPS REALITY | `ru-reality.example.com` |
+| VPS abroad panel | `eu-panel.example.com` |
+| VPS abroad REALITY | `eu-reality.example.com` |
 
-Это вымышленные адреса. Замени их своими.
+These are fictional addresses. Replace them with your own.
 
-Оба российских поддомена должны указывать на IP российского VPS. Оба зарубежных - на IP зарубежного.
+Both Russian subdomains must point to the Russian VPS's IP address. Both other subdomains must point to the VPS abroad.
 
-Для IPv4 обычно создаются DNS-записи типа `A`. Если ты используешь IPv6, проверь также записи `AAAA`: они не должны указывать на другой или недоступный сервер.
+For IPv4, you normally create DNS records of type `A`. If you use IPv6, also check `AAAA` records: they must not point to a different or unreachable server.
 
-## 2. Где арендовать российский VPS
+## 2. Where to rent a Russian VPS
 
-Для российского входного сервера можно рассмотреть [HSVDS](https://hsvds.ru/signup/?refid=20250713-2415361-221).
+For the Russian entry server, consider [HSVDS](https://hsvds.ru/signup/?refid=20250713-2415361-221).
 
-Этот хостинг тестировался автором 3X-UI AUTO NGINX в качестве входного сервера каскада. Он привлёк невысокой стоимостью, доступной скоростью соединения и возможностью использовать несколько небольших сервисов на одном VPS.
+The author of 3X-UI AUTO NGINX tested this provider as a cascade entry server. Its low cost, connection speed and ability to run several small services on one VPS made it attractive.
 
-На момент подготовки статьи у HSVDS есть минимальная конфигурация:
+At the time this article was prepared, HSVDS offered the following entry-level configuration:
 
-| Характеристика | Значение |
+| Specification | Value |
 |---|---|
-| Процессор | 1 vCPU Intel Xeon Gold |
-| Оперативная память | 1 ГБ |
-| Диск | 10 ГБ SSD |
-| Трафик | Безлимитный |
-| Публичный IPv4 | Включён |
-| Стоимость | **185,76 ₽/мес.** |
+| CPU | 1 vCPU Intel Xeon Gold |
+| RAM | 1 GB |
+| Storage | 10 GB SSD |
+| Traffic | Unlimited |
+| Public IPv4 | Included |
+| Price | **RUB 185.76/month** |
 
-В тестируемой конфигурации одновременно работали 3X-UI AUTO NGINX, AdGuard Home и Telegram Web Proxy Manager. При этом оставался запас оперативной памяти.
+The tested configuration ran 3X-UI AUTO NGINX, AdGuard Home and Telegram Web Proxy Manager simultaneously, with some RAM still available.
 
-Но 1 ГБ ОЗУ и 10 ГБ диска - минимальная конфигурация, а не универсальная рекомендация. Для дополнительных сервисов, крупных журналов и резервных копий лучше рассмотреть 2 ГБ ОЗУ и 20 ГБ диска либо возможность расширения ресурсов.
+However, 1 GB of RAM and 10 GB of storage is a minimum configuration, not a universal recommendation. For additional services, large logs and backups, consider 2 GB of RAM and 20 GB of storage or a plan that allows resource upgrades.
 
-На сервере с 1 ГБ оперативной памяти полезен swap - дисковое пространство, которое Linux может использовать при нехватке ОЗУ. Наш установщик при подходящих условиях автоматически создаёт swap-файл размером 1 ГБ. Если swap уже существует или не хватает свободного места, автоматическое создание пропускается.
+On a server with 1 GB of RAM, swap can be useful. This is disk space Linux can use when RAM is low. Our installer automatically creates a 1 GB swap file when conditions permit. If swap already exists or there is not enough free space, automatic creation is skipped.
 
-У HSVDS можно зарегистрироваться по [реферальной ссылке проекта](https://hsvds.ru/signup/?refid=20250713-2415361-221). По опубликованным условиям провайдера новый пользователь получает бонус **20% от суммы первого пополнения**. Проект также получает реферальное вознаграждение. Регистрация по этой ссылке необязательна.
+You can register with HSVDS using the [project's referral link](https://hsvds.ru/signup/?refid=20250713-2415361-221). Under the provider's published terms, new users receive a bonus of **20% of their first deposit**. The project also receives a referral reward. Using this link is optional.
 
-Цены и условия могут измениться, поэтому перед оплатой проверь выбранную конфигурацию на сайте хостинга.
+Prices and terms can change, so check the selected configuration on the provider's website before paying.
 
-Для зарубежного выходного сервера подойдёт VPS другого провайдера с доступным из России адресом и нормальной связью с российским VPS.
+For the exit server abroad, a VPS from another provider is suitable if its address is reachable from Russia and connectivity with the Russian VPS is good.
 
-## 3. Подготовь серверы к каскаду
+## 3. Prepare the servers for Cascade
 
-Установка выполняется **только на новых VPS**. Если один или оба уже работают, используй соответствующие разделы проверки готовности. Каскад настраивается после подготовки обоих серверов.
+Perform Installation **only on new VPS instances**. If one or both are already working, use the relevant readiness checks. Configure Cascade after preparing both servers.
 
-### Новый зарубежный VPS {#cascade-new-exit}
+### A new VPS abroad {#cascade-new-exit}
 
-#### Шаг 1. Подключись к зарубежному VPS
+#### Step 1. Connect to the VPS abroad
 
-Подключись по SSH через Termius или PowerShell. Если вошёл не под root, выполни `sudo -i`. [Как настроить SSH-доступ](ssh-keys.md).
+Connect via SSH using Termius or PowerShell. If you did not log in as root, run `sudo -i`. [How to set up SSH access](ssh-keys.md).
 
-#### Шаг 2. Установи проект
+#### Step 2. Install the project
 
-На **новом зарубежном VPS от root** выполни:
+Run **on the new VPS abroad as root**:
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-На уже работающем VPS установку не выбирай: она удаляет прежние управляемые данные. На новом VPS выбери **2. Русский → 1. Установка**. Подробности - в [руководстве по первому запуску](../start.md).
+Do not choose Installation on a working VPS: it deletes previous managed data. On a new VPS, choose **1. English → 1. Installation**. See the [getting started guide](../start.md) for details.
 
-#### Шаг 3. Ответь на вопросы установщика
+#### Step 3. Answer the installer prompts
 
-Для обычной конфигурации каскада достаточно стандартных настроек.
+The standard settings are sufficient for an ordinary cascade.
 
-| Вопрос | Что выбрать |
+| Prompt | What to choose |
 |---|---|
-| Домен панели | Поддомен панели зарубежного VPS |
-| Домен REALITY | Поддомен REALITY зарубежного VPS |
-| Расширенная безопасность | `Y`, если подходят предложенные настройки |
-| Дополнительные подключения | `N`, если они пока не нужны |
-| Российские сайты через WARP | Для первой настройки можно выбрать `N` |
-| AdGuard Home | По желанию, для простого каскада `N` |
-| Автоматическое создание клиента | По желанию |
+| Panel domain | Panel subdomain of the VPS abroad |
+| REALITY domain | REALITY subdomain of the VPS abroad |
+| Enhanced security | `Y` if the proposed settings suit you |
+| Additional connections | `N` if not needed yet |
+| Russian websites through WARP | You can choose `N` for the initial setup |
+| AdGuard Home | Optional; `N` for a simple cascade |
+| Automatic client creation | Optional |
 
-Каскаду обязательно требуется стандартное подключение **VLESS + REALITY**. Оно создаётся установщиком автоматически.
+Cascade requires the standard **VLESS + REALITY** connection. The installer creates it automatically.
 
-Дополнительный VLESS XTLS Vision включать не нужно: для межсерверной связи каскад использует существующий REALITY с параметром Vision.
+You do not need to enable the optional VLESS XTLS Vision connection: Cascade uses the existing REALITY inbound with Vision for the inter-server link.
 
-Cloudflare WARP на выходном VPS разрешён. Однако для первой настройки проще оставить его отключённым, чтобы не усложнять проверку маршрутов.
+Cloudflare WARP is allowed on the exit VPS. For the initial setup, however, it is simpler to leave it disabled so route verification is easier.
 
-После установки сохрани адрес панели, логин и пароль.
+After installation, save the panel address, username and password.
 
-Открой панель в браузере и убедись, что Xray запущен и стандартное подключение REALITY включено.
+Open the panel in your browser and make sure Xray is running and the standard REALITY connection is enabled.
 
-Зарубежный VPS готов. Теперь перейди к [подготовке российского VPS](#cascade-new-entry) или [проверке уже установленного российского VPS](#cascade-existing-both).
+The VPS abroad is ready. Now proceed to [preparing the Russian VPS](#cascade-new-entry) or [checking an already installed Russian VPS](#cascade-existing-both).
 
-### Уже установлен зарубежный VPS {#cascade-existing-exit}
+### An existing VPS abroad {#cascade-existing-exit}
 
-Открой его панель 3x-ui, проверь, что Xray запущен, стандартное входящее VLESS REALITY включено и доступно извне через TCP/443. Убедись, что домены панели и REALITY указывают на этот сервер и ты можешь войти по SSH с правами root. WARP на выходном сервере допустим. Повторную установку не запускай.
+Open its 3x-ui panel. Check that Xray is running, the standard VLESS REALITY inbound is enabled and reachable externally on TCP/443. Make sure the panel and REALITY domains point to this server and that you can log in via SSH with root privileges. WARP is allowed on the exit server. Do not reinstall.
 
-Если российский VPS новый, переходи к следующему разделу. Если он уже установлен, перейди к [проверке обоих серверов](#cascade-existing-both).
+If the Russian VPS is new, continue to the next section. If it is already installed, proceed to [checking both servers](#cascade-existing-both).
 
-### Новый российский VPS {#cascade-new-entry}
+### A new Russian VPS {#cascade-new-entry}
 
-Подключись по SSH к российскому VPS. Если хостер выдал пользователя `ubuntu` или другого обычного пользователя, войди под ним и выполни `sudo -i`. Вход root разрешать отдельно не нужно.
+Connect to the Russian VPS via SSH. If your hosting provider supplied the `ubuntu` account or another regular user, log in with it and run `sudo -i`. There is no need to enable direct root login separately.
 
-**На новом российском VPS от root** выполни:
+Run **on the new Russian VPS as root**:
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Если VPS уже настроен, установку не запускай: она удаляет управляемые данные. Перейди к [проверке обоих серверов](#cascade-existing-both). На новом VPS выбери **2. Русский → 1. Установка**.
+If the VPS is already configured, do not run Installation: it deletes managed data. Proceed to [checking both servers](#cascade-existing-both). On a new VPS, choose **1. English → 1. Installation**.
 
-!!! warning "WARP на входном сервере"
-    На вопрос о Cloudflare WARP обязательно ответь **N**. Иначе придётся удалять конфликтующие настройки перед подключением каскада.
+!!! warning "WARP on the entry server"
+    Answer **N** to the Cloudflare WARP prompt. Otherwise, you will have to remove conflicting settings before connecting Cascade.
 
-Для нового российского VPS используй следующие ответы:
+For a new Russian VPS, use the following answers:
 
-| Вопрос | Что выбрать |
+| Prompt | What to choose |
 |---|---|
-| Домен панели | Поддомен панели российского VPS |
-| Домен REALITY | Поддомен REALITY российского VPS |
-| Расширенная безопасность | `Y`, если подходят настройки |
-| Дополнительные подключения | `N`, если не нужны |
-| Российские сайты через WARP | **`N`** |
-| AdGuard Home | По желанию, для простого каскада `N` |
-| Автоматическое создание клиента | `Y` для проверки с устройства |
+| Panel domain | Panel subdomain of the Russian VPS |
+| REALITY domain | REALITY subdomain of the Russian VPS |
+| Enhanced security | `Y` if the settings suit you |
+| Additional connections | `N` if not needed |
+| Russian websites through WARP | **`N`** |
+| AdGuard Home | Optional; `N` for a simple cascade |
+| Automatic client creation | `Y` to test from a device |
 
-После завершения установки проверь:
+After installation, check that:
 
-- открывается ли панель российского VPS;
-- работает ли Xray;
-- создан ли обычный клиент;
-- доступна ли его подписка.
+- the Russian VPS panel opens;
+- Xray is running;
+- an ordinary client has been created;
+- its subscription is accessible.
 
-Теперь перейди к проверке готовности обоих серверов.
+Now check the readiness of both servers.
 
-### Оба VPS уже установлены: проверка готовности {#cascade-existing-both}
+### Both VPS instances are already installed: readiness check {#cascade-existing-both}
 
-Убедись, что на обоих VPS работают панель, Xray и стандартное REALITY. На входном сервере нужен обычный клиент или подписка для проверки трафика. Проверь SSH-доступ к обоим VPS и сохрани актуальные [резервные копии](backup.md) вне серверов перед изменением конфигурации.
+Make sure the panel, Xray and standard REALITY work on both servers. On the entry server, you need an ordinary client or subscription to test traffic. Verify SSH access to both VPS instances and save current [backups](backup.md) outside the servers before changing the configuration.
 
-**На российском входном VPS WARP не должен быть настроен.** Если он уже есть, сначала выполни [удаление конфликтующих настроек WARP](#cascade-remove-warp). На зарубежном выходном VPS WARP допустим. Если каскад уже подключён, не создавай ключ повторно: перейди к [проверке работающего каскада](#cascade-verify).
+**WARP must not be configured on the Russian entry VPS.** If it is already present, first [remove the conflicting WARP settings](#cascade-remove-warp). WARP is allowed on the exit VPS abroad. If Cascade is already connected, do not create a key again: proceed to [verifying the working cascade](#cascade-verify).
 
-Когда оба сервера готовы, переходи к соединению.
+Once both servers are ready, connect them.
 
-## 4. Создаём ключ каскада на зарубежном VPS {#cascade-connect}
+## 4. Create the cascade key on the VPS abroad {#cascade-connect}
 
-**Начинать настройку нужно с выходного сервера.**
+**Start configuring Cascade on the exit server.**
 
-Подключись к нему по SSH. Если вошёл не под root, сначала выполни `sudo -i`. **На зарубежном VPS от root** скачай и открой актуальный менеджер:
+Connect to it via SSH. If you did not log in as root, run `sudo -i` first. **On the VPS abroad as root**, download and launch the latest manager:
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Не выбирай повторную установку: для работающего сервера нам нужен только менеджер.
+Do not choose Installation again: on a working server, you only need the manager.
 
-Выбери **5. Каскад → 1. Создать ключ (выходной сервер)**.
+Choose **5. Cascade → 1. Create key (exit server)**.
 
-Менеджер попросит логин и пароль от веб-панели 3X-UI этого сервера.
+The manager asks for the username and password of this server's 3x-ui web panel.
 
-Вводимые учётные данные скрыты и не сохраняются менеджером.
+The entered credentials are hidden and are not saved by the manager.
 
-Менеджер создаст отдельного клиента `cascade` на стандартном REALITY и покажет ключ-ссылку `vless://`. Скопируй её целиком.
+The manager creates a dedicated `cascade` client on the standard REALITY inbound and displays a `vless://` key link. Copy it in full.
 
-**Не публикуй её в чатах, на форумах или в GitHub Issues.** Внутри находятся данные для подключения к выходному серверу. Человек с такой ссылкой сможет использовать созданного клиента.
+**Do not publish it in chats, forums or GitHub Issues.** It contains the information needed to connect to the exit server. Anyone with this link can use the created client.
 
-### Что появилось в панели 3X-UI
+### What appears in the 3x-ui panel
 
-На выходном VPS появится отдельный включённый клиент `cascade` с Vision, без лимита трафика и срока действия. Остальные клиенты и входящие не изменяются. Межсерверное подключение использует внешний TCP/443, не внутренний 8443.
+The exit VPS will have a dedicated enabled `cascade` client with Vision and no traffic limit or expiration. Other clients and inbounds are not changed. The inter-server connection uses external TCP/443, not internal port 8443.
 
 <a id="cascade-entry-connect"></a>
 
-## 5. Подключаем российский VPS к зарубежному
+## 5. Connect the Russian VPS to the VPS abroad
 
-Теперь перейди на российский, то есть входной сервер. Если вошёл не под root, сначала выполни `sudo -i`.
+Now switch to the Russian server, which is the entry server. If you did not log in as root, run `sudo -i` first.
 
-**На российском VPS от root** скачай и открой актуальный менеджер:
+**On the Russian VPS as root**, download and launch the latest manager:
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Выбери:
+Choose:
 
-**5. Каскад → 2. Подключить выходной сервер (входной сервер)**
+**5. Cascade → 2. Connect exit server (entry server)**
 
-Менеджер снова запросит логин и пароль, но на этот раз от панели **российского VPS**.
+The manager again asks for a username and password, this time for the **Russian VPS's panel**.
 
-Когда менеджер попросит ключ, вставь `vless://` ссылку, скопированную на выходном VPS. Он сам проверит связь и возможные конфликты маршрутизации.
+When the manager asks for the key, paste the `vless://` link copied from the exit VPS. It checks connectivity and potential routing conflicts automatically.
 
-Обрати внимание: при вставке ссылка будет видна в терминале. Не записывай экран и не публикуй скриншот с ключом.
+Note that the link is visible in the terminal when pasted. Do not record your screen or publish screenshots containing the key.
 
-Дождись сообщения `Каскад подключён.`
+Wait for the message `Cascade connected.`
 
-**При применении изменений Xray может перезапуститься, а действующие пользовательские соединения ненадолго прерваться.**
+**Applying the changes may restart Xray and briefly interrupt existing user connections.**
 
-Если проверка не пройдёт, менеджер попытается удалить внесённые изменения. Результат отката будет показан отдельно. Не считай откат успешным, если менеджер не смог его подтвердить.
+If validation fails, the manager attempts to remove the changes it made. The rollback result is reported separately. Do not assume rollback succeeded if the manager could not verify it.
 
-## 6. Что именно создаёт каскад в 3X-UI
+## 6. What Cascade creates in 3x-ui
 
-На входном сервере открой панель управления 3X-UI.
+Open the 3x-ui management panel on the entry server.
 
-### Исходящее подключение
+### Outbound connection
 
-В разделе **Xray → Исходящие (Outbounds)** появится:
+Under **Xray → Outbounds**, you will see:
 
 `cascade-exit`
 
-Это VLESS-подключение с REALITY к зарубежному серверу.
+This is a VLESS connection with REALITY to the VPS abroad.
 
-Оно содержит настройки из полученной ключ-ссылки, включая адрес, порт, UUID и параметры REALITY.
+It contains settings from the key link you received, including the address, port, UUID and REALITY parameters.
 
-Его задача - передавать подходящий трафик с российского VPS на зарубежный.
+Its purpose is to forward matching traffic from the Russian VPS to the VPS abroad.
 
-Это не новое входящее подключение для твоего телефона. Клиентские приложения продолжат использовать прежние профили российского сервера.
+It is not a new inbound for your phone. Client apps continue to use their existing profiles for the Russian server.
 
-### Правила маршрутизации
+### Routing rules
 
-В разделе **Xray → Маршрутизация (Routing)** появятся три правила.
+Three rules will appear under **Xray → Routing**.
 
-| Правило | Условие | Действие |
+| Rule | Condition | Action |
 |---|---|---|
 | `CASCADE - RU` | `geosite:category-ru` | `direct` |
 | `CASCADE - RU2` | `geoip:ru` | `direct` |
-| `CASCADE - EXIT` | TCP и UDP | `cascade-exit` |
+| `CASCADE - EXIT` | TCP and UDP | `cascade-exit` |
 
-Правила добавляются в конец существующего списка. Xray обрабатывает их по порядку, поэтому более ранние правила могут перехватывать часть трафика.
+The rules are appended to the existing list. Xray processes them in order, so earlier rules may catch some traffic.
 
-Например, если выше каскада есть пользовательское правило для YouTube с другим выходом, оно сохранит свой приоритет.
+For example, if a custom rule for YouTube with another outbound appears above the cascade rules, it retains priority.
 
-Стандартные правила панели для служебного API, локальных адресов и BitTorrent также сохраняются.
+The panel's standard rules for the service API, local addresses and BitTorrent are also preserved.
 
-### Что не изменяется
+### What does not change
 
-После включения каскада:
+After enabling Cascade:
 
-- существующие клиенты не удаляются;
-- их UUID и ссылки подписок не меняются;
-- новые клиентские профили на входном VPS не требуются;
-- стандартные входящие подключения REALITY, XHTTP и Hysteria2 сохраняются;
-- домены и HTTPS-сертификаты не заменяются.
+- existing clients are not deleted;
+- their UUIDs and subscription links stay the same;
+- no new client profiles are required on the entry VPS;
+- the standard REALITY, XHTTP and Hysteria2 inbounds are preserved;
+- domains and HTTPS certificates are not replaced.
 
-В результате пользователи продолжают подключаться привычным способом, а выбор дальнейшего маршрута выполняет Xray на входном сервере.
+Users keep connecting as before, while Xray on the entry server chooses the onward route.
 
-## 7. Проверяем, что каскад работает {#cascade-verify}
+## 7. Verify that Cascade works {#cascade-verify}
 
-Проверку проведи в три этапа: состояние, выходной IP и российские сайты.
+Verify in three stages: status, exit IP and Russian websites.
 
-### Шаг 1. Проверь состояние в менеджере
+### Step 1. Check status in the manager
 
-На зарубежном VPS подключись по SSH, при необходимости выполни `sudo -i`, затем **от root** скачай и открой актуальный менеджер:
+On the VPS abroad, connect via SSH, run `sudo -i` if necessary, then download and launch the latest manager **as root**:
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Выбери **5. Каскад → 3. Состояние**.
+Choose **5. Cascade → 3. Status**.
 
-Выходная роль должна быть готова, а клиент `cascade` включён.
+The exit role should be ready and the `cascade` client enabled.
 
-На российском VPS также открой актуальный менеджер той же командой от root и выбери тот же пункт:
+On the Russian VPS, also launch the latest manager as root using the same command and choose the same option:
 
-**5. Каскад → 3. Состояние**
+**5. Cascade → 3. Status**
 
-Входная роль должна отображаться как настроенная, а Xray - работающим.
+The entry role should be shown as configured and Xray as running.
 
-Теперь проверь реальное подключение с устройства.
+Now test a real connection from a device.
 
-### Шаг 2. Проверь подключение с устройства
+### Step 2. Test the connection from a device
 
-На телефоне, компьютере или роутере:
+On your phone, computer or router:
 
-1. Подключись к обычному профилю российского VPS.
-2. Убедись, что приложение действительно направляет проверочный трафик через прокси.
-3. Открой [ipify.org](https://www.ipify.org/) или [ifconfig.me](https://ifconfig.me/).
-4. Сравни показанный IP-адрес с публичным IP зарубежного VPS.
+1. Connect using an ordinary profile for the Russian VPS.
+2. Make sure the app actually sends the test traffic through the proxy.
+3. Open [ipify.org](https://www.ipify.org/) or [ifconfig.me](https://ifconfig.me/).
+4. Compare the displayed IP address with the public IP of the VPS abroad.
 
-Для обычного прямого выхода через каскад должен отображаться адрес зарубежного сервера.
+With ordinary direct egress through the cascade, the address of the server abroad should be displayed.
 
-Если показывается российский IP, проверь правила маршрутизации и режим работы клиентского приложения. Возможна ситуация, когда запрос идёт напрямую или обрабатывается другим правилом.
+If you see the Russian IP, check routing rules and the client app's operating mode. The request may be going directly or matching a different rule.
 
-Если на выходном VPS используется WARP, отдельные запросы могут выходить через Cloudflare. Это нужно учитывать при проверке.
+If WARP is enabled on the exit VPS, some requests may exit through Cloudflare. Take this into account when testing.
 
-### Шаг 3. Проверь российские сайты
+### Step 3. Check Russian websites
 
-Открой несколько российских сервисов, которые обычно используешь.
+Open a few Russian services you normally use.
 
-По умолчанию российские домены и IP из геобаз идут через входной VPS. Состав геобаз может отличаться от твоих ожиданий.
+By default, Russian domains and IPs from the geodata use the entry VPS. Geodata coverage may differ from your expectations.
 
-## Необязательно: отправлять российский трафик через зарубежный VPS
+## Optional: send Russian traffic through the VPS abroad
 
-Если хочешь направлять российские ресурсы через зарубежный VPS, в панели входного VPS открой **Xray → Маршрутизация** и отключи правила:
+If you want Russian resources to exit through the VPS abroad, open **Xray → Routing** on the entry VPS and disable these rules:
 
 - `CASCADE - RU`
 - `CASCADE - RU2`
 
-Правило `CASCADE - EXIT` оставь включённым. Нажми общее «Сохранить» на основной странице Xray и повтори проверку с устройства. Если результат не подходит, снова включи оба российских правила и сохрани конфигурацию.
+Leave `CASCADE - EXIT` enabled. Click the main **Save** button on the Xray page and repeat the device test. If the result is not suitable, enable both Russian rules again and save the configuration.
 
-Для первого запуска оставь стандартную маршрутизацию.
+For the initial setup, keep the standard routing.
 
 <a id="cascade-errors"></a>
 
-## 8. Частые ошибки и их решение
+## 8. Common errors and solutions
 
-### WARP уже установлен на российском VPS {#cascade-remove-warp}
+### WARP is already installed on the Russian VPS {#cascade-remove-warp}
 
-Это один из самых распространённых конфликтов.
+This is one of the most common conflicts.
 
-При попытке подключения менеджер обнаруживает WARP и отказывается изменять настройки каскада.
+When you try to connect, the manager detects WARP and refuses to change the cascade configuration.
 
-Причина в том, что WARP и каскад создают правила маршрутизации, влияющие на выбор выходного подключения.
+The reason is that both WARP and Cascade create routing rules that affect outbound selection.
 
-**Как исправить:**
+**How to fix it:**
 
-Сначала сохрани [Backup](backup.md) вне VPS. Изменение маршрутизации может кратковременно прервать подключения. Удаляй только перечисленные настройки WARP, не другие исходящие или пользовательские правила.
+First, save a [Backup](backup.md) outside the VPS. Changing routing may briefly interrupt connections. Remove only the listed WARP settings, not other outbounds or custom rules.
 
-1. Открой панель российского VPS.
-2. Перейди в **Xray → Маршрутизация**.
-3. Найди принадлежащие WARP правила `WARP - RU`, `WARP - RU2`, `WARP - RU3`.
-4. Удали эти правила.
-5. Перейди в **Xray → Исходящие (Outbounds)**.
-6. Удали исходящее подключение `warp-masque`.
-7. Нажми общее «Сохранить» на основной странице Xray. Проверь, что Xray работает и обычное подключение сохранилось.
-8. Если выполняешь подготовку впервые, вернись к [проверке готовности обоих VPS](#cascade-existing-both). Если ключ выходного VPS уже получен, повтори подключение каскада через менеджер.
+1. Open the Russian VPS panel.
+2. Go to **Xray → Routing**.
+3. Find the WARP-owned rules `WARP - RU`, `WARP - RU2` and `WARP - RU3`.
+4. Delete these rules.
+5. Go to **Xray → Outbounds**.
+6. Delete the `warp-masque` outbound.
+7. Click the main **Save** button on the Xray page. Verify that Xray works and your ordinary connection is still available.
+8. If you are preparing the servers for the first time, return to [checking both VPS instances](#cascade-existing-both). If you already have the exit VPS key, retry connecting Cascade through the manager.
 
-Простого выключения правил WARP недостаточно: менеджер обнаруживает даже отключённые правила с этими названиями.
+Disabling WARP rules alone is not enough: the manager detects rules with these names even when disabled.
 
-На зарубежном выходном VPS WARP использовать можно.
+WARP is allowed on the exit VPS abroad.
 
-### Не удалось подключиться к выходному серверу
+### Could not connect to the exit server
 
-Если менеджер сообщил, что проверка соединения не прошла, возможные причины:
+If the manager reports that the connection test failed, possible causes include:
 
-- зарубежный VPS недоступен из сети российского;
-- на выходном сервере не работает Xray;
-- закрыт внешний TCP-порт 443;
-- ключ-ссылка скопирована не полностью;
-- изменились домены или параметры REALITY;
-- соединение между VPS блокируется или прерывается.
+- the VPS abroad is unreachable from the Russian VPS;
+- Xray is not running on the exit server;
+- external TCP port 443 is closed;
+- the key link was not copied in full;
+- domains or REALITY settings have changed;
+- the connection between VPS instances is blocked or interrupted.
 
-Сначала убедись, что веб-панель зарубежного сервера открывается и Xray работает.
+First, make sure the web panel of the server abroad opens and Xray is working.
 
-На российском VPS с правами root можно проверить доступность TCP-порта:
+On the Russian VPS as root, you can check TCP port reachability:
 
 ```bash
-timeout 5 bash -c 'echo > /dev/tcp/ИМЯ_ДОМЕНА/443' && echo "TCP 443 доступен"
+timeout 5 bash -c 'echo > /dev/tcp/DOMAIN_NAME/443' && echo "TCP 443 is reachable"
 ```
 
-Заменяй `ИМЯ_ДОМЕНА` доменом REALITY выходного VPS.
+Replace `DOMAIN_NAME` with the REALITY domain of the exit VPS.
 
-При успешном подключении появится `TCP 443 доступен`. При ошибке команда завершится без этого сообщения.
+If the connection succeeds, you will see `TCP 443 is reachable`. On failure, the command ends without this message.
 
-Этот тест проверяет только возможность установить TCP-соединение. Он не подтверждает корректность REALITY, ключа или самого каскада.
+This test only checks whether a TCP connection can be established. It does not verify REALITY, the key or the cascade itself.
 
-Если TCP работает, попробуй получить новую ссылку на выходном VPS и повторить настройку. Используй именно ссылку, которую выдаёт пункт создания ключа, а не обычную пользовательскую подписку.
+If TCP works, try obtaining a new link on the exit VPS and repeat the setup. Use the link from the Create key menu, not an ordinary user subscription.
 
-### Клиент cascade уже существует
+### The cascade client already exists
 
-На зарубежном сервере менеджер может сообщить, что клиент с именем `cascade` уже существует.
+On the VPS abroad, the manager may report that a client named `cascade` already exists.
 
-Повторно создать клиента с тем же именем нельзя.
+You cannot create another client with the same name.
 
-Открой раздел клиентов в панели 3X-UI и проверь существующую запись.
+Open the Clients section of the 3x-ui panel and inspect the existing record.
 
-Если это клиент ранее настроенного каскада, сначала проверь **5. Каскад → 3. Состояние**. Не удаляй его без необходимости: другие входные серверы могут уже использовать этот ключ.
+If it belongs to a previously configured cascade, first check **5. Cascade → 3. Status**. Do not delete it unnecessarily: other entry servers may already use its key.
 
-Если имя занято твоим собственным клиентом, не относящимся к каскаду, переименуй его и повтори создание ключа.
+If the name belongs to an unrelated client you created yourself, rename that client and retry creating the key.
 
-### Менеджер обнаружил существующие правила маршрутизации
+### The manager detected existing routing rules
 
-Каскад добавляет свои правила в конец списка. Если над ними находятся пользовательские правила, они могут изменить ожидаемый маршрут.
+Cascade appends its rules to the end of the list. If custom rules appear above them, those rules may change the expected route.
 
-Менеджер предупредит об этом.
+The manager warns you about this.
 
-Открой **Xray → Маршрутизация** и проверь правила с указанными номерами.
+Open **Xray → Routing** and check the rules with the indicated numbers.
 
-Если правило направляет весь TCP-трафик в другой выход, оно может сделать каскад бесполезным. В таком случае менеджер откажется от подключения.
+If a rule sends all TCP traffic through another outbound, it may make Cascade ineffective. In that case, the manager refuses to connect.
 
-Исправь или отключи конфликтующее правило, если оно тебе больше не нужно.
+Correct or disable the conflicting rule if you no longer need it.
 
-Стандартные правила панели удалять не следует.
+Do not delete the panel's standard rules.
 
-### Каскад уже подключён
+### Cascade is already connected
 
-Если входная роль уже настроена или настроена частично, повторное подключение без предварительного отключения не выполняется.
+If the entry role is already configured or partially configured, it cannot be connected again until it is disabled.
 
-Сначала открой **5. Каскад → 3. Состояние**.
+First, open **5. Cascade → 3. Status**.
 
-Если требуется заменить зарубежный VPS, воспользуйся пунктом **4. Отключить** на входном сервере и после подтверждения подключи новый выход.
+To replace the VPS abroad, use **4. Disable** on the entry server and connect the new exit after confirming.
 
-### После подключения перестал работать Xray
+### Xray stopped working after connecting Cascade
 
-Это может происходить при ошибках конфигурации или применении новых правил.
+This can happen because of configuration errors or while new rules are being applied.
 
-Менеджер проверяет состояние Xray и маршруты после сохранения. Если проверки не пройдут, он пытается откатить изменения.
+The manager checks Xray health and routing after saving. If the checks fail, it attempts to roll back the changes.
 
-Открой панель и проверь состояние Xray.
+Open the panel and check Xray status.
 
-Если менеджер сообщил о неподтверждённом откате, дополнительно проверь:
+If the manager reports an unverified rollback, also check:
 
-- исходящее подключение `cascade-exit`;
-- правила `CASCADE - RU`, `CASCADE - RU2`, `CASCADE - EXIT`;
-- оставшиеся пользовательские правила.
+- the `cascade-exit` outbound;
+- `CASCADE - RU`, `CASCADE - RU2` and `CASCADE - EXIT` rules;
+- remaining custom rules.
 
-Не повторяй подключение вслепую, пока не выяснено фактическое состояние конфигурации.
+Do not blindly retry the connection until you know the actual configuration state.
 
-### Каскад перестал работать после смены доменов
+### Cascade stopped working after a domain change
 
-Если на зарубежном VPS выполнить **2. Смена доменов**, параметры подключения REALITY могут измениться.
+If you run **2. Change Domains** on the VPS abroad, REALITY connection settings may change.
 
-Старая ключ-ссылка перестанет соответствовать настройкам выходного сервера.
+The old key link will no longer match the exit server's settings.
 
-В этом случае:
+In this case:
 
-1. Проверь состояние выходной роли.
-2. На входном VPS отключи прежний каскад через меню.
-3. На выходном VPS получи новую актуальную ключ-ссылку. При необходимости пересоздай выходную роль штатными пунктами меню.
-4. Повтори подключение на входном VPS.
+1. Check the exit role status.
+2. On the entry VPS, disable the old cascade through the menu.
+3. On the exit VPS, obtain a current key link. If needed, recreate the exit role through the standard menu options.
+4. Connect again on the entry VPS.
 
-Не меняй UUID, REALITY-ключи и другие параметры вручную ради восстановления старой ссылки.
+Do not manually change UUIDs, REALITY keys or other settings just to restore an old link.
 
-### Некоторые приложения не работают через каскад
+### Some apps do not work through Cascade
 
-Каскад использует VLESS REALITY с Vision для соединения между серверами.
+Cascade uses VLESS REALITY with Vision for the inter-server connection.
 
-Есть ограничение: **QUIC-трафик через UDP/443 не проходит через такой каскад**. Это может влиять на приложения и сайты, использующие HTTP/3.
+There is a limitation: **QUIC traffic over UDP/443 does not pass through this cascade**. This may affect apps and websites using HTTP/3.
 
-Кроме того, AmneziaWG-подключения в текущей реализации не направляются через выходной сервер.
+In addition, AmneziaWG connections are not routed through the exit server in the current implementation.
 
-Если приложение работает напрямую, но не работает через каскад, проверь, какой транспорт оно использует. Для отдельных сервисов может потребоваться другой клиентский профиль или маршрут.
+If an app works directly but not through Cascade, check which transport it uses. Some services may require a different client profile or route.
 
-### Зарубежный VPS временно недоступен
+### The VPS abroad is temporarily unavailable
 
-Если выходной сервер отключён, перегружен или соединение между VPS блокируется, трафик, направленный через него, перестанет проходить.
+If the exit server is offline, overloaded or the connection between the VPS instances is blocked, traffic routed through it will stop flowing.
 
-Встроенный каскад не создаёт автоматический резервный зарубежный выход.
+The built-in Cascade does not create an automatic backup exit server abroad.
 
-При этом соединения, для которых настроен прямой маршрут через российский VPS, могут продолжать работать.
+Connections with a direct route through the Russian VPS may continue working.
 
-Для восстановления нужно вернуть доступность выходного сервера либо перенастроить входной VPS на другой выход.
+To recover, restore exit server availability or reconfigure the entry VPS to use another exit.
 
 <a id="cascade-disable"></a>
 
-## 9. Как отключить каскад
+## 9. Disable Cascade
 
-Если каскад больше не нужен, его можно удалить через штатное меню.
+If you no longer need Cascade, remove it through the standard menu.
 
-Рекомендуемый порядок: сначала отключить входной сервер, затем при необходимости удалить клиента на выходном.
+Recommended order: disable the entry server first, then remove the exit client if necessary.
 
-### На российском VPS
+### On the Russian VPS
 
-Подключись по SSH и при необходимости выполни `sudo -i`. Скачай и открой актуальный менеджер **на российском VPS от root**:
+Connect via SSH and run `sudo -i` if necessary. Download and launch the latest manager **on the Russian VPS as root**:
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Выбери **5. Каскад → 4. Отключить**.
+Choose **5. Cascade → 4. Disable**.
 
-Менеджер предложит удалить:
+The manager offers to remove:
 
-- исходящее подключение `cascade-exit`;
-- правила `CASCADE - RU`, `CASCADE - RU2`, `CASCADE - EXIT`.
+- the `cascade-exit` outbound;
+- `CASCADE - RU`, `CASCADE - RU2` and `CASCADE - EXIT` rules.
 
-После подтверждения эти элементы будут удалены. Другие исходящие подключения, стандартные правила и пользовательские профили сохранятся.
+After confirmation, these elements are removed. Other outbounds, standard rules and user profiles are retained.
 
-Клиентские подключения продолжат существовать, но их маршрутизация изменится. Поэтому после отключения проверь доступ к интернету.
+Client connections still exist, but their routing changes. Check internet access after disabling Cascade.
 
-### На зарубежном VPS
+### On the VPS abroad
 
-Если выходной клиент больше не используется, скачай и открой актуальный менеджер той же командой **на зарубежном VPS от root**. Выбери тот же пункт:
+If the exit client is no longer used, download and launch the latest manager with the same command **on the VPS abroad as root**. Choose the same option:
 
-**5. Каскад → 4. Отключить**
+**5. Cascade → 4. Disable**
 
-Здесь будет предложено удалить клиента `cascade`.
+Here, the manager offers to remove the `cascade` client.
 
-Помни: если один выходной VPS используется несколькими входными серверами с общим ключом, удаление этого клиента разорвёт их межсерверные подключения.
+Remember: if one exit VPS serves multiple entry servers using a shared key, deleting this client breaks their inter-server connections.
 
-Каждое удаление требует отдельного подтверждения.
+Each removal requires separate confirmation.
 
 <a id="cascade-backup"></a>
 
-## 10. Резервные копии и перенос серверов
+## 10. Backups and server migration
 
-Настройки каскада сохраняются в Backup v3 вместе с конфигурацией 3X-UI.
+Cascade settings are preserved in Backup v3 along with the 3x-ui configuration.
 
-Но после восстановления на другом VPS нужно проверить не только наличие правил, но и доступность выходного сервера.
+After restoring on another VPS, however, check not only that the rules exist but also that the exit server is reachable.
 
-Если менялись домены, IP-адреса или REALITY-параметры, межсерверное подключение может потребовать повторной настройки.
+If domains, IP addresses or REALITY settings have changed, the inter-server connection may need to be configured again.
 
-При [обновлении на месте](update.md#why-no-update) каскад сохраняется. При [новой установке с переносом только клиентов](update.md#client-reinstall) каскад нужно настроить заново.
+Cascade is preserved during an [in-place update](update.md#why-no-update). After a [fresh installation with client-only transfer](update.md#client-reinstall), you need to set up Cascade again.
 
-Поэтому после переезда на новый сервер обязательно проверь каскад в меню **5. Каскад → 3. Состояние** и отдельно проверь реальную работу подключения с устройства.
+After moving to a new server, always check Cascade through **5. Cascade → 3. Status** and separately verify a real connection from a device.
 
-## Продолжаем настройку после каскада
+## Continue configuring your cascade
 
-Каскад уже работает, но ты можешь дополнить его собственными правилами и резервным выходом:
+Cascade is now working, but you can extend it with custom rules and a backup exit:
 
-- [Добавляем второй VPS в качестве узла](nodes.md) - управлять панелями каскада из одной панели и добавить московские подключения в существующие подписки клиентов.
-- [Добавляем исходящий сервер](import-reality.md) - добавить ещё один зарубежный сервер через веб-панель, без повторной установки проекта.
-- [Маршрутизация трафика](routing.md) - объяснение приоритета правил, российских исключений и маршрутов для YouTube, клиентов или XHTTP.
-- [Балансировщик и резервный VPS](balancer.md) - оставить основной выход приоритетным и автоматически переключаться на запасной.
-- [Telegram WEB-прокси на российском каскаде](telegram-web-proxy.md#cascade-socks) - использовать локальный SOCKS5 и зарубежный выход для Telemt.
+- [Add a second VPS as a node](nodes.md) - manage both cascade panels from one panel and add Moscow connections to clients' existing subscriptions.
+- [Add an outbound server](import-reality.md) - add another VPS abroad through the web panel without reinstalling the project.
+- [Traffic routing](routing.md) - understand rule priority, Russian exceptions and routes for YouTube, clients or XHTTP.
+- [Balancer and backup VPS](balancer.md) - keep the primary exit prioritized and automatically switch to a backup.
+- [Telegram web proxy on a Russian cascade](telegram-web-proxy.md#cascade-socks) - use a local SOCKS5 inbound and an exit abroad for Telemt.
 
-## Полезные ссылки
+## Useful links
 
-- [3X-UI AUTO NGINX на GitHub](https://github.com/xPROMSx/3x-ui-auto-nginx)
-- [Последний стабильный релиз](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest)
-- [Каскад в README проекта](https://github.com/xPROMSx/3x-ui-auto-nginx#cascade)
-- [Обсуждение проекта в Telegram](https://t.me/promsdev)
-- [Сообщить об ошибке](https://github.com/xPROMSx/3x-ui-auto-nginx/issues)
+- [3X-UI AUTO NGINX on GitHub](https://github.com/xPROMSx/3x-ui-auto-nginx)
+- [Latest stable release](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest)
+- [Cascade in the project README](https://github.com/xPROMSx/3x-ui-auto-nginx/blob/main/README_EN.md#cascade)
+- [Project discussions on Telegram](https://t.me/promsdev)
+- [Report an issue](https://github.com/xPROMSx/3x-ui-auto-nginx/issues)
 
-!!! note "Авторство и использование материалов"
+!!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
 
-    Копирование и распространение нашего материала разрешено на условиях GNU GPL-3.0-only с сохранением авторства и ссылки на оригинал.
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
 
-    **Первоисточник:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/cascade/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/cascade/)
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/cascade/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/cascade/)
 
-    [Условия использования материалов](../terms.md)
+    [Terms of use for project materials](../terms.md)

@@ -1,116 +1,113 @@
 ---
-title: "Как добавить исходящее VLESS-подключение в 3x-ui"
-description: "Импорт ссылки VLESS REALITY в исходящие подключения 3x-ui, проверка нового выхода и настройка маршрутизации через второй сервер."
+title: "How to add a VLESS outbound connection in 3x-ui"
+description: "Import a VLESS REALITY link into 3x-ui outbounds, test the new exit and configure routing through a second server."
 ---
 
-!!! note "Translation pending"
-    This guide is temporarily shown in Russian in the English preview. The full English translation is being prepared.
+# Add an outbound server
 
-# Добавляем исходящий сервер
+**Created:** November 23, 2026.
 
-**Создано:** 23 ноября 2026 года.
+**Updated:** November 30, 2026. The main forms and VLESS import were checked against the 3x-ui 3.12.0 source code. Button locations and supported parameters may differ in other versions.
 
-**Обновлено:** 30 ноября 2026 года. Основные формы и импорт VLESS сверены по исходникам 3x-ui 3.12.0. В других версиях расположение кнопок и поддержка параметров могут отличаться.
+## What you will configure
 
-## Что ты настроишь
-
-Допустим, у тебя есть два сервера. К первому подключаются телефон, компьютер и другие устройства. Второй находится в другой стране и должен стать дополнительным выходом в интернет.
+Suppose you have two servers. Your phone, computer and other devices connect to the first one. The second is in another country and will serve as an additional internet exit.
 
 ``` { .text .no-copy }
-Твоё устройство → Сервер А (входной) → Сервер Б (выходной) → Интернет
+Your device → Server A (entry) → Server B (exit) → Internet
 ```
 
-После инструкции в панели сервера А появится **исходящее подключение (outbound)** к серверу Б. Оно будет доступно для проверок и правил маршрутизации. При этом **пользовательский трафик после импорта сам по себе через сервер Б не пойдёт**: сначала нужно создать правило, которое выберет новый выход. Это следующий шаг в [руководстве по маршрутизации](routing.md).
+By the end of this guide, server A's panel will have an **outbound connection** to server B. You can use it for connection tests and routing rules. However, **importing the outbound does not automatically send user traffic through server B**: first create a rule that selects the new exit. That is the next step in the [routing guide](routing.md).
 
-Инструкция показывает два распространённых варианта подключения: **VLESS REALITY (TCP)** и **VLESS XHTTP**. В обоих случаях порядок одинаковый: получи ссылку на сервере Б, импортируй её как исходящее на сервере А, сохрани и проверь. Отличаются параметры транспорта. Для готового каскада можно таким же способом добавить третий сервер и затем настроить [резервирование](balancer.md).
+This guide covers two common connection types: **VLESS REALITY (TCP)** and **VLESS XHTTP**. Both follow the same procedure: obtain a link from server B, import it as an outbound on server A, save and test it. Only the transport settings differ. You can also add a third server to an existing cascade this way and configure [failover](balancer.md).
 
-**Не путай входящее и исходящее:** входящее (inbound) принимает подключения клиентов, исходящее (outbound) определяет, куда VPS отправляет их трафик. Здесь мы добавляем именно исходящее на уже работающем сервере А, а не создаём ещё одно входящее.
+**Do not confuse inbounds and outbounds:** an inbound accepts client connections; an outbound determines where the VPS sends their traffic. Here we add an outbound to an already working server A, rather than creating another inbound.
 
-## Перед началом
+## Before you begin
 
-- На обоих серверах установлен и работает 3x-ui. У тебя есть доступ к обеим веб-панелям.
-- Сервер Б принимает VLESS REALITY или VLESS XHTTP и доступен из сети сервера А.
-- У тебя есть рабочая ссылка конкретного подключения или возможность создать отдельного клиента на сервере Б. Если XHTTP используется через CDN, CDN должен уже работать.
+- 3x-ui is installed and working on both servers. You have access to both web panels.
+- Server B accepts VLESS REALITY or VLESS XHTTP and is reachable from server A.
+- You have a working link for a specific connection or can create a separate client on server B. If XHTTP uses a CDN, the CDN must already be working.
 
-**Рекомендация:** создай на сервере Б отдельного клиента для межсерверного соединения, например `backup-from-a`. Тогда его можно будет отключить, не затронув обычные подключения своих устройств.
+**Recommendation:** create a dedicated client on server B for the inter-server connection, such as `backup-from-a`. You can then disable it without affecting your devices' regular connections.
 
-!!! warning "Ссылка VLESS содержит секреты"
-    Ссылка вида `vless://…` включает идентификатор клиента (UUID), адрес сервера и параметры подключения. Не публикуй её в GitHub, обращениях в поддержку, общедоступных скриншотах и логах. Здесь используются только вымышленные имена серверов и тегов.
+!!! warning "A VLESS link contains secrets"
+    A `vless://…` link includes the client identifier (UUID), server address and connection settings. Do not publish it on GitHub, in support requests, public screenshots or logs. This guide uses fictional server names and tags only.
 
-## 1. Скопируй ссылку подключения с выходного сервера Б
+## 1. Copy the connection link from exit server B
 
-1. Открой **веб-панель сервера Б**, через который хочешь выходить в интернет. Это не панель сервера А.
-2. Перейди в раздел **Клиенты**. Найди клиента, привязанного к нужному входящему подключению **VLESS REALITY** или **VLESS XHTTP**, которое хочешь использовать.
-3. Если отдельного клиента для межсерверной связи пока нет, создай его, включи и привяжи к выбранному входящему. Для REALITY TCP с Vision проверь параметр `xtls-rprx-vision`; не добавляй его в XHTTP вручную.
-4. В строке клиента нажми значок **ⓘ «Информация о клиенте»**.
-5. Найди **ссылку VLESS** и скопируй её целиком. Она начинается с `vless://`. Не путай её со ссылкой на подписку, которая начинается с `https://`.
+1. Open the **web panel on server B**, the server you want to use as an internet exit. This is not server A's panel.
+2. Open **Clients**. Find a client assigned to the **VLESS REALITY** or **VLESS XHTTP** inbound you want to use.
+3. If you have not created a dedicated client for the inter-server connection yet, create and enable one and assign it to the selected inbound. For REALITY TCP with Vision, check `xtls-rprx-vision`; do not add it manually to XHTTP.
+4. Click the **ⓘ client information** icon in the client's row.
+5. Find the **VLESS link** and copy it in full. It starts with `vless://`. Do not confuse it with the subscription link, which starts with `https://`.
 
-Скопируй именно ссылку нужного профиля: у клиента, который привязан к нескольким входящим, их может быть несколько. Для REALITY TCP в ссылке обычно указаны `type=tcp` (или RAW в соответствующих версиях) и `security=reality`, для XHTTP — `type=xhttp` и соответствующий тип защиты. Панель разберёт параметры из ссылки.
+Copy the link for the exact profile you need. A client assigned to several inbounds may have several links. A REALITY TCP link usually specifies `type=tcp` (or RAW in relevant versions) and `security=reality`, while XHTTP uses `type=xhttp` and the corresponding security type. The panel parses the settings from the link.
 
-**Если сервер Б установлен нашим проектом:** используй внешний адрес и порт из рабочего профиля. Для управляемого REALITY внешний порт обычно TCP/443, а внутренний 8443 не предназначен для подключения другого VPS напрямую. Для XHTTP через nginx или CDN также используй публичный адрес и путь, а не внутренний адрес Xray.
+**If server B runs our project:** use the external address and port from a working profile. Managed REALITY usually uses external TCP/443; the internal port 8443 is not intended for direct connections from another VPS. For XHTTP through nginx or a CDN, also use the public address and path, not Xray's internal address.
 
-## 2. Импортируй подключение на сервере А
+## 2. Import the connection on server A
 
-Теперь переключись на **веб-панель сервера А**, куда подключены твои устройства.
+Now switch to the **web panel on server A**, where your devices connect.
 
-1. Открой **Xray → Исходящие**.
-2. Нажми синюю кнопку **«+ Исходящие»**.
-3. В окне создания выбери вкладку **JSON**.
-4. Над редактором JSON есть отдельное поле с подсказками `vmess:// vless:// …` и кнопкой **Import**. Вставь в него скопированную `vless://` ссылку.
-5. Нажми **Import**. Панель разберёт ссылку и подставит настройки в форму исходящего подключения. После успешного импорта открывается вкладка **«Основное»**.
-6. Задай понятный **тег (Tag)**, например `backup-se`. Тег должен быть уникальным: именно по нему правила маршрутизации будут обращаться к этому серверу.
-7. Проверь импортированные параметры согласно таблице ниже.
+1. Open **Xray → Outbounds**.
+2. Click the blue **+ Outbound** button.
+3. Select the **JSON** tab in the creation dialog.
+4. Above the JSON editor is a separate field with `vmess:// vless:// …` hints and an **Import** button. Paste the copied `vless://` link into it.
+5. Click **Import**. The panel parses the link and fills in the outbound form. After successful import, the main settings tab opens.
+6. Set a descriptive **Tag**, such as `backup-se`. The tag must be unique: routing rules use it to identify this server.
+7. Check the imported settings against the table below.
 
-| Что проверить | VLESS REALITY (TCP) | VLESS XHTTP |
+| What to check | VLESS REALITY (TCP) | VLESS XHTTP |
 | --- | --- | --- |
-| Протокол, адрес, порт, UUID | VLESS и данные исходной ссылки | VLESS и данные исходной ссылки |
-| Транспорт | TCP (RAW) | XHTTP |
-| Защита | REALITY | Как в исходной ссылке, например TLS |
-| Flow | `xtls-rprx-vision`, если указан в исходном профиле | Как в исходной ссылке; не добавляй Vision вручную |
-| Дополнительные поля | SNI, public key, fingerprint, short ID | Host, путь (Path), режим (Mode), параметры TLS или REALITY; дополнительные параметры XHTTP, если используются |
+| Protocol, address, port, UUID | VLESS and values from the original link | VLESS and values from the original link |
+| Transport | TCP (RAW) | XHTTP |
+| Security | REALITY | As specified in the original link, such as TLS |
+| Flow | `xtls-rprx-vision` if specified in the original profile | As in the original link; do not add Vision manually |
+| Additional fields | SNI, public key, fingerprint, short ID | Host, Path, Mode, TLS or REALITY settings; additional XHTTP settings if used |
 
-**Host (имя HTTP-хоста) и SNI (имя сервера при установлении TLS-соединения) не всегда совпадают с адресом подключения**, особенно при использовании CDN (сети доставки контента). Если в ссылке есть расширенные параметры XHTTP, панель импортирует поддерживаемые поля, включая данные из `extra`. Сверь их с исходным рабочим профилем, если используются нестандартные настройки. Для управляемого XHTTP CDN проверь также параметр VLESS Encryption, если он указан в ссылке: принимающая сторона и исходящее должны использовать совместимые настройки шифрования. Не меняй путь на `/` и не отключай проверку TLS, чтобы скрыть ошибку подключения.
+**Host (the HTTP hostname) and SNI (the server name used when establishing TLS) do not always match the connection address**, especially when using a CDN (content delivery network). If the link includes extended XHTTP settings, the panel imports supported fields, including data from `extra`. Compare them with the original working profile if you use non-standard settings. For managed XHTTP CDN, also check VLESS Encryption if specified in the link: the receiving side and the outbound must use compatible encryption settings. Do not change the path to `/` or disable TLS verification to conceal a connection error.
 
-Если адрес или UUID пустые либо защита не соответствует исходной ссылке, вернись к импорту. Если всё верно, нажми **«Создать»**: в таблице появится новый тег.
+If the address or UUID is empty or the security type does not match the original link, return to the import step. If everything is correct, click **Create**: the new tag will appear in the table.
 
-!!! warning "Создать и сохранить - разные действия"
-    Добавление строки меняет подготовленную конфигурацию в интерфейсе. Чтобы применить её к Xray, нажми **«Сохранить»** на основной странице настроек Xray. При применении конфигурации активные соединения могут кратковременно прерваться.
+!!! warning "Creating and saving are separate actions"
+    Adding a row changes the prepared configuration in the interface. To apply it to Xray, click **Save** on the main Xray configuration page. Active connections may be briefly interrupted when the configuration is applied.
 
-## 3. Проверь подключение через HTTP {#http-test}
+## 3. Test the connection over HTTP {#http-test}
 
-Вернись к таблице **Xray → Исходящие** после сохранения.
+After saving, return to **Xray → Outbounds**.
 
-1. В правой части таблицы над списком выбери режим проверки **HTTP**. Не `TCP`: TCP проверяет доступность соединения, но не подтверждает, что прокси реально передаёт HTTP-запрос.
-2. Найди строку `backup-se` и нажми кнопку с **молнией** в столбце «Проверить».
-3. Дождись результата. Успешный HTTP-тест обычно покажет измеренную задержку в миллисекундах. Ошибка означает, что нужно проверить параметры и связь между серверами.
+1. Above the list, on the right side of the table, select **HTTP** as the test mode. Do not use `TCP`: TCP checks connection reachability but does not confirm that the proxy can actually carry an HTTP request.
+2. Find the `backup-se` row and click the **lightning bolt** button in the test column.
+3. Wait for the result. A successful HTTP test usually displays latency in milliseconds. An error means you need to check the settings and connectivity between the servers.
 
-Успешный тест подтверждает, что Xray сумел выполнить HTTP-проверку через выбранное исходящее подключение. **Он не означает, что трафик твоего телефона уже использует сервер Б.** Для проверки реального маршрута сначала потребуется правило маршрутизации, а затем проверка выходного IP через устройство.
+A successful test confirms that Xray could perform an HTTP check through the selected outbound. **It does not mean your phone's traffic already uses server B.** To verify the actual route, first create a routing rule, then check the exit IP using your device.
 
-Если тест не проходит, последовательно проверь: работает ли выбранное подключение на сервере Б; верны ли внешний домен и порт; активен ли клиент; совпадают ли UUID, транспорт, flow и параметры защиты. Для XHTTP дополнительно проверь Host, путь, режим, параметры TLS/REALITY и работу CDN (если он используется). Проверь доступность TCP между VPS. Сначала исправь причину ошибки, а не меняй настройки всех исходящих сразу.
+If the test fails, check in order: whether the selected connection works on server B; whether the public domain and port are correct; whether the client is enabled; and whether UUID, transport, flow and security settings match. For XHTTP, also check Host, Path, Mode, TLS/REALITY settings and the CDN if used. Verify TCP reachability between the VPS instances. Fix the specific cause rather than changing every outbound at once.
 
-## 4. Как направить трафик через новый сервер
+## 4. Route traffic through the new server
 
-Открой [«Маршрутизация: как управлять трафиком»](routing.md). Там разобраны правила для отдельных сайтов, клиентов, входящих подключений XHTTP и всего пользовательского трафика.
+Open [Traffic routing: how to control traffic](routing.md). It covers rules for individual websites, clients, XHTTP inbounds and all user traffic.
 
-Например, для проверки можно создать правило только для YouTube, направить его в `backup-se`, сохранить конфигурацию и открыть YouTube с устройства, подключённого к серверу А. Это позволит проверить новый маршрут, не меняя поведение остальных сайтов.
+For example, you can create a rule for YouTube only, route it through `backup-se`, save the configuration and open YouTube on a device connected to server A. This tests the new route without changing how other websites are accessed.
 
-Если у тебя уже настроен [каскад](cascade.md), **не удаляй** созданный установщиком `cascade-exit`: новое подключение `backup-se` можно использовать дополнительно, в том числе как резерв.
+If you already have a [cascade](cascade.md), **do not delete** the installer-created `cascade-exit` outbound. You can use the new `backup-se` connection alongside it, including as a backup.
 
-## Как вернуть всё обратно
+## How to undo the changes
 
-Если ты ещё **не создавал правил**, использующих `backup-se`, достаточно удалить новый исходящий в **Xray → Исходящие** и снова нажать **«Сохранить»**.
+If you **have not created any rules** using `backup-se`, simply delete the new outbound under **Xray → Outbounds** and click **Save** again.
 
-Если уже добавил маршрутизацию или балансировщик, сначала убери из них ссылки на `backup-se` и сохрани изменения. Только после этого удаляй исходящее. Клиента на сервере Б можно отключить отдельно, когда убедишься, что он больше не нужен другим серверам.
+If you have already added routing rules or a balancer, first remove their references to `backup-se` and save the changes. Only then delete the outbound. You can disable the client on server B separately once you confirm that no other servers need it.
 
 ---
 
-[Маршрутизация и четыре примера](routing.md) · [Резервирование каскада](balancer.md) · [Каскад из двух VPS](cascade.md)
+[Traffic routing and four examples](routing.md) · [Cascade failover](balancer.md) · [Cascade across two VPS instances](cascade.md)
 
-!!! note "Авторство и использование материалов"
+!!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
 
-    Копирование и распространение нашего материала разрешено на условиях GNU GPL-3.0-only с сохранением авторства и ссылки на оригинал.
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
 
-    **Первоисточник:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/import-reality/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/import-reality/)
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/import-reality/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/import-reality/)
 
-    [Условия использования материалов](../terms.md)
+    [Terms of use for project materials](../terms.md)

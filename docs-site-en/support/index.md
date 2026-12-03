@@ -15,18 +15,18 @@ If you find the project useful and would like to help us keep improving it, choo
 
 <div class="grid cards site-support-links" markdown>
 
--   :material-credit-card-outline:{ .lg .middle } **Via SBP or bank card**
+-   :material-credit-card-outline:{ .lg .middle } **International bank cards (Visa, Mastercard)**
 
-    Support through CloudTips: Russia's Faster Payments System (SBP), Mir or your banking app.
+    Our recommended way to donate. Tribute accepts Visa and Mastercard, including cards issued outside Russia. Donate on the web or directly in Telegram.
 
-    [Support via CloudTips](https://pay.cloudtips.ru/p/9f240c8b){ .md-button .md-button--primary target="_blank" rel="noopener noreferrer" }
+    [Donate via Tribute](https://web.tribute.tg/d/S0p){ .md-button .md-button--primary target="_blank" rel="noopener noreferrer" }
+    [Donate in Telegram](https://t.me/tribute/app?startapp=dS0p){ .md-button .md-button--primary target="_blank" rel="noopener noreferrer" }
 
--   :material-send:{ .lg .middle } **Via Telegram or the web**
+-   :material-credit-card-outline:{ .lg .middle } **Bank card or SBP (Russia)**
 
-    More ways to contribute through Tribute.
+    An alternative for supporters using Russian banks: CloudTips supports Mir, Russia's Faster Payments System (SBP) and banking apps.
 
-    [Open the Tribute page](https://web.tribute.tg/d/S0p){ .md-button target="_blank" rel="noopener noreferrer" }
-    [Open the Telegram bot](https://t.me/tribute/app?startapp=dS0p){ .md-button target="_blank" rel="noopener noreferrer" }
+    [Support via CloudTips](https://pay.cloudtips.ru/p/9f240c8b){ .md-button target="_blank" rel="noopener noreferrer" }
 
 -   :material-wallet:{ .lg .middle } **With cryptocurrency**
 

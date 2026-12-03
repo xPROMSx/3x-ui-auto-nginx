@@ -1,187 +1,184 @@
 ---
-title: "Настройка SSH-ключей на Ubuntu через Termius и PowerShell"
-description: "Как создать SSH-ключ, добавить его на VPS с Ubuntu 24.04 или 26.04 и проверить новый вход, не потеряв существующий доступ."
+title: "Set up SSH keys on Ubuntu with Termius or PowerShell"
+description: "Create an SSH key, add it to a VPS running Ubuntu 24.04 or 26.04, and verify a new login without losing existing access."
 ---
 
-!!! note "Translation pending"
-    This guide is temporarily shown in Russian in the English preview. The full English translation is being prepared.
+# SSH keys for Ubuntu 24.04 and 26.04
 
-# SSH-ключи для Ubuntu 24.04 и 26.04
+SSH (Secure Shell) lets you manage your VPS over a secure connection. We recommend using an SSH key instead of your account password to log in.
 
-SSH (Secure Shell) позволяет управлять VPS через защищённое соединение. Для входа на сервер мы рекомендуем использовать SSH-ключ вместо пароля учётной записи.
+First, read [which user to connect as](#ssh-account) and keep your existing access to the VPS. Then choose one of the following methods. You do not need to use both.
 
-Сначала прочитай [под каким пользователем подключаться](#ssh-account) и сохрани действующий доступ к VPS. Затем выбери один из двух способов. Выполнять оба не требуется.
+- [Option 1. Termius (recommended)](#method-termius) - create and upload a key through the app.
+- [Option 2. PowerShell on Windows 11](#method-powershell) - built-in Windows commands, with no additional apps.
 
-- [Способ 1. Termius (рекомендуем)](#method-termius) - создание и отправка ключа через приложение.
-- [Способ 2. PowerShell в Windows 11](#method-powershell) - встроенные команды Windows, без дополнительных приложений.
+After either method, proceed to the [shared verification and next steps](#ssh-key-check).
 
-После любого способа перейди к [общей проверке и дальнейшей работе](#ssh-key-check).
+## Why use an SSH key?
 
-## Почему лучше использовать SSH-ключ
+An SSH key pair consists of two parts: the **private key** stays on your device, while the **public key** is added to the VPS. During login, the SSH client proves to the server that it holds the private key without sending it over the network.
 
-Пара SSH-ключей состоит из двух частей: **закрытый ключ** хранится на твоём устройстве, а **открытый (публичный) ключ** добавляется на VPS. При входе SSH-клиент доказывает серверу, что у него есть закрытый ключ, не передавая его по сети.
+- **Protection against brute force:** a modern Ed25519 key is practically impossible to guess by brute force. If you disable password login after verifying your key, automated password guessing can no longer be used to log in over SSH.
+- **Convenience:** you do not have to enter your VPS account password every time. You can add one key to several of your own servers.
+- **Access control:** create separate keys for your computer and phone. If you lose a device, remove its public key from your servers.
 
-- **Защита от подбора:** современный ключ Ed25519 практически невозможно подобрать перебором. Если отключить парольный вход после проверки ключа, автоматический подбор пароля больше не позволит войти по SSH.
-- **Удобство:** не нужно каждый раз вводить пароль учётной записи VPS. Один ключ можно добавить на несколько своих серверов.
-- **Контроль доступа:** можно создать отдельные ключи для компьютера и телефона. Если потеряешь устройство, достаточно удалить его открытый ключ с серверов.
-
-Парольная фраза защищает сам закрытый ключ и отличается от пароля учётной записи VPS. Рекомендуем её установить. Закрытый ключ нельзя отправлять на сервер, публиковать или передавать другим людям.
+A passphrase protects the private key itself and is different from your VPS account password. We recommend setting one. Never send the private key to the server, publish it or give it to anyone else.
 
 <a id="ssh-account"></a>
 
-## Подготовка: под каким пользователем подключаться
+## Preparation: which user should you connect as?
 
-Для управления 3X-UI AUTO NGINX нужен `root` - администратор Linux с полным доступом к системе. Обычно для SSH-подключения используется имя `root`.
+Managing 3X-UI AUTO NGINX requires `root`, the Linux administrator with full system access. SSH connections usually use the `root` username.
 
-Если хостер запретил прямой вход root, используй выданную им учётную запись (например, `ubuntu`). **Добавляй и проверяй ключ именно для этой учётной записи.** После успешного входа по ключу получишь права root командой `sudo -i`, как описано ниже. Менять настройки SSH ради разрешения прямого входа root не нужно.
+If your hosting provider prohibits direct root login, use the account it provided (for example `ubuntu`). **Add and verify the key for that exact account.** Once you have logged in successfully with the key, obtain root privileges with `sudo -i`, as described below. You do not need to change SSH settings to allow direct root login.
 
-!!! warning "Не потеряй доступ к VPS"
-    Сначала убедись, что можешь войти на сервер существующим способом. Оставь это SSH-подключение открытым до проверки нового входа. Если хостер предоставляет консоль VPS в личном кабинете, убедись, что она доступна.
+!!! warning "Do not lose access to your VPS"
+    First, make sure you can log in using your existing method. Keep that SSH session open until you verify a new login. If your hosting provider offers a VPS console in its control panel, make sure it is accessible.
 
-## Способ 1. Termius (рекомендуем) {#method-termius}
+## Option 1. Termius (recommended) {#method-termius}
 
-[Termius](https://termius.com/) - SSH-клиент для Windows, macOS, Linux, iOS и Android. Он удобен тем, что хранит список серверов и ключи в одном приложении, позволяет подключаться в пару нажатий и передавать файлы через SFTP. Создать ключ и добавить его на сервер можно без команд в терминале.
+[Termius](https://termius.com/) is an SSH client for Windows, macOS, Linux, iOS and Android. It keeps your server list and keys in one app, lets you connect in a few taps and transfers files over SFTP. You can create a key and add it to your server without entering terminal commands.
 
-Для этой задачи достаточно бесплатного тарифа Starter. Его основной недостаток - хранилище локальное, автоматической синхронизации серверов и ключей между устройствами нет. Синхронизация доступна на платных тарифах. [Сравнение тарифов](https://termius.com/pricing).
+The free Starter plan is sufficient for this task. Its main limitation is that storage is local, with no automatic synchronization of servers and keys across devices. Synchronization is available on paid plans. [Compare plans](https://termius.com/pricing).
 
-### 1. Добавь сервер и проверь вход
+### 1. Add your server and verify login
 
-1. Установи Termius с [официального сайта](https://termius.com/download/windows) или из магазина приложений на телефоне.
-2. Открой **Hosts → New Host** и укажи IP-адрес VPS, имя пользователя `root`, порт SSH (обычно 22) и пароль, выданный хостером. Если прямой вход root запрещён, укажи своего пользователя вместо `root`.
-3. Сохрани сервер и подключись. При первом подключении сверяй отпечаток ключа сервера с данными хостера или консоли VPS, если он доступен. Не принимай неожиданное изменение отпечатка без проверки.
-4. Убедись, что терминал открылся, и оставь это подключение открытым.
+1. Install Termius from the [official website](https://termius.com/download/windows) or your phone's app store.
+2. Open **Hosts → New Host** and enter your VPS IP address, the username `root`, SSH port (usually 22) and the password supplied by your hosting provider. If direct root login is disabled, use your own username instead of `root`.
+3. Save the host and connect. On your first connection, compare the server key fingerprint with the provider's information or the VPS console if available. Do not accept an unexpected fingerprint change without investigating it.
+4. Make sure the terminal opens and keep that connection open.
 
-### 2. Создай ключ
+### 2. Create a key
 
-1. Открой **Keychain** (хранилище ключей).
-2. Выбери **New key → Generate key**. На телефоне создание ключа может открываться через кнопку `+`.
-3. В поле **Label** укажи понятное название, например «Мой ноутбук».
-4. В поле **Key type** выбери **Ed25519**.
-5. Задай **Passphrase** (парольную фразу закрытого ключа) и сохрани её в менеджере паролей.
-6. Нажми **Generate & save**.
+1. Open **Keychain**, the key storage area.
+2. Choose **New key → Generate key**. On a phone, key creation may be available through the `+` button.
+3. In **Label**, enter a recognizable name, such as "My laptop".
+4. Set **Key type** to **Ed25519**.
+5. Set a **Passphrase** for the private key and store it in your password manager.
+6. Click **Generate & save**.
 
-Если у тебя уже есть SSH-ключ, вместо создания нового можешь импортировать его в Keychain через **Import from key file**. Выбирай закрытый файл ключа только на своём устройстве, не отправляй его на VPS.
+If you already have an SSH key, you can import it into Keychain using **Import from key file** instead of creating a new one. Select the private key file only on your own device; do not send it to the VPS.
 
-### 3. Отправь открытый ключ на VPS
+### 3. Upload the public key to the VPS
 
-1. В **Keychain** открой меню созданного ключа (на компьютере - правой кнопкой мыши) и выбери **Export to host**. На телефоне эта команда может находиться в меню **Share** после долгого нажатия на ключ.
-2. Нажми **Select Host** и выбери добавленный VPS. Подтверди экспорт. При необходимости введи пароль учётной записи сервера.
-3. Termius подключится к VPS и добавит публичную часть ключа в `~/.ssh/authorized_keys` выбранного пользователя. Закрытая часть останется в приложении.
-4. В настройках карточки сервера проверь, что созданный ключ выбран в поле **Key** (в некоторых версиях через **SSH ID → Key**).
+1. In **Keychain**, open the menu for the key you created (right-click on a computer) and choose **Export to host**. On a phone, this option may be in the **Share** menu after a long press on the key.
+2. Click **Select Host** and choose the VPS you added. Confirm the export. Enter your server account password if requested.
+3. Termius connects to the VPS and adds the public part of the key to `~/.ssh/authorized_keys` for the selected user. The private part stays in the app.
+4. In the host settings, check that the new key is selected in the **Key** field (in some versions, under **SSH ID → Key**).
 
-### 4. Проверь вход по ключу
+### 4. Verify key-based login
 
-Не закрывая старый сеанс, убери сохранённый пароль учётной записи из карточки сервера (сохрани его отдельно) и открой новое SSH-подключение с выбранным ключом. Если Termius запрашивает пароль VPS, не вводи его для этой проверки: сначала проверь экспорт и привязку ключа. Запрос парольной фразы самого ключа допустим.
+Without closing the old session, remove the saved account password from the host settings (keep it separately) and open a new SSH connection with the selected key. If Termius asks for the VPS password, do not enter it during this test: check the key export and assignment first. A prompt for the key's own passphrase is fine.
 
-При успехе откроется терминал VPS без ввода пароля учётной записи. Перейди к общему разделу проверки ниже.
+If successful, the VPS terminal opens without requesting your account password. Proceed to the shared verification section below.
 
-## Способ 2. PowerShell в Windows 11 {#method-powershell}
+## Option 2. PowerShell on Windows 11 {#method-powershell}
 
-Этот способ использует встроенный SSH-клиент Windows и не требует установки Termius.
+This method uses the built-in Windows SSH client and does not require Termius.
 
-### 1. Проверь обычный вход
+### 1. Verify normal login
 
-**На своём компьютере, в PowerShell:**
+**On your computer, in PowerShell:**
 
 ```powershell
-ssh root@IP_ТВОЕГО_VPS
+ssh root@YOUR_VPS_IP
 ```
 
-Здесь и далее подставляй адрес своего VPS. Если хостер выдал другую учётную запись, замени `root` на неё (например, `ubuntu`). Если SSH использует нестандартный порт, добавь к командам подключения параметр `-p ПОРТ` после `ssh`.
+Here and below, substitute your VPS address. If your provider gave you a different account, replace `root` with its username (for example `ubuntu`). If SSH uses a non-standard port, add `-p PORT` after `ssh` in the connection commands.
 
-Оставь первое SSH-подключение открытым.
+Keep the first SSH connection open.
 
-### 2. Создай пару ключей на своём ПК
+### 2. Create a key pair on your PC
 
-**Открой второй PowerShell на своём компьютере** (не терминал VPS) и проверь, существует ли уже ключ:
+**Open a second PowerShell on your computer** (not the VPS terminal) and check whether you already have a key:
 
 ```powershell
 Test-Path "$env:USERPROFILE\.ssh\id_ed25519"
 ```
 
-Если ответ `True`, ключ уже есть. Используй его и соответствующий публичный файл `.pub`, если они доступны, или выбери другое имя для новой пары. **Не перезаписывай существующий ключ**: он может открывать доступ к другим серверам.
+If the result is `True`, a key already exists. Use it and its matching `.pub` file if available, or choose another name for a new pair. **Do not overwrite an existing key:** it may provide access to other servers.
 
-Если ответ `False`, подготовь каталог и создай новую пару:
+If the result is `False`, prepare the directory and create a new pair:
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.ssh" | Out-Null
 ssh-keygen -t ed25519 -a 64 -f "$env:USERPROFILE\.ssh\id_ed25519"
 ```
 
-Программа попросит придумать парольную фразу закрытого ключа. Рекомендуем задать её и сохранить в менеджере паролей. После создания появятся два файла:
+You will be prompted to choose a passphrase for the private key. We recommend setting one and saving it in your password manager. Two files will be created:
 
-- `id_ed25519` - закрытый ключ. Не отправляй его на сервер.
-- `id_ed25519.pub` - открытый ключ, который можно добавлять на VPS.
+- `id_ed25519` - the private key. Do not send it to the server.
+- `id_ed25519.pub` - the public key that can be added to your VPS.
 
-### 3. Добавь открытый ключ на VPS
+### 3. Add the public key to your VPS
 
-**На своём ПК, в PowerShell:**
-
-```powershell
-Get-Content "$env:USERPROFILE\.ssh\id_ed25519.pub" | ssh root@IP_ТВОЕГО_VPS "umask 077; mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys"
-```
-
-Если входишь не под root, укажи того же пользователя, под которым подключался на первом шаге. При другом имени файла ключа или порте SSH также замени соответствующие значения.
-
-Команда передаёт только публичную часть ключа через SSH, создаёт каталог `~/.ssh` и дописывает ключ в `authorized_keys`. Уже сохранённые ключи не удаляются. Права `700` на каталог и `600` на файл ограничивают доступ других обычных пользователей. Если команда завершилась без ошибки, повторять её не нужно: иначе появится дубликат ключа.
-
-### 4. Проверь отдельное подключение по ключу {#powershell-key-check}
-
-**На ПК открой ещё один PowerShell:**
+**On your PC, in PowerShell:**
 
 ```powershell
-ssh -o ControlPath=none -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -i "$env:USERPROFILE\.ssh\id_ed25519" root@IP_ТВОЕГО_VPS
+Get-Content "$env:USERPROFILE\.ssh\id_ed25519.pub" | ssh root@YOUR_VPS_IP "umask 077; mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys"
 ```
 
-Подставь свои значения пользователя, адреса, порта и файла ключа. Команда проверяет вход только по ключу, без перехода к парольной аутентификации. При успехе откроется терминал Ubuntu. Может потребоваться парольная фраза ключа, но не пароль VPS.
+If you do not log in as root, use the same account as in step 1. If your key file has a different name or SSH uses a different port, change those values as well.
 
-## Общая проверка и дальнейшая работа {#ssh-key-check}
+The command transfers only the public key over SSH, creates the `~/.ssh` directory and appends the key to `authorized_keys`. Existing keys are not deleted. Directory permissions `700` and file permissions `600` restrict access by other regular users. If the command finishes without errors, do not repeat it, as that would create a duplicate key.
 
-Если новый вход по ключу прошёл, проверь имя пользователя командой `whoami`. Если вход не удался, не закрывай исходный сеанс. Проверь адрес VPS, пользователя, выбранный ключ и права на его каталог `~/.ssh` (700) и файл `authorized_keys` (600).
+### 4. Verify a separate key-based connection {#powershell-key-check}
 
-### Получи права root для работы с проектом
+**Open another PowerShell on your PC:**
 
-Если `whoami` уже показал `root`, ничего дополнительно делать не нужно. Если хостер выдаёт вход через обычного пользователя с правами sudo, выполни **на VPS**:
+```powershell
+ssh -o ControlPath=none -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -i "$env:USERPROFILE\.ssh\id_ed25519" root@YOUR_VPS_IP
+```
+
+Substitute your username, address, port and key file as needed. This command verifies key-only login without falling back to password authentication. On success, the Ubuntu terminal opens. You may need to enter the key passphrase, but not the VPS password.
+
+## Shared verification and next steps {#ssh-key-check}
+
+If the new key-based login succeeds, check your username with `whoami`. If login fails, do not close your original session. Check the VPS address, username, selected key, and permissions on its `~/.ssh` directory (700) and `authorized_keys` file (600).
+
+### Obtain root privileges to manage the project
+
+If `whoami` already returns `root`, nothing else is needed. If your provider gives you access through a regular user with sudo privileges, run **on the VPS**:
 
 ```bash
 sudo -i
 ```
 
-Проверь:
+Verify:
 
 ```bash
 whoami
 ```
 
-Должно появиться `root`. Теперь можно запускать установщик и выполнять серверные команды из [инструкции первого запуска](../start.md). При следующем подключении под обычным пользователем повтори `sudo -i`.
+The result should be `root`. You can now launch the installer and run the server commands in the [getting started guide](../start.md). When reconnecting as a regular user, run `sudo -i` again.
 
-### Что делать с паролем SSH
+### What about the SSH password?
 
-Наш установщик **не отключает вход по паролю**, чтобы не лишить тебя доступа к VPS. Пока сервер принимает парольный вход, возможность его подбора сохраняется, даже если ты сам пользуешься ключом.
+Our installer **does not disable password login**, to avoid locking you out of the VPS. As long as the server accepts passwords, attackers can still try to guess them even if you personally use a key.
 
-**После проверки входа по ключу со всех нужных устройств рекомендуем отключить вход по паролю.** В отдельном руководстве показаны ручная настройка и готовый скрипт, а также проверка результата и безопасный откат. Не закрывай рабочий SSH-сеанс до завершения проверки.
+**After verifying key-based login from all required devices, we recommend disabling password login.** The dedicated guide covers manual configuration, a ready-to-run script, verification and safe rollback. Keep the working SSH session open until verification is complete.
 
-[Отключить вход по паролю через SSH](ssh-password.md){ .md-button .md-button--primary }
+[Disable SSH password login](ssh-password.md){ .md-button .md-button--primary }
 
-Сохрани закрытый ключ в защищённой резервной копии. Бесплатное локальное хранилище Termius не заменяет резервную копию: потеря устройства или переустановка приложения может лишить тебя ключа.
+Keep a protected backup of your private key. Termius's free local storage is not a substitute for a backup: losing your device or reinstalling the app could leave you without your key.
 
-### Как удалить добавленный ключ
+### How to remove an added key
 
-Если нужно отменить настройку, используй оставшееся SSH-подключение или другой рабочий способ доступа. **От имени пользователя, которому добавлял ключ,** открой:
+To undo the setup, use the remaining SSH session or another working access method. **As the user whose key you added**, open:
 
 ```bash
 nano ~/.ssh/authorized_keys
 ```
 
-Удали только строку с нужным публичным ключом и сохрани файл. Другие ключи и настройки SSH оставь без изменений. Перед удалением убедись, что у тебя останется рабочий способ входа.
+Delete only the line containing the relevant public key and save the file. Leave other keys and SSH settings unchanged. Before removing it, make sure you still have a working way to log in.
 
-[Расширенная безопасность VPS](security.md) · [Первый запуск](../start.md)
+[Enhanced VPS security](security.md) · [Getting started](../start.md)
 
-!!! note "Авторство и использование материалов"
+!!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
 
-    Копирование и распространение нашего материала разрешено на условиях GNU GPL-3.0-only с сохранением авторства и ссылки на оригинал.
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
 
-    **Первоисточник:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/ssh-keys/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/ssh-keys/)
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/ssh-keys/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/ssh-keys/)
 
-    [Условия использования материалов](../terms.md)
+    [Terms of use for project materials](../terms.md)

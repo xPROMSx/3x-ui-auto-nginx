@@ -1,183 +1,180 @@
 ---
-title: "AdGuard Home на VPS с 3x-ui: DoH и DoT"
-description: "Настройка личного DNS с AdGuard Home в 3X-UI AUTO NGINX: подключение устройств через DNS-over-HTTPS и DNS-over-TLS, фильтрация и проверка."
+title: "AdGuard Home on a VPS with 3x-ui: DoH and DoT"
+description: "Set up personal DNS with AdGuard Home in 3X-UI AUTO NGINX: connect devices through DNS-over-HTTPS and DNS-over-TLS, configure filtering and verify the setup."
 ---
 
-!!! note "Translation pending"
-    This guide is temporarily shown in Russian in the English preview. The full English translation is being prepared.
+# Personal DNS and AdGuard Home
 
-# Личный DNS и AdGuard Home
+## Why run your own DNS server?
 
-## Для чего нужен свой DNS-сервер
+DNS (Domain Name System) translates website names into IP addresses. Normally, a device sends these queries to the network's DNS provider. With **AdGuard Home**, you can manage them on your own VPS: see your devices' requests, block advertising and tracking domains, create custom rules and choose upstream DNS resolvers.
 
-DNS (система доменных имён) переводит название сайта в IP-адрес. Обычно устройство отправляет такие запросы DNS-провайдеру сети. С помощью **AdGuard Home** ты можешь управлять ими на собственном VPS: видеть обращения устройств, блокировать домены рекламы и отслеживания, создавать свои правила и выбирать вышестоящие DNS-серверы.
+3X-UI AUTO NGINX installs AdGuard Home and integrates it with the existing nginx configuration. Your DNS gets a secure HTTPS address on the panel domain, and you manage it through a separate web panel. No additional domain is required.
 
-3X-UI AUTO NGINX устанавливает и связывает AdGuard Home с уже работающим nginx. Твой DNS получает защищённый HTTPS-адрес на домене панели, а управление доступно через отдельную веб-панель. Никакого дополнительного домена не требуется.
+### Two distinct DNS features in the installer
 
-### Две разные DNS-функции установщика
-
-| Функция | Для кого работает | Когда включается |
+| Feature | What it serves | When it is enabled |
 | --- | --- | --- |
-| **Шифрованный DNS самого VPS** | Глобальные DNS-запросы сервера через systemd-resolved | При выборе «Расширенная безопасность VPS» |
-| **AdGuard Home** | Телефоны, компьютеры и другие устройства, которые ты к нему подключишь | По отдельному вопросу установщика |
+| **Encrypted DNS for the VPS itself** | Global server DNS queries via systemd-resolved | When you enable enhanced VPS security |
+| **AdGuard Home** | Phones, computers and other devices you connect to it | Through a separate installer prompt |
 
-Первая функция защищает глобальные DNS-запросы самого VPS. Вторая даёт личный DNS с фильтрацией и журналом запросов. Установка AdGuard Home сама по себе не переключает на него DNS VPS, Xray или клиентских приложений. Чтобы пользоваться фильтрацией на телефоне или компьютере, настрой личный DNS на устройстве или в приложении.
+The first feature protects the global DNS queries of the VPS itself. The second provides personal DNS with filtering and a query log. Installing AdGuard Home does not automatically switch DNS for the VPS, Xray or client apps to it. To use filtering on a phone or computer, configure personal DNS on the device or in the app.
 
-**Выбери способ подключения:**
+**Choose how to connect:**
 
-- [Часть 1. DoH (рекомендуем)](#device-doh) - подключение по персональному HTTPS-адресу, ClientID по желанию.
-- [Часть 2. DoT (частный DNS Android)](#device-dot) - системная настройка Android по имени домена.
-- [Использовать DoH и DoT одновременно](#dns-both) - особенности общего списка разрешённых клиентов.
+- [Part 1. DoH (recommended)](#device-doh) - connect using a personal HTTPS address, with an optional ClientID.
+- [Part 2. DoT (Android Private DNS)](#device-dot) - configure Android's system DNS using a hostname.
+- [Using DoH and DoT together](#dns-both) - how the shared allowed-client list works.
 
-Если 3X-UI AUTO NGINX уже установлен без AdGuard Home, не выбирай повторную «Установку» только ради DNS: она заменяет управляемые данные. Штатного отдельного пункта добавления AdGuard Home в действующий стек нет. Если решишь развернуть проект заново, заранее сохрани [Backup вне VPS](backup.md).
+If 3X-UI AUTO NGINX is already installed without AdGuard Home, do not run Installation again just to add DNS: it replaces managed data. There is no separate built-in menu option for adding AdGuard Home to an existing stack. If you decide to deploy the project again, save a [Backup outside the VPS](backup.md) beforehand.
 
-## Часть 1. Подключение через DoH {#device-doh}
+## Part 1. Connect using DoH {#device-doh}
 
-Этот вариант подходит для устройств и приложений с поддержкой DNS-over-HTTPS. Можно различать устройства и разрешать запросы только своим клиентам.
+This option is suitable for devices and apps that support DNS-over-HTTPS. You can distinguish devices and allow queries only from your own clients.
 
-### Шаг 1. Получи адрес DoH
+### Step 1. Obtain the DoH address
 
-Если VPS новый, пройди [первый запуск](../start.md). На вопрос «Установить и настроить AdGuard Home?» ответь Y, а на вопрос «Включить DNS-over-TLS (DoT) для ваших устройств?» - N, если DoT не нужен.
+If you have a new VPS, follow the [getting started guide](../start.md). Answer Y to **Install and configure AdGuard Home?** and N to **Enable DNS-over-TLS (DoT) for your devices?** if you do not need DoT.
 
-После установки сохрани адрес панели AdGuard Home, логин и пароль. В уже установленном проекте [скачай и открой актуальный менеджер](../start.md#manage-vps), затем выбери **«6. Данные моего сервера»**, если AdGuard Home включён.
+After installation, save the AdGuard Home panel address, username and password. If the project is already installed with AdGuard Home enabled, [download and launch the latest manager](../start.md#manage-vps), then choose **6. My server details**.
 
-Примеры адресов (не копируй буквально):
+Example addresses (do not copy them literally):
 
-- Панель: `https://panel.example.com/adg-.../`
+- Panel: `https://panel.example.com/adg-.../`
 - DoH: `https://panel.example.com/dns-XXXXXXXXXXXX`
 
-Порт 53 проект наружу не открывает. Для DoH используется nginx и существующий HTTPS-домен панели. Открой адрес панели AdGuard Home и войди.
+The project does not expose port 53 to the internet. DoH uses nginx and the existing HTTPS panel domain. Open the AdGuard Home panel address and sign in.
 
-### Шаг 2. При желании настрой ClientID {#doh-clientid}
+### Step 2. Configure ClientID if needed {#doh-clientid}
 
-В новых установках DoH уже имеет индивидуальный случайный путь вида `/dns-XXXXXXXXXXXX`. Для обычного личного использования достаточно этого адреса, если список разрешённых клиентов не настроен. Не публикуй его: случайный путь затрудняет подбор, но не является полноценной аутентификацией.
+New installations already have an individual randomized DoH path such as `/dns-XXXXXXXXXXXX`. For ordinary personal use, this address is sufficient if no allowed-client list is configured. Do not publish it: a randomized path makes guessing more difficult but is not full authentication.
 
-**ClientID** - идентификатор устройства, который добавляется к DoH-адресу. Он полезен, если нужно различать устройства в журнале, назначать им отдельные правила или ограничить доступ списком разрешённых клиентов. Особенно рекомендуем ClientID для старых установок с общим предсказуемым путём `/dns-query`.
+**ClientID** is a device identifier added to the DoH address. It is useful if you want to distinguish devices in the query log, assign individual rules or restrict access through an allowed-client list. We especially recommend ClientID for older installations with a shared predictable `/dns-query` path.
 
-Если ClientID не нужен и список разрешённых клиентов пуст, сразу переходи к шагу 3.
+If you do not need ClientID and the allowed-client list is empty, skip to step 3.
 
-!!! warning "Если одновременно используешь DoT"
-    До сохранения списка разрешённых клиентов добавь в него также `127.0.0.1`, иначе DoT перестанет отвечать. Это разрешит публичные запросы DoT. Если используешь только DoH, локальный адрес добавлять не нужно.
+!!! warning "If you also use DoT"
+    Before saving the allowed-client list, add `127.0.0.1` to it as well; otherwise DoT will stop responding. This allows public DoT queries. If you only use DoH, you do not need to add the local address.
 
-1. В AdGuard Home создай постоянного клиента для каждого устройства и назначь ему длинный индивидуальный ClientID.
-2. Перейди в **Настройки → Настройки DNS → Настройки доступа → Разрешённые клиенты**.
-3. Добавь нужные ClientID, сохрани ранее необходимые записи других клиентов и, если используешь DoT, добавь `127.0.0.1`. Сохрани настройки. Без подходящего идентификатора запросы DoH будут отклоняться, если их источник не разрешён другим правилом.
+1. In AdGuard Home, create a persistent client for each device and assign it a long, individual ClientID.
+2. Go to **Settings → DNS settings → Access settings → Allowed clients**.
+3. Add the required ClientIDs, retain existing entries needed by other clients and, if you use DoT, add `127.0.0.1`. Save the settings. DoH queries without a matching identifier will be rejected unless their source is allowed by another rule.
 
-Официальные инструкции AdGuard: [постоянные клиенты и ClientID](https://adguard-dns.io/kb/ru/adguard-home/clients/) и [безопасный запуск](https://adguard-dns.io/kb/ru/adguard-home/running-securely/).
+Official AdGuard instructions: [persistent clients and ClientID](https://adguard-dns.io/kb/adguard-home/clients/) and [running securely](https://adguard-dns.io/kb/adguard-home/running-securely/).
 
-### Шаг 3. Подключи устройство и проверь DoH
+### Step 3. Connect your device and verify DoH
 
-DoH передаёт DNS-запросы по HTTPS. В настройках устройства или приложения выбери пользовательский DoH-сервер и вставь адрес, полученный в шаге 1:
+DoH sends DNS queries over HTTPS. In your device or app settings, select a custom DoH server and paste the address obtained in step 1:
 
 ~~~text
 https://panel.example.com/dns-XXXXXXXXXXXX
 ~~~
 
-Если настроил ClientID в шаге 2, добавь его к своему адресу:
+If you configured a ClientID in step 2, append it to your address:
 
 ~~~text
 https://panel.example.com/dns-XXXXXXXXXXXX/ClientID
 ~~~
 
-Это примеры. Используй свой полный URL из меню сервера, включая его путь.
+These are examples. Use your own full URL from the server manager, including its path.
 
-#### Пример: настройка личного DNS в Happ {#happ-doh}
+#### Example: configure personal DNS in Happ {#happ-doh}
 
-На телефоне с Happ и обычной подпиской RAW (ссылки подключений, не JSON):
+On a phone running Happ with an ordinary RAW subscription (connection links, not JSON):
 
-1. Открой настройки маршрутизации своей подписки и её активный профиль. Если профиля нет, создай его на основе стандартного.
-2. В настройках удалённого DNS (**Remote DNS**) выбери тип **DoH**, в поле **Remote DNS Domain** вставь полный URL личного DNS, а в **Remote DNS IP** укажи публичный IP своего VPS, на который указывает домен DoH. Сохрани прежние правила маршрутизации.
-3. Если хочешь использовать свой DNS и для ресурсов, которые открываются напрямую по правилам профиля, аналогично настрой **Domestic DNS**: DoH, тот же URL и IP. Это необязательно.
-4. Сохрани профиль, активируй маршрутизацию для подписки, отключи и снова включи соединение. Изменения применяются при переподключении.
+1. Open your subscription's routing settings and active profile. If there is no profile, create one based on the default profile.
+2. In **Remote DNS**, choose the **DoH** type. Paste the full personal DNS URL into **Remote DNS Domain** and enter the public IP of the VPS that the DoH domain points to in **Remote DNS IP**. Keep the existing routing rules.
+3. If you want to use your own DNS for destinations accessed directly under the profile's rules, configure **Domestic DNS** the same way: DoH, the same URL and IP. This is optional.
+4. Save the profile, enable routing for the subscription, disconnect and reconnect. Changes take effect when you reconnect.
 
-Названия могут отличаться в зависимости от версии приложения. Для JSON-подписки Happ использует отдельные поля **Tunnel DNS**, а настройки маршрутизации и DNS самого Xray определяются полученным JSON. Настройка Tunnel DNS сама по себе не заменяет DNS внутри JSON. Поэтому для этого примера проще использовать RAW-подписку. [Документация Happ по маршрутизации и DNS](https://www.happ.su/main/ru/dev-docs/routing).
+Names may differ depending on the app version. For JSON subscriptions, Happ uses separate **Tunnel DNS** fields, while Xray routing and DNS settings are determined by the received JSON. Configuring Tunnel DNS alone does not replace the DNS configuration inside the JSON. A RAW subscription is therefore simpler for this example. [Happ routing and DNS documentation](https://www.happ.su/main/ru/dev-docs/routing).
 
-#### Проверь результат
+#### Verify the result
 
-Открой на устройстве несколько сайтов, затем в панели AdGuard Home посмотри **Журнал запросов**. Должны появиться новые запросы. Если настроил ClientID, проверь, что они отмечены нужным клиентом. Если записей нет, проверь адрес, правила доступа, активный профиль DNS и переподключение; отдельные приложения могут использовать собственный DNS.
+Open a few websites on the device, then view the **Query log** in the AdGuard Home panel. New queries should appear. If you configured ClientID, check that the queries are associated with the expected client. If no entries appear, check the address, access rules, active DNS profile and whether you reconnected. Some apps may use their own DNS.
 
-**Готово:** запросы, отправленные на твой личный DNS, видны в журнале. При желании [настрой фильтрацию](#dns-filter).
+**Done:** queries sent to your personal DNS appear in the log. You can now [configure filtering](#dns-filter) if you wish.
 
-## Часть 2. Частный DNS на Android через DoT {#device-dot}
+## Part 2. Android Private DNS over DoT {#device-dot}
 
-Android поддерживает системный пункт «Частный DNS». Он принимает имя хоста, а не HTTPS-ссылку.
+Android provides a system-wide Private DNS setting. It accepts a hostname rather than an HTTPS URL.
 
-!!! warning "DoT доступен из интернета"
-    В нашей схеме TCP/853 открыт для интернета; любой, кто знает адрес сервера, сможет отправлять DNS-запросы. Запросы приходят в AdGuard Home от 127.0.0.1 через nginx, поэтому ClientID и индивидуальные правила для устройств не работают. Если нужна индивидуальная защита, выбирай DoH.
+!!! warning "DoT is publicly accessible"
+    In our setup, TCP/853 is open to the internet; anyone who knows the server address can send DNS queries. Requests reach AdGuard Home from 127.0.0.1 through nginx, so ClientID and individual device rules do not work. Choose DoH if you need individual access restrictions.
 
-### Шаг 1. Подготовь DoT на VPS
+### Step 1. Prepare DoT on the VPS
 
-При первой установке по [руководству](../start.md) ответь Y на «Установить и настроить AdGuard Home?» и Y на «Включить DNS-over-TLS (DoT) для ваших устройств?». Если хостер отдельно фильтрует порты, разреши TCP/853 в его панели.
+During the first installation using the [guide](../start.md), answer Y to **Install and configure AdGuard Home?** and Y to **Enable DNS-over-TLS (DoT) for your devices?**. If the hosting provider filters ports separately, allow TCP/853 in its control panel.
 
-Если проект уже установлен с DoT, повторная установка не нужна: используй домен панели. Если DoT не был включён, остановись: отдельного штатного пункта его добавления нет. Не переустанавливай работающий проект ради DoT; можешь выбрать [DoH](#device-doh), если AdGuard Home уже включён.
+If the project is already installed with DoT, no reinstallation is required: use the panel domain. If DoT was not enabled, stop: there is no separate built-in menu option to add it. Do not reinstall a working project just for DoT; use [DoH](#device-doh) instead if AdGuard Home is already enabled.
 
-Сохрани адрес панели AdGuard Home и данные входа, открой её. В установленном проекте адрес можно посмотреть в меню **«6. Данные моего сервера»**.
+Save the AdGuard Home panel address and login details, and open the panel. On an existing installation, you can find the address under **6. My server details**.
 
-### Шаг 2. Проверь разрешённых клиентов
+### Step 2. Check allowed clients
 
-В AdGuard Home открой **Настройки → Настройки DNS → Настройки доступа → Разрешённые клиенты**. Если список уже используется, в нём должен быть `127.0.0.1`, иначе запросы DoT будут отклонены. Если списка нет, отдельная настройка для DoT не требуется. Добавление локального адреса разрешает запросы всех устройств, которые подключатся к публичному DoT.
+In AdGuard Home, open **Settings → DNS settings → Access settings → Allowed clients**. If the list is already in use, it must contain `127.0.0.1`; otherwise DoT queries will be rejected. If no list is configured, no separate DoT setting is needed. Adding the local address allows queries from all devices that connect to the public DoT endpoint.
 
-### Шаг 3. Настрой Android
+### Step 3. Configure Android
 
-1. Открой настройки сети и найди **«Частный DNS»** (название зависит от оболочки Android).
-2. Выбери вариант с именем хоста провайдера.
-3. Введи домен панели, например `panel.example.com`, без `https://`, пути и порта.
-4. Сохрани настройку и открой сайт. В **Журнале запросов** AdGuard Home должны появиться запросы от `127.0.0.1`. Если нет, проверь домен, доступность TCP/853 и список разрешённых клиентов.
+1. Open the network settings and find **Private DNS** (the exact name depends on your Android interface).
+2. Choose the option to enter a provider hostname.
+3. Enter the panel domain, for example `panel.example.com`, without `https://`, a path or a port.
+4. Save the setting and open a website. The AdGuard Home **Query log** should show queries from `127.0.0.1`. If not, check the domain, TCP/853 reachability and allowed-client list.
 
-**Готово:** Android использует личный DNS по зашифрованному каналу. При желании [настрой фильтрацию](#dns-filter).
+**Done:** Android uses your personal DNS over an encrypted channel. You can now [configure filtering](#dns-filter) if you wish.
 
-## Совместное использование DoH и DoT {#dns-both}
+## Using DoH and DoT together {#dns-both}
 
-Для использования обоих способов при новой установке включи AdGuard Home и DoT. Если проект уже установлен с ними, ничего переустанавливать не нужно.
+To use both methods, enable AdGuard Home and DoT during a fresh installation. If the project already includes both, you do not need to reinstall anything.
 
-1. Выполни [настройку DoH](#device-doh). Если включил список разрешённых клиентов, сохрани нужные ClientID и добавь `127.0.0.1` для DoT. Если список пуст, отдельная настройка не требуется.
-2. Выполни [настройку DoT на Android](#device-dot).
-3. Проверь запросы от обоих типов устройств в журнале AdGuard Home.
+1. Follow the [DoH setup](#device-doh). If you enable the allowed-client list, retain the required ClientIDs and add `127.0.0.1` for DoT. If the list is empty, no separate configuration is needed.
+2. Follow the [Android DoT setup](#device-dot).
+3. Check queries from both types of devices in the AdGuard Home log.
 
-Без локального адреса DoT перестанет отвечать, если действует список разрешённых клиентов; с ним DoT остаётся доступным любому, кто знает адрес сервера.
+Without the local address, DoT stops responding when an allowed-client list is active. With it, DoT remains available to anyone who knows the server address.
 
-## Общая настройка фильтрации и журналов {#dns-filter}
+## Configure filtering and logging {#dns-filter}
 
-1. Открой выданный адрес панели AdGuard Home и войди с сохранёнными учётными данными.
-2. В разделе DNS-фильтров выбери подходящие списки блокировки. Списки можно менять и отключать.
-3. В журнале запросов проверь, какие домены обращаются к DNS. Если полезный сервис перестал открываться, проверь его запросы и при необходимости разреши конкретный домен.
-4. При необходимости настрой разные правила для постоянных клиентов, созданных при настройке DoH.
+1. Open the provided AdGuard Home panel address and sign in using the saved credentials.
+2. In the DNS filters section, choose suitable blocklists. You can change or disable lists.
+3. Review the domains requested in the query log. If a useful service stops working, inspect its requests and allow the relevant domain if necessary.
+4. If needed, configure different rules for the persistent clients you created during DoH setup.
 
-DNS-фильтрация блокирует запросы к известным рекламным и отслеживающим доменам. Она также позволяет управлять собственными DNS-правилами. Реклама, загружаемая с домена основного сайта, может оставаться: это свойство самого метода фильтрации.
+DNS filtering blocks queries to known advertising and tracking domains. It also lets you manage your own DNS rules. Ads served from a website's own domain may remain; this is a limitation of DNS-based filtering.
 
-## Как отключить внешний доступ к DoT
+## How to disable external DoT access
 
-Если DoT больше не нужен, сначала переведи Android на другой DNS, затем подключись к VPS по SSH и получи root. Проверь действующие правила:
+If you no longer need DoT, first switch Android to another DNS provider, then connect to the VPS via SSH and obtain root privileges. Check the current firewall rules:
 
 ```bash
 ufw status numbered
 ```
 
-Если UFW активен и есть штатное разрешение 853/tcp, удали его **на VPS от root**:
+If UFW is active and has the standard allow rule for 853/tcp, delete it **on the VPS as root**:
 
 ```bash
 ufw delete allow 853/tcp
 ```
 
-Повторно проверь правила и доступность порта извне; если UFW неактивен или настроен иначе, ограничь TCP/853 через firewall хостера или действующие правила. DoH продолжит работать через TCP/443. Не меняй SSH и другие разрешения.
+Check the rules and external port reachability again. If UFW is inactive or configured differently, restrict TCP/853 using the hosting provider's firewall or the active firewall rules. DoH will continue working through TCP/443. Do not change SSH or other allow rules.
 
-## Как обновлять AdGuard Home
+## How to update AdGuard Home
 
-В современных установках проверка версии и штатное обновление AdGuard Home доступны в его веб-панели. Сначала [создай Backup v3](backup.md#create-backup) и сохрани его вне VPS. Если интерфейс предлагает обновление, запусти его там, затем проверь вход в панель, DNS и DoH на устройстве. Проект не обновляет AdGuard Home по расписанию.
+On recent installations, version checks and native AdGuard Home updates are available in its web panel. First [create a Backup v3](backup.md#create-backup) and save it outside the VPS. If the interface offers an update, run it there, then test panel login, DNS and DoH on your device. The project does not update AdGuard Home on a schedule.
 
-Для старых установок с отключёнными обновлениями предусмотрена [отдельная инструкция разблокировки](https://github.com/xPROMSx/3x-ui-auto-nginx/blob/main/docs/ADGUARD_UPDATES.md) с фиксированным релизом и проверкой контрольной суммы. Не запускай Installation ради обновления AdGuard Home.
+For older installations with updates disabled, there is a [separate guide to re-enabling updates](https://github.com/xPROMSx/3x-ui-auto-nginx/blob/main/docs/ADGUARD_UPDATES.md) with a pinned release and checksum verification. Do not run Installation to update AdGuard Home.
 
-## Как сохраняются настройки
+## How settings are preserved
 
-При [обновлении проекта на месте](update.md#why-no-update) уже настроенный AdGuard Home сохраняется. AdGuard Home, его конфигурация, фильтры и данные включаются в **полный Backup v3**. При полном Restore на совместимый VPS они восстанавливаются вместе с управляемым стеком. При смене домена панели проект учитывает сертификат дополнительного DoT.
+An already configured AdGuard Home installation is retained during an [in-place project update](update.md#why-no-update). AdGuard Home, its configuration, filters and data are included in a **full Backup v3**. Full Restore to a compatible VPS restores them along with the managed stack. When the panel domain changes, the project accounts for the optional DoT certificate.
 
-[Backup и восстановление](backup.md) · [Расширенная безопасность VPS](security.md) · [Первый запуск](../start.md)
+[Backup and Restore](backup.md) · [Enhanced VPS security](security.md) · [Getting started](../start.md)
 
-!!! note "Авторство и использование материалов"
+!!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
 
-    Копирование и распространение нашего материала разрешено на условиях GNU GPL-3.0-only с сохранением авторства и ссылки на оригинал.
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
 
-    **Первоисточник:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/dns/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/dns/)
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/dns/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/dns/)
 
-    [Условия использования материалов](../terms.md)
+    [Terms of use for project materials](../terms.md)

@@ -1,210 +1,207 @@
 ---
-title: "Балансировщик 3x-ui: резервный VPS для каскада"
-description: "Как добавить резервный выходной сервер, настроить балансировщик Xray и Observatory в 3x-ui, проверить переключение и вернуть исходный маршрут."
+title: "3x-ui balancer: a backup VPS for your cascade"
+description: "Add a backup exit server, configure the Xray balancer and Observatory in 3x-ui, test failover and restore the original route."
 ---
 
-!!! note "Translation pending"
-    This guide is temporarily shown in Russian in the English preview. The full English translation is being prepared.
+# A backup server abroad: failover for your cascade
 
-# Резервный зарубежный сервер: балансировщик для каскада
+**Created:** November 23, 2026.
 
-**Создано:** 23 ноября 2026 года.
+The main balancer and Observatory forms were checked against the 3x-ui 3.12.0 source code on November 30, 2026. You need to verify actual switching between exits on your own network.
 
-Основные формы балансировщика и наблюдателя сверены по исходникам 3x-ui 3.12.0 (30 ноября 2026 года). Фактическое переключение между выходами нужно проверить в своей сети.
+## Why use failover and what will you achieve?
 
-## Зачем это нужно и какой будет результат
+Suppose you already have a working [cascade across two VPS instances](cascade.md): your devices connect to a Russian server, which forwards selected traffic through a server in Finland. If the server abroad stops responding, the route that depends on it stops working.
 
-Предположим, у тебя уже работает [каскад из двух VPS](cascade.md): устройства подключаются к российскому серверу, а он отправляет выбранный трафик через сервер в Финляндии. Если зарубежный сервер перестанет отвечать, зависимый от него маршрут перестанет работать.
-
-Можно добавить **третий VPS**, например в Швеции, и настроить **резервирование**: пока основной выход в Финляндии доступен, использовать его; когда проверка обнаружит недоступность, новые соединения направлять через Швецию.
+You can add a **third VPS**, for example in Sweden, and configure **failover**: use the primary exit in Finland while it is available, then send new connections through Sweden when the checks detect a failure.
 
 ``` { .text .no-copy }
-Телефон → Входной VPS в России → правила маршрутизации
-                                      │
-                                      ▼
-                               Балансировщик
-                                      │
-                     ┌────────────────┴───────────────┐
-                     ▼                                ▼
-             Основной: Финляндия              Резерв: Швеция
-                 cascade-exit                    backup-se
-                     │                                │
-                     └────────────► Интернет ◄────────┘
+Phone → Entry VPS in Russia → Routing rules
+                                  │
+                                  ▼
+                               Balancer
+                                  │
+                 ┌────────────────┴───────────────┐
+                 ▼                                ▼
+          Primary: Finland                  Backup: Sweden
+             cascade-exit                     backup-se
+                 │                                │
+                 └────────────► Internet ◄────────┘
 ```
 
-После инструкции **клиентские профили и подписки менять не нужно**: выбор выходного сервера делает Xray на российском VPS. Российские исключения каскада останутся такими, какими ты их настроил.
+After following this guide, **you do not need to change client profiles or subscriptions**. Xray on the Russian VPS selects the exit server. The cascade's Russian exceptions remain as you configured them.
 
-Ты также научишься отличать резервирование от обычной балансировки, проверять наблюдателя (Observatory), вручную тестировать резерв и возвращаться к исходной конфигурации.
+You will also learn how failover differs from ordinary load balancing, how to check the Observatory, how to test the backup manually and how to return to the original configuration.
 
-**Содержание:** [Требования](#balancer-requirements) · [Создание балансировщика](#balancer-create) · [Проверка доступности](#balancer-observatory) · [Маршрутизация](#balancer-route) · [Проверка резервирования](#balancer-check) · [Откат](#balancer-rollback).
+**Contents:** [Requirements](#balancer-requirements) · [Create the balancer](#balancer-create) · [Availability checks](#balancer-observatory) · [Routing](#balancer-route) · [Test failover](#balancer-check) · [Rollback](#balancer-rollback).
 
-## 1. Чем резервирование отличается от балансировки
+## 1. How failover differs from load balancing
 
-**Исходящее подключение (outbound)** - готовый путь с VPS к интернету или другому серверу. **Балансировщик (balancer)** - объект с собственным тегом, который выбирает один из исходящих. **Правило маршрутизации** определяет, когда этот балансировщик использовать.
+An **outbound** is a configured route from your VPS to the internet or another server. A **balancer** is an object with its own tag that selects an outbound. A **routing rule** determines when to use that balancer.
 
-В 3x-ui доступны стратегии:
+3x-ui offers these strategies:
 
-| Стратегия | Для чего подходит |
+| Strategy | Purpose |
 | --- | --- |
-| `Random` | Случайно распределять новые соединения между кандидатами |
-| `Round robin` | Выбирать кандидатов по очереди |
-| `Least ping` | Выбирать живой выход с наименьшей измеренной задержкой |
-| `Least load` | Выбирать по результатам более сложных проб и оценке загрузки |
+| `Random` | Distribute new connections randomly among candidates |
+| `Round robin` | Select candidates in turn |
+| `Least ping` | Select the available exit with the lowest measured latency |
+| `Least load` | Select using more advanced probes and estimated load |
 
-Для нашей цели важны ещё два поля:
+Two other fields are important for our goal:
 
-- **Selector** - кандидаты, среди которых стратегия делает обычный выбор. **В него добавим только основной `cascade-exit`.**
-- **Fallback** - резервный исходящий, который Xray выберет, если стратегия не смогла выбрать ни одного кандидата. **В него добавим `backup-se`.**
+- **Selector** - the candidates among which the strategy normally chooses. **Add only the primary `cascade-exit`.**
+- **Fallback** - the backup outbound Xray selects if the strategy cannot choose any candidate. **Set it to `backup-se`.**
 
-**Почему не поместить оба сервера в Selector?** Тогда `Least ping` сможет выбрать Швецию просто потому, что сейчас её задержка меньше, даже если Финляндия полностью исправна. Мы хотим другой результат: Финляндия **приоритетна**, Швеция нужна **при её отказе**.
+**Why not put both servers in Selector?** In that case, `Least ping` could choose Sweden simply because its current latency is lower, even if Finland is fully operational. We want a different result: Finland takes **priority**, and Sweden is used **if it fails**.
 
-Стратегия `Least ping` использует результаты наблюдателя. Если основной выход помечен как недоступный, выбор кандидата окажется пустым и включится Fallback. Это **не переключение без единого потерянного пакета**: уже открытые соединения могут оборваться, а обнаружение отказа занимает время.
+The `Least ping` strategy uses the Observatory results. If the primary exit is marked unavailable, the strategy has no candidate to select and uses Fallback. This is **not a switch with zero packet loss**: existing connections may be interrupted, and failure detection takes time.
 
 <a id="balancer-requirements"></a>
 
-## 2. Что должно быть подготовлено
+## 2. What you need to prepare
 
-1. На российском VPS работает [каскад](cascade.md) и есть исходящее `cascade-exit` к основному зарубежному VPS.
-2. Ты добавил резервный зарубежный сервер по инструкции [«Добавляем исходящий сервер»](import-reality.md) и назвал новый исходящий `backup-se`.
-3. В разделе **Xray → Исходящие** оба маршрута проходят **HTTP-тест** по отдельности.
-4. В разделе **Xray → Маршрутизация** есть правило `CASCADE - EXIT`, которое сейчас указывает прямо на `cascade-exit`.
+1. A working [cascade](cascade.md) on the Russian VPS with the `cascade-exit` outbound to the primary VPS abroad.
+2. A backup server added using the [outbound server guide](import-reality.md), with the new outbound named `backup-se`.
+3. Both routes pass the **HTTP test** separately under **Xray → Outbounds**.
+4. Under **Xray → Routing**, the `CASCADE - EXIT` rule currently points directly to `cascade-exit`.
 
-Пока эти четыре пункта не выполнены, балансировщик создавать рано. Наличие резервного исходящего без работающего подключения не защитит от отказа основного.
+Do not create the balancer until these four requirements are met. Having a backup outbound without a working connection will not protect you against primary server failure.
 
-!!! warning "Сохрани рабочее состояние"
-    Сделай резервную копию конфигурации до изменений. На работающем сервере изменение правил может временно прервать соединения. Не удаляй исходящие `cascade-exit` и `direct`, клиента `cascade` или служебные правила панели.
+!!! warning "Preserve the working configuration"
+    Back up your settings before making changes. Changing rules on a working server may briefly interrupt connections. Do not delete the `cascade-exit` and `direct` outbounds, the `cascade` client or the panel's service rules.
 
 <a id="balancer-create"></a>
 
-## 3. Создай балансировщик
+## 3. Create the balancer
 
-Все дальнейшие действия выполняются **в веб-панели российского входного VPS**.
+Perform all the following steps **in the web panel of the Russian entry VPS**.
 
-1. Открой **Xray → Балансировщики**, вкладку **«Настройки балансировщика»**.
-2. Нажми **«+ Балансировщик»**.
-3. В поле **«Тег»** введи `cascade-failover`. Это имя нового балансировщика, не адрес VPS.
-4. В поле **«Стратегия»** выбери **Least ping**.
-5. В поле **«Селектор» (Selector)** выбери **только `cascade-exit`** - основной сервер в Финляндии.
-6. В поле **Fallback** выбери **`backup-se`** - резервный сервер в Швеции.
-7. Нажми **«Создать»**.
+1. Open **Xray → Balancers**, then the balancer settings tab.
+2. Click **+ Balancer**.
+3. Enter `cascade-failover` in the **Tag** field. This is the new balancer's name, not a VPS address.
+4. Select **Least ping** as the **Strategy**.
+5. In **Selector**, select **only `cascade-exit`**, the primary server in Finland.
+6. In **Fallback**, select **`backup-se`**, the backup server in Sweden.
+7. Click **Create**.
 
-В списке должна появиться строка:
+The following row should appear in the list:
 
 | Tag | Strategy | Selector | Fallback |
 | --- | --- | --- | --- |
 | `cascade-failover` | `Least ping` | `cascade-exit` | `backup-se` |
 
-**Проверь именно эти значения.** Селектор в Xray сопоставляется с префиксами тегов исходящих. Если ты создал другие исходящие с именем, начинающимся на `cascade-exit`, они тоже могут попасть в выбор. При таком совпадении сначала измени имена пользовательских выходов или уточни схему, не рассчитывай на строгое равенство.
+**Check these exact values.** Xray matches selectors against outbound tag prefixes. If you have created other outbounds whose names begin with `cascade-exit`, they may also become candidates. Resolve such conflicts by renaming your custom outbounds or adjusting the design first; do not assume exact equality.
 
 <a id="balancer-observatory"></a>
 
-## 4. Настрой проверку доступности: Observatory
+## 4. Configure availability checks: Observatory
 
-Открой в разделе балансировщика вкладку **«Обсерватория» (Observatory)**. Панель 3x-ui автоматически создаёт и связывает наблюдателя со стратегией `Least ping`. Для обычного резервирования не нужно вручную писать JSON с наблюдателем.
+Open the **Observatory** tab in the balancer section. The 3x-ui panel automatically creates and associates the Observatory with the `Least ping` strategy. For ordinary failover, there is no need to write Observatory JSON manually.
 
-Пример адреса для проверки доступности (скопируй в поле URL пробы):
+Example probe URL (copy it into the probe URL field):
 
 ```text
 https://cp.cloudflare.com/generate_204
 ```
 
-Проверь:
+Check the following:
 
-1. **Отслеживаемые исходящие:** среди них должен быть `cascade-exit`. Он попадает сюда из Selector балансировщика.
-2. **URL пробы:** используй адрес из блока выше или другой доступный тебе надёжный URL. Сервер должен отвечать **HTTP 204**, а запрос должен проходить через проверяемое исходящее.
-3. **Интервал пробы:** для начала `1m` - проверка примерно раз в минуту.
-4. **Параллельные пробы:** можно оставить включёнными. Это позволяет проверять несколько отслеживаемых выходов одновременно.
+1. **Monitored outbounds:** `cascade-exit` should be among them. It comes from the balancer's Selector.
+2. **Probe URL:** use the address above or another reliable URL you can access. The server should respond with **HTTP 204**, and the request must pass through the outbound being tested.
+3. **Probe interval:** start with `1m`, approximately one check per minute.
+4. **Concurrent probes:** you can leave them enabled. This allows several monitored exits to be checked at the same time.
 
-Для выбора `Least ping` учитываются не просто результаты TCP-соединения, а сведения наблюдателя о доступности и задержке выбранных исходящих.
+`Least ping` uses the Observatory's availability and latency information for the selected outbounds, rather than merely the results of a TCP connection test.
 
-**Чего это не гарантирует:** успешная HTTP-проба к одному сайту не доказывает доступность всех сервисов интернета. И наоборот: сбой конкретного адреса пробы может вызвать переключение, даже если основной сервер в целом работает. Выбирай стабильный URL, реально доступный через твой зарубежный VPS.
+**What this does not guarantee:** a successful HTTP probe to one site does not prove that every internet service is available. Conversely, a failure at the probe URL may cause failover even when the primary server is otherwise working. Choose a stable URL that is actually reachable through your VPS abroad.
 
-**Резервный `backup-se` не входит в Selector, поэтому этот балансировщик не обязан заранее проверять его доступность.** До настройки Fallback обязательно проведи отдельный HTTP-тест резервного исходящего. Сам Fallback не превращает третий сервер в ещё одну автоматически проверяемую цепочку резервов.
+**The backup `backup-se` is not in Selector, so this balancer is not required to monitor its availability in advance.** Run a separate HTTP test on the backup outbound before configuring Fallback. Fallback does not turn the third server into another automatically monitored chain of backup exits.
 
 <a id="balancer-route"></a>
 
-## 5. Подключи балансировщик к маршрутизации
+## 5. Connect the balancer to routing
 
-Это обязательный шаг. **Создать балансировщик недостаточно**: пока правило `CASCADE - EXIT` указывает прямо на `cascade-exit`, новый объект не участвует в выборе маршрута.
+This step is mandatory. **Creating a balancer is not enough:** while `CASCADE - EXIT` points directly to `cascade-exit`, the new balancer is not involved in route selection.
 
-1. Перейди на российском VPS в **Xray → Маршрутизация**, вкладку со списком правил.
-2. Найди правило **`CASCADE - EXIT`** (после российских исключений `CASCADE - RU` и `CASCADE - RU2`).
-3. Нажми значок карандаша.
-4. Очисти поле **«Исходящий тег» (outboundTag)**, в котором сейчас выбран `cascade-exit`.
-5. В поле **«Балансировщик» (balancerTag)** выбери `cascade-failover`.
-6. Не меняй условие `network: tcp,udp` и комментарий `CASCADE - EXIT`.
-7. Сохрани правило, затем нажми **«Сохранить»** на основной странице Xray.
+1. On the Russian VPS, open **Xray → Routing** and the rule list.
+2. Find **`CASCADE - EXIT`** (after the Russian exceptions `CASCADE - RU` and `CASCADE - RU2`).
+3. Click the pencil icon.
+4. Clear the **Outbound tag (outboundTag)** field, currently set to `cascade-exit`.
+5. In the **Balancer (balancerTag)** field, select `cascade-failover`.
+6. Do not change the `network: tcp,udp` condition or the `CASCADE - EXIT` remark.
+7. Save the rule, then click **Save** on the main Xray page.
 
-В итоге правило должно указывать на **балансировщик**, а не одновременно на исходящий тег и балансировщик.
+The rule should now point to a **balancer**, rather than specifying both an outbound tag and a balancer.
 
 ``` { .text .no-copy }
 CASCADE - RU   → direct
 CASCADE - RU2  → direct
 CASCADE - EXIT → cascade-failover
-                  ├─ Selector: cascade-exit (основной)
-                  └─ Fallback: backup-se (резерв)
+                  ├─ Selector: cascade-exit (primary)
+                  └─ Fallback: backup-se (backup)
 ```
 
-Почему мы изменяем существующее правило, а не добавляем ещё одно? `CASCADE - EXIT` уже является общим маршрутом каскада. Дублирующее широкое правило может перехватить трафик раньше нужных условий и запутать порядок.
+Why edit the existing rule rather than add another? `CASCADE - EXIT` is already the general cascade route. A duplicate broad rule could intercept traffic before the intended conditions and confuse rule order.
 
-**Российские исключения сохраняются:** `CASCADE - RU` и `CASCADE - RU2` по-прежнему отправляют подходящие запросы непосредственно с российского сервера. Если хочешь изменить это поведение или использовать резервный сервер только для определённых сайтов/клиентов, прочитай [руководство по маршрутизации](routing.md).
+**Russian exceptions are preserved:** `CASCADE - RU` and `CASCADE - RU2` still send matching requests directly from the Russian server. If you want to change this behavior or use the backup only for selected sites or clients, read the [routing guide](routing.md).
 
 <a id="balancer-check"></a>
 
-## 6. Проверь основной сервер и резервирование
+## 6. Test the primary server and failover
 
-**1. Выбранная цель.** В **Xray → Балансировщики → Настройки балансировщика** найди строку `cascade-failover`. Посмотри столбец **«Текущая цель»**. Когда основной выход доступен и уже собраны успешные пробы, ожидается `cascade-exit`.
+**1. Selected target.** Under **Xray → Balancers → Balancer settings**, find the `cascade-failover` row. Check the current target column. Once the primary exit is available and successful probes have been collected, expect `cascade-exit`.
 
-**2. Принудительный выбор резерва.**
+**2. Force selection of the backup.**
 
-1. В строке балансировщика найди **«Переопределить» (Override)**.
-2. Временно выбери `backup-se`.
-3. С подключённого к российскому VPS устройства открой проверку внешнего IP. Для обычного прямого выхода должен быть IP шведского VPS. Учитывай, что российские сайты всё ещё могут попадать под `CASCADE - RU` / `RU2`, а WARP на выходном сервере может менять внешний IP.
-4. **Верни Override в «Авто (стратегия)».** Не оставляй принудительный выбор резерва после проверки.
+1. Find **Override** in the balancer row.
+2. Temporarily select `backup-se`.
+3. From a device connected to the Russian VPS, open a public IP checking service. With ordinary direct egress, it should show the Swedish VPS's IP. Remember that Russian sites may still match `CASCADE - RU` / `RU2`, and WARP on the exit server can change the public IP.
+4. **Return Override to Auto (strategy).** Do not leave the backup forced after the test.
 
-Ручной Override позволяет проверить маршрут, но **не доказывает автоматическое переключение**.
+Manual Override tests the route but **does not prove automatic failover**.
 
-**3. Необязательно: проверка автоматического отказа и возврата.** Если у тебя есть отдельные тестовые VPS или согласованное окно обслуживания, временно сделай основной выход недоступным **без изменения SSH и без удаления сервера**. Дождись, пока Observatory покажет отказ и у балансировщика выберется Fallback. Открой тестовый ресурс через каскад и проверь внешний IP. Затем восстанови основной выход, дождись успешных проб и проверь возврат к `cascade-exit`.
+**3. Optional: test automatic failure and recovery.** If you have separate test VPS instances or an agreed maintenance window, temporarily make the primary exit unavailable **without modifying SSH or deleting the server**. Wait until Observatory reports the failure and the balancer selects Fallback. Open a test resource through the cascade and check the public IP. Then restore the primary exit, wait for successful probes and verify that the target returns to `cascade-exit`.
 
-На основном рабочем VPS не стоит устраивать искусственный отказ ради чтения инструкции. Без этой проверки можно утверждать только, что конфигурация сохранена и ручной выбор работает, **но не что автоматический переход уже проверен**.
+Do not deliberately cause an outage on your main working VPS just to follow this guide. Without this test, you can say only that the configuration was saved and manual selection works, **not that automatic failover has been verified**.
 
-## 7. Что произойдёт при настоящем сбое
+## 7. What happens during a real failure
 
-- Наблюдатель периодически проверяет основной `cascade-exit`.
-- Если он перестаёт считаться доступным, `Least ping` не выбирает кандидата из Selector.
-- Балансировщик использует `backup-se` как Fallback **для новых соединений, попавших под правило**.
-- Когда новый цикл проб подтвердит восстановление основного, стратегия снова сможет выбрать `cascade-exit`.
+- The Observatory checks the primary `cascade-exit` periodically.
+- If it is no longer considered available, `Least ping` cannot select a candidate from Selector.
+- The balancer uses `backup-se` as Fallback **for new connections matching the rule**.
+- When a new probe cycle confirms the primary has recovered, the strategy can select `cascade-exit` again.
 
-Переключение не мгновенное: интервал `1m` означает периодические проверки, а не обещание переключиться ровно за 60 секунд. Старые TCP/UDP-сессии могут потребовать переподключения. Если резерв тоже недоступен, работа через него не восстановится автоматически.
+Failover is not instantaneous: a `1m` interval means periodic checks, not a guarantee of switching in exactly 60 seconds. Existing TCP/UDP sessions may need to reconnect. If the backup is also unavailable, it cannot automatically restore connectivity.
 
 <a id="balancer-rollback"></a>
 
-## 8. Как отменить резервирование без повреждения каскада
+## 8. Undo failover without breaking the cascade
 
-Если хочешь вернуть обычную схему с одним зарубежным VPS:
+To return to the ordinary setup with one VPS abroad:
 
-1. В **Xray → Маршрутизация** открой `CASCADE - EXIT`.
-2. Удали значение из поля **«Балансировщик»** и верни в поле **«Исходящий тег»** значение `cascade-exit`.
-3. Сохрани правило и общую конфигурацию Xray.
-4. Открой **Xray → Балансировщики**, удали `cascade-failover` и снова сохрани. Не удаляй чужие балансировщики. Обсерватория, если она больше не требуется никакой стратегии, управляется панелью автоматически.
-5. Если резервный `backup-se` тебе больше не нужен и не упоминается в других правилах, удали его из **Xray → Исходящие**, сохрани Xray. Отдельный клиент резервного сервера можно после этого отключить на том VPS.
+1. Open `CASCADE - EXIT` under **Xray → Routing**.
+2. Clear the **Balancer** field and restore `cascade-exit` in **Outbound tag**.
+3. Save the rule and the overall Xray configuration.
+4. Open **Xray → Balancers**, delete `cascade-failover` and save again. Do not delete unrelated balancers. The panel automatically manages the Observatory if no strategy needs it anymore.
+5. If you no longer need `backup-se` and no other rules reference it, delete it from **Xray → Outbounds** and save Xray. You can then disable the dedicated client on the backup VPS.
 
-!!! warning "Перед отключением каскада через меню проекта"
-    Менеджер 3X-UI AUTO NGINX учитывает зависимости `cascade-exit` в пользовательских балансировщиках. Если балансировщик ещё ссылается на `cascade-exit`, отключение каскада может быть остановлено, чтобы не оставить сломанные ссылки. **Сначала верни маршрутизацию и убери зависимый балансировщик**, затем при необходимости используй штатное меню «5. Каскад → 4. Отключить».
+!!! warning "Before disabling Cascade through the project menu"
+    The 3X-UI AUTO NGINX manager accounts for dependencies on `cascade-exit` in custom balancers. If a balancer still references `cascade-exit`, disabling Cascade may be blocked to avoid leaving broken references. **Restore routing and remove the dependent balancer first**, then use the standard **5. Cascade → 4. Disable** menu if needed.
 
-## Используй третий сервер не только как резерв
+## Use the third server for more than failover
 
-Добавленный `backup-se` можно применять и в отдельных маршрутах: например, направлять через него YouTube, выбранного клиента или всё входящее XHTTP, пока остальной трафик работает через финский каскад. Эти сценарии подробно разобраны в [«Маршрутизация в 3x-ui»](routing.md).
+You can also use `backup-se` in individual routing rules, for example to route YouTube, a selected client or an entire XHTTP inbound through it while the rest of the traffic uses the Finnish cascade. See the [3x-ui routing guide](routing.md) for detailed examples.
 
 ---
 
-[Импорт третьего сервера](import-reality.md) · [Маршрутизация](routing.md) · [Каскад из двух VPS](cascade.md)
+[Import a third server](import-reality.md) · [Traffic routing](routing.md) · [Cascade across two VPS instances](cascade.md)
 
-!!! note "Авторство и использование материалов"
+!!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
 
-    Копирование и распространение нашего материала разрешено на условиях GNU GPL-3.0-only с сохранением авторства и ссылки на оригинал.
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
 
-    **Первоисточник:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/balancer/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/balancer/)
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/balancer/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/balancer/)
 
-    [Условия использования материалов](../terms.md)
+    [Terms of use for project materials](../terms.md)

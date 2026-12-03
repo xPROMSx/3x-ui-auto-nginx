@@ -14,9 +14,6 @@ Here you will find step-by-step guides to installing, securing and maintaining y
 [Getting started: step-by-step installation](../start.md){ .md-button .md-button--primary }
 [Update an existing VPS](update.md){ .md-button }
 
-!!! note "English documentation preview"
-    Some guides are temporarily displayed in Russian while their English translations are being prepared.
-
 ## All guides in alphabetical order
 
 <div class="grid cards guide-cards" markdown>

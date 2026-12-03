@@ -1,260 +1,257 @@
 ---
-title: "Обновление 3x-ui без потери клиентов и подписок"
-description: "Как обновить совместимую установку 3X-UI AUTO NGINX через менеджер или перейти со старой версии с восстановлением клиентов и подписок."
+title: "Update 3x-ui without losing clients or subscriptions"
+description: "Update a compatible 3X-UI AUTO NGINX installation through the manager or migrate from an older version while restoring clients and subscriptions."
 ---
 
-!!! note "Translation pending"
-    This guide is temporarily shown in Russian in the English preview. The full English translation is being prepared.
+# Update the project or migrate to a new version
 
-# Обновление проекта и переход на новую версию
+!!! warning "Before updating"
+    - **Download the latest manager before using Update.** The command `bash x-ui-latest.sh` runs a previously saved file and does not download the new release. [Download command](#update-start).
+    - **On a working VPS, choose 7. Update, not 1. Installation.** Installation deletes managed data after confirmation.
+    - Do not delete and recreate preconfigured connections or their associated managed Host records. Simply disable connections you do not need.
+    - Update the 3x-ui panel through the project. If the panel is newer than the verified version supported by the downloaded manager, Update will stop. If the latest manager already supports your installed panel, no downgrade is necessary.
+    - Manual Xray core updates are supported, but compatibility with every panel feature is not guaranteed.
 
-!!! warning "Важно перед обновлением"
-    - **Скачай актуальный менеджер перед Update.** Команда `bash x-ui-latest.sh` запускает сохранённый файл и не загружает новый релиз. [Команда загрузки](#update-start).
-    - **На работающем VPS выбирай «7. Обновление», не «1. Установка».** Установка после подтверждения удаляет управляемые данные.
-    - Не удаляй и не пересоздавай предустановленные подключения и связанные с ними управляемые записи Host. Ненужные подключения просто отключай.
-    - Обновляй панель 3x-ui вместе с проектом. Если панель новее проверенной версии скачанного менеджера, обновление остановится. Если свежий менеджер уже поддерживает установленную панель, понижать её не требуется.
-    - Ручное обновление ядра Xray поддерживается, но совместимость со всеми функциями панели не гарантируется.
-
-    **[Подробнее: что можно менять вручную](#manual-changes)**
+    **[More about manual changes](#manual-changes)**
 
 <a id="содержание-выбери-свой-сценарий"></a>
 
-## Какой способ обновления выбрать?
+## Which update method should you choose?
 
-1. **[Обновление без переустановки](#why-no-update)** - для совместимых установок v3.0.0 и новее. Сохраняются клиенты, подписки, ключи, настройки панели, каскад и маршрутизация.
-    - [Что можно менять вручную](#manual-changes) · [Скачай менеджер](#update-start) · [Обнови проект](#update-run) · [Проверь подключение](#update-verify) · [Если возникла ошибка](#update-error).
-2. **[Новая установка с сохранением клиентов](#client-reinstall)** - переход с 2.x на 3.0+, переустановка с чистой конфигурацией или перенос с установки, для которой совместимость с Update не подтверждена. Нужен совместимый Backup v3. Создаётся новая конфигурация, клиенты и прежние пути подписок восстанавливаются из архива.
-    - [Сохрани Backup](#prepare) · [Установи проект](#install) · [Восстанови клиентов](#restore-clients) · [Верни свои настройки](#manual-settings) · [Проверь работу](#verify).
-    - Где устанавливать: [на том же VPS](#same-vps), [на том же VPS с чистой ОС](#clean-os) или [на новом VPS](#new-vps).
-3. **[Полный Backup / Restore](backup.md#full-restore)** - если нужно вернуть прежнюю конфигурацию после сбоя или перенести весь стек на совместимый VPS. Это отдельная операция, а не обновление.
+1. **[Update without reinstalling](#why-no-update)** - for compatible installations from v3.0.0 onward. Retains clients, subscriptions, keys, panel settings, Cascade and routing.
+    - [Manual changes](#manual-changes) · [Download the manager](#update-start) · [Update the project](#update-run) · [Test your connection](#update-verify) · [If an error occurs](#update-error).
+2. **[Fresh installation while keeping clients](#client-reinstall)** - migrate from 2.x to 3.0+, reinstall with a clean configuration, or migrate an installation whose Update compatibility is not confirmed. Requires a compatible Backup v3. A new configuration is created, and clients and previous subscription paths are restored from the archive.
+    - [Save a Backup](#prepare) · [Install the project](#install) · [Restore clients](#restore-clients) · [Restore your settings](#manual-settings) · [Verify the result](#verify).
+    - Installation options: [same VPS](#same-vps), [same VPS with a fresh OS](#clean-os) or [a new VPS](#new-vps).
+3. **[Full Backup / Restore](backup.md#full-restore)** - restore a previous configuration after a failure or move the entire stack to a compatible VPS. This is a separate operation, not an update.
 
-[Когда нужно обновляться](#when-update) · [Как вернуться к прежней установке после переустановки](#rollback)
+[When to update](#when-update) · [How to return to the previous installation after reinstalling](#rollback)
 
-## Часть 1. Полное обновление проекта {#why-no-update}
+## Part 1. Update the entire project {#why-no-update}
 
-Этот способ предназначен для действующих установок v3.0.0 и новее с поддержкой Update. Менеджер сам проверяет совместимость, создаёт и проверяет Backup v3 перед изменениями, обновляет управляемую конфигурацию и при необходимости 3x-ui и Xray.
+This method is for existing installations from v3.0.0 onward that support Update. The manager checks compatibility, creates and verifies a Backup v3 before making changes, updates the managed configuration and updates 3x-ui and Xray when necessary.
 
-Если Installation завершилась с предупреждениями, ориентируйся на строку «Обновление проекта» в её отчёте. Статус «Доступно» означает, что контракт записан. При запуске Update менеджер заново проверит текущее состояние установки.
+If Installation finished with warnings, check the **Project Update** row in its report. **Available** means that the compatibility contract has been recorded. When you run Update, the manager checks the current state of the installation again.
 
-Клиенты, подписки, ключи, настройки панели, исходящие и маршрутизация сохраняются. Заново выбирать домены, переносить клиентов или настраивать каскад не нужно.
+Clients, subscriptions, keys, panel settings, outbounds and routing are retained. You do not need to choose domains again, transfer clients or reconfigure your cascade.
 
-**Быстрый путь:** [скачай свежий менеджер](#update-start) → [выбери 7 и подтверди Update](#update-run) → [проверь работу](#update-verify). Если вручную менял управляемые настройки, сначала прочитай [правила совместимости](#manual-changes).
+**Quick path:** [download the latest manager](#update-start) → [choose 7 and confirm Update](#update-run) → [verify the result](#update-verify). If you have manually changed managed settings, read the [compatibility rules](#manual-changes) first.
 
-!!! warning "Перед обновлением"
-    На время переключения сервисов возможен краткий перерыв в работе подключений. Ручные изменения управляемых конфигураций nginx и транспортов могут быть заменены; внешний вид сайтов-прикрытий может измениться. Update не предназначен для добавления опций, которые ты не включил при установке.
+!!! warning "Before updating"
+    Connections may be briefly interrupted while services switch over. Manual changes to managed nginx and transport configurations may be replaced; the appearance of cover websites may change. Update is not intended to add options you did not enable during installation.
 
-Если используешь собственный шаблон Xray, проверь его перед переходом на 26.11.9. Для исходящих VLESS и Trojan без шифрования Xray отклоняет адреса вроде `100.64.0.0/10` и `198.18.0.0/15`. Используй TLS, REALITY или шифрование VLESS либо допустимый локальный адрес. Для плановых обновлений geodata нужны файлы `.dat`, максимум 100 ресурсов и корректный cron. Интервал `@every` начинается с одной минуты. [Требования 3x-ui перед обновлением](https://github.com/MHSanaei/3x-ui/releases/tag/v3.12.0#before-you-upgrade)
+If you use a custom Xray template, check it before moving to 26.11.9. For unencrypted VLESS and Trojan outbounds, Xray rejects addresses such as `100.64.0.0/10` and `198.18.0.0/15`. Use TLS, REALITY, VLESS encryption or an allowed local address. Scheduled geodata updates require `.dat` files, no more than 100 resources and a valid cron expression. The minimum `@every` interval is one minute. [3x-ui upgrade requirements](https://github.com/MHSanaei/3x-ui/releases/tag/v3.12.0#before-you-upgrade)
 
-### Что можно менять вручную {#manual-changes}
+### What can you change manually? {#manual-changes}
 
-!!! warning "Не удаляй предустановленные подключения"
-    Update и смена доменов используют сохранённые идентификаторы входящих подключений и связанных с ними записей Host, созданных проектом. Если подключение не нужно, отключи его в панели. Не удаляй и не создавай его заново: у новой записи будет другой идентификатор. Не удаляй связанные управляемые Host. Свои входящие подключения, клиентов, исходящие и правила маршрутизации добавлять можно. Учитывай интеграцию с nginx и не меняй служебные порты, пути и другие управляемые параметры без необходимости.
+!!! warning "Do not delete preconfigured connections"
+    Update and Change Domains use the stored IDs of inbounds and associated Host records created by the project. If you do not need a connection, disable it in the panel. Do not delete and recreate it: the new record will have a different ID. Do not delete its managed Hosts. You can add your own inbounds, clients, outbounds and routing rules. Keep the nginx integration in mind and avoid changing service ports, paths or other managed settings unnecessarily.
 
-**Панель 3x-ui.** Рекомендуем обновлять её вместе с проектом через пункт «7. Обновление»: новые версии панели включаются в релизы проекта после проверки совместимости. Не обновляй панель вручную без крайней необходимости. Если установленная панель новее проверенной для выбранного менеджера версии, Update остановится. Сначала скачай актуальный стабильный менеджер. Если он уже поддерживает установленную панель, она сохранится. Иначе дождись совместимого релиза; понижать панель не нужно.
+**3x-ui panel.** We recommend updating it through **7. Update**. New panel versions are included in project releases after compatibility testing. Do not update the panel manually unless necessary. If the installed panel is newer than the version verified for the manager you are using, Update will stop. Download the latest stable manager first. If it already supports the installed panel, the panel will be retained. Otherwise, wait for a compatible project release; there is no need to downgrade.
 
-**Ядро Xray.** Ручное обновление Xray через панель поддерживается. При Update более старое ядро обновляется до проверенной версии, равное или более новое сохраняется, в том числе при обновлении панели. Рекомендуем использовать стабильное ядро, поставляемое с проверенной версией 3x-ui: другое ядро может не поддерживать параметры, которые использует панель, или нарушить работу отдельных подключений. Поддержка ручного обновления не означает, что каждая версия Xray совместима со всеми функциями панели.
+**Xray core.** Manually updating Xray through the panel is supported. During Update, an older core is upgraded to the verified version, while an equal or newer version is retained, including when the panel itself is updated. We recommend using the stable core bundled with the verified 3x-ui version: another core may not support settings used by the panel or may break individual connections. Support for manual updates does not mean every Xray version is compatible with every panel feature.
 
-Перед ручным обновлением или изменением управляемых настроек создай [Backup v3](backup.md#create-backup) и сохрани его вне VPS. После изменения проверь панель, подписки и реальные подключения. Если появится `ROLLBACK UNVERIFIED`, не удаляй журнал восстановления: следуй [инструкции при ошибке](#update-error).
+Before updating manually or changing managed settings, create a [Backup v3](backup.md#create-backup) and save it outside the VPS. After the change, check the panel, subscriptions and actual connections. If you see `ROLLBACK UNVERIFIED`, do not delete the recovery journal: follow the [error recovery instructions](#update-error).
 
-### Шаг 1. Скачай актуальный менеджер {#update-start}
+### Step 1. Download the latest manager {#update-start}
 
-Подключись к VPS по SSH. Если вошёл не под root, выполни `sudo -i`. **На VPS от root** скачай менеджер последнего стабильного релиза и запусти его:
-
-~~~bash
-curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
-~~~
-
-### Шаг 2. Обнови проект {#update-run}
-
-1. Выбери русский язык.
-2. Выбери **«7. Обновление»**, прочитай предупреждение и на вопрос «Продолжить? [y/N]» ответь **y**.
-3. Дождись итогового отчёта. Менеджер сам подготовит обновление, создаст резервную копию, применит изменения и проверит работу сервисов.
-
-При успешном обновлении появится **«Результат: SUCCESS»** и путь к созданному архиву. Если увидишь **«Результат: UP TO DATE»**, проект уже актуален и изменения не внесены.
-
-Update сохраняет Xray, если его версия равна проверенной или новее. Для более нового ядра менеджер покажет обе версии и проверит работу стека с установленным Xray. Если панель 3x-ui новее проверенной версии свежего менеджера, Update остановится. Дождись совместимого релиза проекта. Если менеджер сообщает об отсутствии поддержки Update (контракт `update_contract=1`), перейди к [новой установке с восстановлением клиентов](#prepare).
-
-### Шаг 3. Проверь подключение {#update-verify}
-
-Открой свою панель 3x-ui и подключись к прокси с телефона или компьютера. При переходе на 3.12.0 панель один раз завершает старые сеансы администратора. Войди заново с прежними учётными данными. При необходимости обнови подписку или клиентский профиль. Если используешь каскад, проверь привычный маршрут. Если обновление выполнено, скачай созданный архив на компьютер по [инструкции Backup](backup.md#download-backup).
-
-**Готово:** проект обновлён без переустановки и переноса клиентов.
-
-### Если обновление завершилось ошибкой {#update-error}
-
-Прочитай причину и итоговый статус. При подтверждённом откате (`ROLLBACK VERIFIED`) проверь работу прежней установки. Не запускай «Установку» вместо повторного Update.
-
-При статусе `ROLLBACK UNVERIFIED` проверь доступ по SSH и оставь журнал на месте. 3x-ui 3.12.0 может изменить файл SQLite при запуске, пересоздавая штатные триггеры. Поэтому менеджер сохраняет целевую установку и прежнюю базу даже при запуске без действий пользователя.
-
-Если менеджер сообщил `target_retained`, действуй **на текущем VPS от root**.
-
-1. Открой по SSH менеджер **той же версии, которой был начат незавершённый Update** (это исключение из правила загрузки последнего релиза), и выбери **«7. Обновление»**. Подтверди закрытие неудачного Update словом **YES**.
-2. Дождись сообщения о закрытии и запиши путь к снимку в `/var/lib/3x-ui-auto-nginx/retained-*/`. В нём сохранены `target.db` с последними записями, целевые бинарники и прежние материалы отката. Результат Update останется **FAILED**. Меню Backup и Restore снова доступно.
-3. Если проблема в пользовательском Xray-конфиге и панель доступна, исправь его в панели и проверь подключение. Для возврата прежнего стека выбери **«3. Резервные копии» → «3. Восстановить резервную копию»** и укажи архив Backup v3, созданный перед Update. Сверь дату и версию в предпросмотре, подтверди **YES**. После Restore проверь вход в панель, подключение клиента и новую SSH-сессию. Restore сохраняет снимок заменённой установки, включая записи после закрытия Update. [Ограничения Restore и работа со снимком](backup.md#same-host-restore)
-
-Если закрытие не завершилось, повторно запусти менеджер по SSH. До завершения восстановления оставь рабочую базу и её файлы `-wal`, `-shm`, `-journal`, журнал и каталог `/var/lib/3x-ui-auto-nginx/update/` на месте. Если менеджер не предлагает закрыть Update, следуй его диагностике. Для восстановления на отдельном совместимом VPS есть [полный Restore](backup.md#full-restore).
-
-Если после создания Backup уже запустилось продление сертификата, Update ждёт завершения Certbot до 120 секунд. По истечении этого времени менеджер сохранит резервную копию и завершит Update до переключения файлов. Повтори Update после завершения продления.
-
-## Часть 2. Новая установка и восстановление клиентов {#client-reinstall}
-
-Используй этот способ, если переходишь с 2.x (в том числе v2.9.1) на v3.0.0 или более новый релиз, либо хочешь переустановить уже совместимую версию v3.0.0+ с чистой конфигурацией. Можно остаться на текущем VPS или переехать на новый. Для переноса клиентов нужен архив Backup v3 (создаётся начиная с версии проекта v2.4.0); старые форматы не поддерживаются. Это номер формата архива, а не версия проекта.
-
-### Почему полный Backup не подходит для обновления {#why-not-restore}
-
-Полный Backup v3 нужен, чтобы восстановить прежний сервер после сбоя или перенести его к другому хостеру. При полном восстановлении (Restore) возвращаются старые настройки nginx, база 3x-ui, Xray и другие управляемые данные из архива.
-
-Если выполнить полный Restore поверх новой установки, он заменит её конфигурацию старой. Например, новая защита публичных сайтов nginx не появится в конфигурации из старого Backup, если её там не было.
-
-**После новой установки используй пункт «Восстановить клиентов и подписки», а не «Восстановить резервную копию».** Полный Backup обязательно сохрани: он понадобится, если захочешь вернуться к прежней конфигурации.
-
-### 1. Сохрани Backup и свои настройки {#prepare}
-
-Подключись по SSH к действующему VPS. Если вошёл не под root, выполни `sudo -i`. Скачай актуальный стабильный менеджер и открой его **на действующем VPS от root**:
+Connect to the VPS via SSH. If you logged in as a regular user, run `sudo -i`. **On the VPS as root**, download and launch the manager from the latest stable release:
 
 ~~~bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ~~~
 
-Выбери русский язык, затем **«3. Резервные копии» → «1. Создать резервную копию»**. Дождись сообщения «Архив создан и проверен».
+### Step 2. Update the project {#update-run}
 
-Архив появится в каталоге `/var/backups/x-ui/`. Скачай его на свой компьютер через SFTP, например в Termius. [Как скачать резервную копию](backup.md#download-backup).
+1. Select English.
+2. Choose **7. Update**, read the warning and answer **y** at the **Continue? [y/N]** prompt.
+3. Wait for the final report. The manager prepares the update, creates a backup, applies the changes and verifies that the services work.
 
-!!! danger "Сохрани архив вне VPS"
-    Переустановка проекта удаляет прежние управляемые данные. При переустановке ОС будет удалён и архив на диске VPS. Убедись, что Backup v3 скачан полностью и хранится в безопасном месте. В нём есть пароли и ключи.
+On success, you will see **Result: SUCCESS** and the path to the archive. If you see **Result: UP TO DATE**, your project is already up to date and nothing was changed.
 
-Запиши настройки, которые ты менял самостоятельно. Если ничего не менял, просто пропусти соответствующие строки.
+Update retains Xray if its version is equal to or newer than the verified version. For a newer core, the manager displays both versions and checks the stack with the installed Xray. If the 3x-ui panel is newer than the version verified for the latest manager, Update will stop. Wait for a compatible project release. If the manager reports that Update support is not confirmed (the `update_contract=1` contract), follow the [fresh installation and client recovery procedure](#prepare).
 
-| Что сохранить | Где посмотреть |
+### Step 3. Test your connection {#update-verify}
+
+Open your 3x-ui panel and connect to the proxy from your phone or computer. When migrating to 3.12.0, the panel invalidates old administrator sessions once. Sign in again using your existing credentials. Refresh the subscription or client profile if needed. If you use Cascade, check your usual route. If the update was applied, download the backup archive to your computer using the [Backup guide](backup.md#download-backup).
+
+**Done:** the project has been updated without reinstalling or transferring clients.
+
+### If the update fails {#update-error}
+
+Read the reason and final status. If rollback was verified (`ROLLBACK VERIFIED`), check that the previous installation works. Do not run Installation instead of retrying Update.
+
+If the status is `ROLLBACK UNVERIFIED`, check SSH access and leave the journal in place. 3x-ui 3.12.0 may modify the SQLite file on startup by recreating its standard triggers. For this reason, the manager retains the target installation and previous database even if the panel starts without any user action.
+
+If the manager reports `target_retained`, follow these steps **on the current VPS as root**.
+
+1. Via SSH, launch the manager **from the same version that started the unfinished Update** (an exception to the rule about downloading the latest release) and choose **7. Update**. Type **YES** to confirm closing the failed Update.
+2. Wait for confirmation and note the snapshot path under `/var/lib/3x-ui-auto-nginx/retained-*/`. It contains `target.db` with the latest records, target binaries and previous rollback materials. The Update result remains **FAILED**. The Backup and Restore menus become available again.
+3. If the problem is in your custom Xray configuration and the panel is accessible, fix it in the panel and test the connection. To return to the previous stack, choose **3. Backups → 3. Restore backup** and select the Backup v3 archive created before Update. Check the date and version in the preview, then confirm with **YES**. After Restore, test panel login, a client connection and a new SSH session. Restore keeps a snapshot of the replaced installation, including records written after the Update was closed. [Restore limitations and using the snapshot](backup.md#same-host-restore).
+
+If closing the Update does not finish, launch the manager again via SSH. Until recovery is complete, leave the working database and its `-wal`, `-shm` and `-journal` files, the journal and the `/var/lib/3x-ui-auto-nginx/update/` directory in place. If the manager does not offer to close the Update, follow its diagnostic message. To recover on a separate compatible VPS, use [full Restore](backup.md#full-restore).
+
+If certificate renewal has already started after Backup creation, Update waits up to 120 seconds for Certbot to finish. If that time expires, the manager keeps the backup and stops Update before switching files. Retry Update after renewal finishes.
+
+## Part 2. Fresh installation and client recovery {#client-reinstall}
+
+Use this method when moving from 2.x (including v2.9.1) to v3.0.0 or a newer release, or when reinstalling an already compatible v3.0.0+ version with a clean configuration. You can stay on your current VPS or move to a new one. Client transfer requires a Backup v3 archive, available since project v2.4.0; older formats are not supported. This is the archive format version, not the project version.
+
+### Why a full Backup is not suitable for updating {#why-not-restore}
+
+A full Backup v3 is intended to recover the previous server after a failure or move it to another hosting provider. Full Restore brings back the old nginx settings, 3x-ui database, Xray and other managed data from the archive.
+
+If you perform a full Restore over a fresh installation, it replaces the new configuration with the old one. For example, new rate limiting for nginx public websites will not appear in a configuration from an old Backup if it was not present there.
+
+**After a fresh installation, choose Restore clients and subscriptions, not Restore backup.** Keep the full Backup in any case: you will need it if you want to return to the previous configuration.
+
+### 1. Save a Backup and your settings {#prepare}
+
+Connect to the working VPS via SSH. If you did not log in as root, run `sudo -i`. Download and launch the latest stable manager **on the working VPS as root**:
+
+~~~bash
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
+~~~
+
+Select English, then choose **3. Backups → 1. Create backup**. Wait for **Archive created and verified**.
+
+The archive will appear in `/var/backups/x-ui/`. Download it to your computer via SFTP, for example using Termius. [How to download a backup](backup.md#download-backup).
+
+!!! danger "Save the archive outside the VPS"
+    Reinstalling the project removes previous managed data. Reinstalling the OS also deletes the archive on the VPS disk. Make sure the Backup v3 has been downloaded in full and is stored securely. It contains passwords and keys.
+
+Record the settings you have changed yourself. If you have not changed anything, skip the relevant rows.
+
+| What to save | Where to find it |
 | --- | --- |
-| Домены панели, REALITY и Vision; дополнительные опции установки (WARP, Security, AdGuard Home, протоколы) | Данные сервера и панель |
-| Ссылки или JSON добавленных исходящих серверов, их имена (теги) | Xray → Исходящие |
-| Собственные правила маршрутизации, их порядок и выбранные исходящие | Xray → Маршрутизация |
-| Балансировщики: теги, основные и резервные серверы, параметры проверки доступности | Xray → Балансировщики |
-| Собственные входящие, индивидуальные привязки клиентов, настройки панели, подписок и 2FA | Панель 3x-ui |
-| Данные второго VPS, если используешь каскад | Настройки каскада |
-| Фильтры и правила AdGuard Home, настройки CDN, Telegram WEB-прокси | Соответствующие сервисы |
+| Panel, REALITY and Vision domains; optional installation features (WARP, Security, AdGuard Home, protocols) | Server details and the panel |
+| Links or JSON for added outbound servers, and their names (tags) | Xray → Outbounds |
+| Custom routing rules, their order and selected outbounds | Xray → Routing |
+| Balancers: tags, primary and backup servers, availability check settings | Xray → Balancers |
+| Custom inbounds, individual client assignments, panel and subscription settings, and 2FA | 3x-ui panel |
+| Details of the second VPS if you use Cascade | Cascade settings |
+| AdGuard Home filters and rules, CDN settings, Telegram web proxy | The relevant services |
 
-Если собираешься переустановить ОС, отдельно сохрани свои SSH-настройки и данные других сервисов, если они есть. При переустановке проекта конфигурация nginx будет заменена: если используешь TWPM, заранее сохрани его данные и подготовься восстановить Telegram-прокси отдельно. Не публикуй сохранённые ссылки, пароли и ключи.
+If you plan to reinstall the OS, save your SSH settings and any other service data separately. Reinstalling the project replaces the nginx configuration. If you use TWPM, save its data in advance and be prepared to restore the Telegram proxy separately. Do not publish saved links, passwords or keys.
 
-Не нужно копировать все штатные настройки Xray и nginx. Новая установка создаст их сама.
+There is no need to copy every standard Xray and nginx setting. The fresh installation creates them automatically.
 
-### 2. Установи новую версию {#install}
+### 2. Install the new version {#install}
 
-#### Выбери, где будешь устанавливать {#choose-server}
+#### Choose where to install {#choose-server}
 
-- [Способ 1. На том же VPS без переустановки ОС](#same-vps) - самый быстрый вариант.
-- [Способ 2. На том же VPS с переустановкой ОС](#clean-os) - более чистый вариант.
-- [Способ 3. На новом VPS](#new-vps) - старый сервер останется для отката.
+- [Option 1. Same VPS without reinstalling the OS](#same-vps) - the fastest option.
+- [Option 2. Same VPS with an OS reinstallation](#clean-os) - a cleaner option.
+- [Option 3. A new VPS](#new-vps) - keep the old server for rollback.
 
-##### Способ 1. Тот же VPS без переустановки ОС {#same-vps}
+##### Option 1. Same VPS without reinstalling the OS {#same-vps}
 
-Подходит, если VPS уже выделен под 3X-UI AUTO NGINX и работает нормально. Достаточно переустановить проект через меню по шагам ниже. Установщик также обновит системные пакеты. Ты получишь новые настройки и выбранные возможности последнего релиза. Архивы в `/var/backups/x-ui/` остаются на VPS, но копию на компьютере всё равно необходимо сохранить.
+Suitable if the VPS is already dedicated to 3X-UI AUTO NGINX and working normally. Reinstall the project through the menu using the steps below. The installer will also update system packages. You will get the new settings and selected features of the latest release. Archives in `/var/backups/x-ui/` remain on the VPS, but you still need to save a copy on your computer.
 
-##### Способ 2. Тот же VPS с переустановкой ОС {#clean-os}
+##### Option 2. Same VPS with an OS reinstallation {#clean-os}
 
-!!! warning "Переустановка ОС стирает диск"
-    Сначала выполни шаг 1. Потребуется заново настроить SSH-доступ и другие собственные службы. Не выполняй переустановку, пока не сохранишь нужные данные.
+!!! warning "Reinstalling the OS erases the disk"
+    Complete step 1 first. You will need to set up SSH access and your other services again. Do not reinstall until you have saved the necessary data.
 
-В панели хостера переустанови Ubuntu 24.04/26.04 или Debian 13. Этот вариант позволяет начать с чистой системы, без оставшихся старых настроек.
+Reinstall Ubuntu 24.04/26.04 or Debian 13 through your hosting provider's control panel. This gives you a clean system without leftover settings.
 
-##### Способ 3. Новый VPS {#new-vps}
+##### Option 3. A new VPS {#new-vps}
 
-Подготовь новый сервер с поддерживаемой ОС. Если хочешь оставить прежние ссылки подписок, направь старые домены на новый IP до выпуска сертификатов. В этот момент возможен перерыв в работе подключений. Старый VPS пока не удаляй.
+Prepare a new server with a supported OS. If you want to keep previous subscription links, point the old domains to the new IP before issuing certificates. Connections may be interrupted during this change. Do not delete the old VPS yet.
 
-#### Запусти актуальный установщик
+#### Launch the latest installer
 
-Для всех трёх способов дальнейшие действия одинаковы. Подключись по SSH и получи права root. **На VPS от root** выполни:
+The remaining steps are the same for all three options. Connect via SSH and obtain root privileges. **On the VPS as root**, run:
 
 ~~~bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ~~~
 
-Выбери русский язык, затем **«1. Установка»**. Стандартная новая установка использует проверенные для релиза версии 3x-ui и Xray. Если обнаружена прежняя установка, подтверди её удаление вводом `YES` только после сохранения Backup.
+Select English, then **1. Installation**. A standard fresh installation uses the 3x-ui and Xray versions verified for the release. If a previous installation is detected, confirm its removal by typing `YES` only after saving your Backup.
 
-- Укажи прежний домен панели, если хочешь сохранить ссылки подписок. Домены должны указывать на текущий VPS.
-- Выбери нужные протоколы и дополнительные функции. На входном сервере каскада не включай WARP.
-- На вопрос о создании клиента ответь **N**: клиенты будут восстановлены из Backup.
+- Enter the previous panel domain if you want to preserve subscription links. Domains must point to the current VPS.
+- Choose the protocols and optional features you need. Do not enable WARP on a cascade entry server.
+- Answer **N** when asked whether to create a client: clients will be restored from your Backup.
 
-Если нужна помощь с вопросами установщика, открой [руководство по первому запуску](../start.md).
+If you need help with the installer prompts, open the [getting started guide](../start.md).
 
-После установки сохрани новый адрес панели, логин и пароль. Открой панель и убедись, что Xray работает.
+After installation, save the new panel address, username and password. Open the panel and make sure Xray is running.
 
-### 3. Восстанови клиентов и подписки {#restore-clients}
+### 3. Restore clients and subscriptions {#restore-clients}
 
-Если переустановил проект без удаления ОС, архив уже находится в `/var/backups/x-ui/`. Ничего загружать повторно не нужно.
+If you reinstalled the project without reinstalling the OS, the archive is already in `/var/backups/x-ui/`. There is no need to upload it again.
 
-Если переустановил ОС или используешь новый VPS, загрузи свой архив с компьютера в `/var/backups/x-ui/` через SFTP. Если каталога ещё нет, сначала создай его **на VPS от root**:
+If you reinstalled the OS or are using a new VPS, upload the archive from your computer to `/var/backups/x-ui/` via SFTP. If the directory does not exist yet, create it **on the VPS as root**:
 
 ~~~bash
 mkdir -p -m 700 /var/backups/x-ui
 ~~~
 
-Сохрани приватные права файла архива (600). Если SFTP не даёт записать файл в этот каталог, загрузи его в свой домашний каталог и укажи полный путь в меню. Не открывай общий доступ к Backup.
+Keep the archive file permissions private (600). If SFTP does not let you write to that directory, upload the archive to your home directory and enter the full path in the menu. Do not make your Backup publicly accessible.
 
-!!! warning "Проверь входящие подключения"
-    Клиенты будут привязаны ко всем поддерживаемым активным локальным входящим новой установки. Если раньше ты ограничивал доступ отдельных клиентов к некоторым входящим, не включай специальные входящие до импорта и затем восстанови нужные привязки вручную.
+!!! warning "Check the inbounds"
+    Clients will be assigned to all supported active local inbounds of the new installation. If you previously restricted individual clients to certain inbounds, do not enable special inbounds before importing; restore the required assignments manually afterwards.
 
-Скачай актуальный менеджер и открой его **на VPS от root**:
+Download and launch the latest manager **on the VPS as root**:
 
 ~~~bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ~~~
 
-1. Выбери **«3. Резервные копии» → «4. Восстановить клиентов и подписки»**.
-2. Выбери номер своего архива из списка.
-3. Прочитай предупреждение и нажми Enter для продолжения.
-4. Введи логин и пароль **новой панели**, а если включена 2FA - её код.
-5. Дождись отчёта. Проверь, все ли клиенты восстановлены.
+1. Choose **3. Backups → 4. Restore clients and subscriptions**.
+2. Select your archive number from the list.
+3. Read the warning and press Enter to continue.
+4. Enter the username and password for the **new panel**, and the 2FA code if enabled.
+5. Wait for the report. Check whether all clients were restored.
 
-#### Что восстанавливается автоматически
+#### What is restored automatically
 
-- Клиенты, их идентификаторы и поддерживаемые учётные данные.
-- Активность, сроки действия, лимиты трафика, IP и устройств, поддерживаемые счётчики.
-- Идентификаторы подписок и **прежние общие пути RAW и JSON**. При успешном переносе, сохранении домена панели и нужных типов подписок прежние URL остаются рабочими.
+- Clients, their identifiers and supported credentials.
+- Enabled status, expiration dates, traffic, IP and device limits, and supported counters.
+- Subscription identifiers and **the previous shared RAW and JSON paths**. After a successful transfer, the original URLs remain usable if you keep the panel domain and the required subscription types.
 
-**Что не переносится:** прежняя конфигурация входящих, их индивидуальные привязки, серверные ключи и порты, исходящие, маршрутизация, балансировщики, настройки панели, nginx и дополнительных сервисов. Для AmneziaWG адреса назначаются из новой подсети. Старые ссылки отдельных подключений могут измениться, поэтому необходимо обновить подписки.
+**What is not transferred:** previous inbound configuration and individual assignments, server keys and ports, outbounds, routing, balancers, panel settings, nginx and additional services. AmneziaWG addresses are allocated from the new subnet. Old individual connection links may change, so refresh subscriptions.
 
-Если в отчёте есть пропущенные клиенты или PARTIAL, проверь причину. При совпадении email клиента или идентификатора подписки существующий клиент не перезаписывается. [Подробнее о переносе клиентов](backup.md#import-clients).
+If the report lists skipped clients or shows PARTIAL, check why. If a client's email or subscription ID matches an existing client, the existing client is not overwritten. [More about client transfer](backup.md#import-clients).
 
-### 4. Верни свои настройки {#manual-settings}
+### 4. Restore your settings {#manual-settings}
 
-Если у тебя нет собственных настроек, переходи к [проверке работы](#verify). В остальных случаях восстанови только нужное в следующем порядке:
+If you have no custom settings, skip to [verifying the result](#verify). Otherwise, restore only what you need in the following order:
 
-1. **Входящие и клиенты.** Добавь собственные входящие и проверь индивидуальные привязки клиентов.
-2. **Каскад.** Если использовал два VPS, восстанови [каскад](cascade.md). При переустановке выходного сервера получи актуальную ссылку для входного.
-3. **Исходящие серверы.** Добавь свои серверы по инструкции [«Добавляем исходящий сервер»](import-reality.md). Используй прежние теги, если они свободны, и проверь каждый сервер HTTP-тестом.
-4. **Балансировщик.** Если использовал резервный выход, настрой [балансировщик](balancer.md).
-5. **Маршрутизация.** Верни [свои правила](routing.md), проверь теги и порядок. Не заменяй весь новый JSON Xray старым: в нём могут быть устаревшие настройки.
-6. **Дополнительные настройки.** Верни нужные типы подписок, настройки панели и 2FA, [AdGuard Home](dns.md), CDN и [Telegram WEB-прокси](telegram-web-proxy.md), если пользовался ими. Если адреса этих сервисов изменились, обнови их на устройствах.
+1. **Inbounds and clients.** Add your custom inbounds and check individual client assignments.
+2. **Cascade.** If you used two VPS instances, restore your [cascade](cascade.md). If you reinstalled the exit server, obtain a current link for the entry server.
+3. **Outbound servers.** Add your servers using the [Add an outbound server](import-reality.md) guide. Reuse the previous tags if available, and check each server with the HTTP test.
+4. **Balancer.** If you used a backup exit server, configure the [balancer](balancer.md).
+5. **Routing.** Restore [your rules](routing.md) and check their tags and order. Do not replace the entire new Xray JSON with the old one; it may contain obsolete settings.
+6. **Optional settings.** Restore the required subscription types, panel settings and 2FA, [AdGuard Home](dns.md), CDN and [Telegram web proxy](telegram-web-proxy.md) if you used them. If their addresses have changed, update your devices.
 
-### 5. Проверь работу {#verify}
+### 5. Verify the result {#verify}
 
-1. Убедись, что клиенты восстановлены, их сроки, лимиты и подключения верны.
-2. **Обнови подписку в приложении** на телефоне или компьютере. Если домен панели остался прежним и перенос подписок прошёл успешно, менять URL не нужно. Если изменился, скопируй новую ссылку из панели.
-3. Подключись к VPS и проверь доступ в интернет. Если используешь каскад или маршрутизацию, проверь нужные выходные IP. Отдельные ссылки подключений, которые добавлялись вручную, получи заново.
-4. Проверь дополнительные сервисы, если они нужны, и новый вход по SSH.
+1. Make sure clients have been restored and their expiration dates, limits and connections are correct.
+2. **Refresh the subscription in the app** on your phone or computer. If the panel domain is unchanged and subscription transfer succeeded, you do not need to change the URL. If the domain changed, copy the new link from the panel.
+3. Connect to the VPS and test internet access. If you use Cascade or routing rules, check the expected exit IP addresses. Retrieve any individual connection links that were added manually again.
+4. Check any additional services you need and verify a new SSH login.
 
-Создай новый Backup и скачай его на компьютер. Переход завершён.
+Create a new Backup and download it to your computer. Migration is complete.
 
-### Как вернуться к старой установке {#rollback}
+### How to return to the previous installation {#rollback}
 
-Если старый VPS сохранился, верни на него DNS-записи и обнови подписки в приложениях. В противном случае используй сохранённый архив и [полное восстановление Backup](backup.md#full-restore) на совместимой ОС. Полный Restore возвращает прежнюю конфигурацию, а не новую версию проекта.
+If you kept the old VPS, point the DNS records back to it and refresh subscriptions in the apps. Otherwise, use the saved archive and [full Backup Restore](backup.md#full-restore) on a compatible OS. Full Restore brings back the previous configuration, not the new project version.
 
-## Когда нужно обновляться {#when-update}
+## When should you update? {#when-update}
 
-Сначала прочитай [описание последнего релиза](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest). Если нужны только новые функции менеджера, достаточно скачать актуальный скрипт и открыть нужный пункт меню.
+Read the [latest release notes](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest) first. If you only need new manager features, download the latest script and open the relevant menu option.
 
-- Для совместимой установки используй [Update](#why-no-update). Он обновляет компоненты старее проверенной версии, сохраняет более новый Xray и останавливается, если панель новее проверенной версии.
-- **nginx, ядро и системные пакеты:** обновляются средствами ОС. При включённой защите VPS обновления безопасности устанавливаются автоматически.
+- For compatible installations, use [Update](#why-no-update). It updates components older than the verified version, retains a newer Xray core and stops if the panel is newer than the verified version.
+- **nginx, the kernel and system packages:** update through the operating system. If VPS security is enabled, security updates are installed automatically.
 
-[Первый запуск](../start.md) · [Резервные копии и клиенты](backup.md) · [Все инструкции](index.md)
+[Getting started](../start.md) · [Backups and clients](backup.md) · [All guides](index.md)
 
-!!! note "Авторство и использование материалов"
+!!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
 
-    Копирование и распространение нашего материала разрешено на условиях GNU GPL-3.0-only с сохранением авторства и ссылки на оригинал.
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
 
-    **Первоисточник:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/)
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/](https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/)
 
-    [Условия использования материалов](../terms.md)
+    [Terms of use for project materials](../terms.md)
