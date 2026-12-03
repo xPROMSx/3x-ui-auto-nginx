@@ -50,7 +50,7 @@ def main():
                 project['theme']['language'] = 'en'
                 project['site_url'] = BASE + 'en/'
                 project['site_description'] = 'Install 3x-ui and Xray on your VPS, configure connections and manage your server'
-                project['copyright'] = project['copyright'].replace('Условия использования материалов', 'Terms of use')
+                project['copyright'] = project['copyright'].replace(BASE + 'terms/', BASE + 'en/terms/').replace('Условия использования материалов', 'Terms of use')
                 for palette, label in zip(project['theme']['palette'], ('Switch to dark mode', 'Switch to light mode')):
                     palette['toggle']['name'] = label
             text = 'project = ' + toml(project) + '\n'
