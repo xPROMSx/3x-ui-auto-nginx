@@ -222,6 +222,8 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 
 #### 4.4. 🌐 面向 CDN 的 VLESS + XHTTP
 
+> `Add an additional CDN-compatible XHTTP connection? [y/N]:`
+
 默认启用客户端与 Xray 之间的 VLESS ML-KEM-768 native 附加加密，并支持 Vision。客户端内核必须支持 VLESS Encryption；可在面板中关闭加密。
 
 *附加连接 · 默认不安装（`N`）*

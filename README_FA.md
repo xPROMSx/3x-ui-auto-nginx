@@ -222,6 +222,8 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 
 #### 4.4. 🌐 VLESS + XHTTP برای CDN
 
+> `Add an additional CDN-compatible XHTTP connection? [y/N]:`
+
 رمزنگاری اضافی VLESS ML-KEM-768 native بین کلاینت و Xray به‌طور پیش‌فرض فعال است و از Vision پشتیبانی می‌کند. هستهٔ کلاینت باید از VLESS Encryption پشتیبانی کند؛ می‌توان آن را در پنل غیرفعال کرد.
 
 *اتصال اضافی · به‌صورت پیش‌فرض نصب نمی‌شود (`N`)*

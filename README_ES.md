@@ -222,6 +222,8 @@ El instalador crea la conexión del servidor, pero no genera clientes AmneziaWG 
 
 #### 4.4. 🌐 VLESS + XHTTP para CDN
 
+> `Add an additional CDN-compatible XHTTP connection? [y/N]:`
+
 Por defecto se activa el cifrado adicional VLESS ML-KEM-768 native entre el cliente y Xray, compatible con Vision. El núcleo del cliente debe admitir VLESS Encryption; se puede desactivar en el panel.
 
 *Conexión adicional · No se instala por defecto (`N`)*

@@ -222,6 +222,8 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 
 #### 4.4. 🌐 VLESS + XHTTP لشبكات CDN
 
+> `Add an additional CDN-compatible XHTTP connection? [y/N]:`
+
 يُفعّل افتراضيًا تشفير VLESS ML-KEM-768 native الإضافي بين العميل وXray مع دعم Vision. يجب أن تدعم نواة العميل VLESS Encryption؛ ويمكن تعطيله من اللوحة.
 
 *اتصال إضافي · لا يُثبّت افتراضيًا (`N`)*

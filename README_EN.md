@@ -200,11 +200,13 @@ AmneziaWG 3.1 uses UDP/8443. The UFW rule is added automatically. Create a separ
 
 #### 4.4. 🌐 VLESS + XHTTP for CDN
 
+> `Add an additional CDN-compatible XHTTP connection? [y/N]:`
+
 Additional VLESS ML-KEM-768 native encryption is enabled by default between the client and Xray, with Vision support. The client core must support VLESS Encryption; encryption can be disabled in the panel.
 
 *Optional connection · Not installed by default (`N`)*
 
-A separate VLESS connection with XHTTP in packet-up mode is prepared for CDN use. It is created disabled in the 3x-ui panel.
+A separate VLESS connection with XHTTP in packet-up mode is prepared for CDN use. It is created disabled in the 3X-UI panel.
 
 It uses the existing HTTPS panel domain, so no additional domain or certificate is needed. Once enabled, it can also be used directly, without a CDN.
 

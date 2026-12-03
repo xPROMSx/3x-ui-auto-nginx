@@ -222,6 +222,8 @@ Kurulum aracı sunucu bağlantısını oluşturur; AmneziaWG istemcilerini otoma
 
 #### 4.4. 🌐 CDN için VLESS + XHTTP
 
+> `Add an additional CDN-compatible XHTTP connection? [y/N]:`
+
 İstemci ile Xray arasında ek VLESS ML-KEM-768 native şifrelemesi varsayılan olarak etkindir ve Vision destekler. İstemci çekirdeği VLESS Encryption desteklemelidir; şifreleme panelden kapatılabilir.
 
 *Ek bağlantı · Varsayılan olarak kurulmaz (`N`)*
