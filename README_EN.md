@@ -2,11 +2,11 @@
 
 [🇷🇺 Русский](README.md) · 🇬🇧 **English** · [🇪🇬 العربية](README_AR.md) · [🇮🇷 فارسی](README_FA.md) · [🇨🇳 简体中文](README_ZH_CN.md) · [🇪🇸 Español](README_ES.md) · [🇹🇷 Türkçe](README_TR.md)
 
-<h1 align="center"><img src="assets/branding/logo.png" alt="3X-UI AUTO NGINX" width="300"></h1>
-
 <a id="automated-deployment-of-3x-ui--xray-core-on-your-own-vps"></a>
 
 <img src="docs-site/assets/readme/architecture-en.png" width="900" alt="3X-UI AUTO NGINX. Ready-to-use proxy server on your VPS">
+
+<h1 align="center">3X-UI AUTO NGINX</h1>
 
 <h2>Automated 3x-ui and Xray installation on your VPS with nginx</h2>
 

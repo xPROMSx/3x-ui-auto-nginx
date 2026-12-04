@@ -2,12 +2,12 @@
 
 [🇷🇺 Русский](README.md) · [🇬🇧 English](README_EN.md) · [🇪🇬 العربية](README_AR.md) · [🇮🇷 فارسی](README_FA.md) · [🇨🇳 简体中文](README_ZH_CN.md) · [🇪🇸 Español](README_ES.md) · 🇹🇷 **Türkçe**
 
-<h1 align="center"><img src="assets/branding/logo.png" alt="3X-UI AUTO NGINX" width="300"></h1>
-
 <a id="automated-deployment-of-3x-ui--xray-core-on-your-own-vps"></a>
 <a id="kendi-vps-sunucunuzda-otomatik-3x-ui--xray-core-kurulumu"></a>
 
 <img src="docs-site/assets/readme/architecture-en.png" width="900" alt="Kendi VPS sunucunuzda nginx ile otomatik 3x-ui ve Xray kurulumu">
+
+<h1 align="center">3X-UI AUTO NGINX</h1>
 
 <h2>Kendi VPS sunucunuzda nginx ile otomatik 3x-ui ve Xray kurulumu</h2>
 

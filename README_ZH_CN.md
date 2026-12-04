@@ -2,12 +2,12 @@
 
 [🇷🇺 Русский](README.md) · [🇬🇧 English](README_EN.md) · [🇪🇬 العربية](README_AR.md) · [🇮🇷 فارسی](README_FA.md) · 🇨🇳 **简体中文** · [🇪🇸 Español](README_ES.md) · [🇹🇷 Türkçe](README_TR.md)
 
-<h1 align="center"><img src="assets/branding/logo.png" alt="3X-UI AUTO NGINX" width="300"></h1>
-
 <a id="automated-deployment-of-3x-ui--xray-core-on-your-own-vps"></a>
 <a id="在自己的-vps-上自动部署-3x-ui--xray-core"></a>
 
 <img src="docs-site/assets/readme/architecture-en.png" width="900" alt="使用 nginx 在自己的 VPS 上自动安装 3x-ui 和 Xray">
+
+<h1 align="center">3X-UI AUTO NGINX</h1>
 
 <h2>使用 nginx 在自己的 VPS 上自动安装 3x-ui 和 Xray</h2>
 
