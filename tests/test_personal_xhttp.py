@@ -326,7 +326,7 @@ CD_COUNT=0
         self.assertIn("3X-UI AUTO NGINX", function("ui_header"))
         self.assertNotIn("X-UI-PRO", result.stdout.upper())
         self.assertNotIn("X-UI Secure Panel", SOURCE)
-        helpers = '\n'.join(re.findall(r'^msg_\w+\(\).*$', SOURCE, re.M)) + '\n' + function('ui_frame')
+        helpers = '\n'.join(re.findall(r'^msg_\w+\(\).*$', SOURCE, re.M))
         script = helpers + '\n' + function("valid_hostname") + '\n' + function("validate_domains") + '\nvalidate_domains\nprintf "%s|%s" "$domain" "$reality_domain"\n'
         for provided in (False, True):
             with self.subTest(cli_domains=provided):
