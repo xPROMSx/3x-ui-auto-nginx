@@ -9,7 +9,11 @@
 
 <h1 align="center">3X-UI AUTO NGINX</h1>
 
-<h2>使用 nginx 在自己的 VPS 上自动安装 3x-ui 和 Xray</h2>
+<a id="使用-nginx-在自己的-vps-上自动安装-3x-ui-和-xray"></a>
+
+<h2>在自己的 VPS 上自动安装 3x-ui 和 Xray-core</h2>
+
+<p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
 
 [![安装](https://img.shields.io/badge/%E5%AE%89%E8%A3%85-F57833?style=for-the-badge)](#installation)
 [![更新](https://img.shields.io/badge/%E6%9B%B4%E6%96%B0-356FA8?style=for-the-badge)](#installation-vs-update)

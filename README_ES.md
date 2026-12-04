@@ -9,7 +9,11 @@
 
 <h1 align="center">3X-UI AUTO NGINX</h1>
 
-<h2>Instalación automática de 3x-ui y Xray en tu VPS con nginx</h2>
+<a id="instalación-automática-de-3x-ui-y-xray-en-tu-vps-con-nginx"></a>
+
+<h2>Instalación automática de 3x-ui y Xray-core en tu VPS</h2>
+
+<p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
 
 [![Instalar](https://img.shields.io/badge/Instalar-F57833?style=for-the-badge)](#installation)
 [![Actualizar](https://img.shields.io/badge/Actualizar-356FA8?style=for-the-badge)](#installation-vs-update)

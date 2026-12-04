@@ -9,7 +9,11 @@
 
 <h1 align="center">3X-UI AUTO NGINX</h1>
 
-<h2>Kendi VPS sunucunuzda nginx ile otomatik 3x-ui ve Xray kurulumu</h2>
+<a id="kendi-vps-sunucunuzda-nginx-ile-otomatik-3x-ui-ve-xray-kurulumu"></a>
+
+<h2>Kendi VPS sunucunuzda otomatik 3x-ui ve Xray-core kurulumu</h2>
+
+<p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
 
 [![Kurulum](https://img.shields.io/badge/Kurulum-F57833?style=for-the-badge)](#installation)
 [![Güncelleme](https://img.shields.io/badge/G%C3%BCncelleme-356FA8?style=for-the-badge)](#installation-vs-update)
