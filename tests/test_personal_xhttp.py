@@ -247,6 +247,8 @@ main
                 for row in collection.values():
                     for key in ('settings','stream_settings','sniffing'):
                         row[key] = json.loads(row[key])
+            for name in ('reality', 'xhttp', 'hysteria2'):
+                previous[name]['sniffing']['routeOnly'] = True
             self.assertEqual(current, previous)
             for row in hosts + old_hosts:
                 if group_id: self.assertRegex(row.pop('group_id'), '^[a-z0-9]{16}$')
@@ -324,7 +326,7 @@ CD_COUNT=0
         self.assertIn("3X-UI AUTO NGINX", function("ui_header"))
         self.assertNotIn("X-UI-PRO", result.stdout.upper())
         self.assertNotIn("X-UI Secure Panel", SOURCE)
-        helpers = '\n'.join(re.findall(r'^msg_\w+\(\).*$', SOURCE, re.M))
+        helpers = '\n'.join(re.findall(r'^msg_\w+\(\).*$', SOURCE, re.M)) + '\n' + function('ui_frame')
         script = helpers + '\n' + function("valid_hostname") + '\n' + function("validate_domains") + '\nvalidate_domains\nprintf "%s|%s" "$domain" "$reality_domain"\n'
         for provided in (False, True):
             with self.subTest(cli_domains=provided):
@@ -408,7 +410,7 @@ printf 'CPU_STATE|%s|%s\n' "$CPU_SUPPORT_LEVEL" "$CPU_SUPPORT_TEXT"
             "select_security", "select_vision", "select_client", "select_xhttp_cdn","preflight_xhttp_cdn","preflight_cover_sites","preflight_integrated_features", "select_amneziawg", "preflight_amneziawg", "preflight_panel_release", "make_port", "select_adguard", "cleanup_adguard", "validate_domains", "clean_previous_install", "install_packages", "setup_firewall", "get_server_ip",
             "get_ssl_certs", "install_panel", "configure_nginx", "configure_xui_db", "install_clash_sub",
             "install_fake_site", "install_diagnostics", "tune_system", "install_backup_tool", "setup_certificate_renewal", "setup_acme_http", "confirm_destructive_reinstall", "write_managed_state",
-        )) + r'''
+        )) + "\nui_frame() { printf '%s\\n' '============================================================'; }\n" + r'''
 systemctl() { echo "systemctl $*" >> "$SUMMARY_LOG"; [[ "$*" == 'is-enabled --quiet x-ui' ]]; }
 x-ui() { echo "x-ui $*" >> "$SUMMARY_LOG"; [[ "$*" == restart ]]; }
 ufw() {
@@ -732,22 +734,30 @@ sleep() { :; }
                     self.assertEqual("final-success" in result.stdout, not bool(failure))
 
     def test_inbound_and_sniffing(self):
+        expected_roles = {
+            "reality": ("vless", True), "ws": ("vless", False),
+            "xhttp": ("vless", True), "trojan-grpc": ("trojan", False),
+            "hysteria2": ("hysteria", True),
+        }
+        for choice, names in (("n", {"reality", "xhttp", "hysteria2"}),
+                              ("y", set(expected_roles))):
+            with self.subTest(ws_grpc=choice):
+                rows = inbounds(INSTALL_WS_GRPC=choice)
+                self.assertEqual(set(rows), names)
+                self.assertEqual({name: row["protocol"] for name, row in rows.items()}, {
+                    name: expected_roles[name][0] for name in names
+                })
+                for name, row in rows.items():
+                    json.loads(row["settings"])
+                    json.loads(row["stream_settings"])
+                    self.assertEqual(json.loads(row["sniffing"]), {
+                        "enabled": True, "destOverride": ["http", "tls", "quic", "fakedns"],
+                        "metadataOnly": False, "routeOnly": expected_roles[name][1],
+                    }, name)
         rows = inbounds()
-        self.assertEqual(set(rows), {"reality", "ws", "xhttp", "trojan-grpc", "hysteria2"})
         self.assertEqual(rows["reality"]["enable"], "1")
         self.assertEqual(rows["ws"]["enable"], "1")
         self.assertEqual(rows["trojan-grpc"]["enable"], "1")
-        self.assertEqual({name: row["protocol"] for name, row in rows.items()}, {
-            "reality": "vless", "ws": "vless", "xhttp": "vless",
-            "trojan-grpc": "trojan", "hysteria2": "hysteria",
-        })
-        for row in rows.values():
-            json.loads(row["settings"])
-            json.loads(row["stream_settings"])
-            self.assertEqual(json.loads(row["sniffing"]), {
-                "enabled": True, "destOverride": ["http", "tls", "quic", "fakedns"],
-                "metadataOnly": False, "routeOnly": False,
-            })
         xhttp = rows["xhttp"]
         self.assertEqual(xhttp["enable"], "1")
         self.assertEqual(xhttp["listen"], "/dev/shm/uds2023.sock,0666")
