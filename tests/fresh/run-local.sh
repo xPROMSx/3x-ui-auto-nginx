@@ -150,7 +150,7 @@ status=0
     while :; do
         active=0
         for group in "${groups[@]}"; do
-            if docker top "xui-local-$run_id-$group" -eo args 2>/dev/null | /bin/grep -q '[q]emu-system-x86_64'; then
+            if docker top "xui-local-$run_id-$group" -eo pid,args 2>/dev/null | /bin/grep -q '[q]emu-system-x86_64'; then
                 active=$((active+1))
             fi
         done

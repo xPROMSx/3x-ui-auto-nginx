@@ -48,18 +48,22 @@ case "$1" in /sys/fs/cgroup/cpu.max|/sys/fs/cgroup/memory.max) echo max;; *) exe
 case "$*" in *MemAvailable*) echo 31457280;; *) exec /usr/bin/awk "$@";; esac
 ''')
         self.executable('docker', '''#!/usr/bin/python3
-import os, pathlib, sys
+import hashlib, os, pathlib, sys
 args=sys.argv[1:]
 def log(s):
     with open(os.environ['DOCKER_EVENTS'],'a') as f: f.write(s+'\\n')
 if args[:2]==['image','inspect']:
-    print({'ubuntu:24.04':'base-tools','ubuntu:26.04':'base-ubuntu','debian:13':'base-debian'}.get(args[2],args[2])); sys.exit()
+    print({'ubuntu:24.04':'base-tools','ubuntu:26.04':os.environ.get('UBUNTU_IMAGE','base-ubuntu'),'debian:13':'base-debian'}.get(args[2],args[2])); sys.exit()
 if args[:2] in (['image','tag'], ['image','rm']): sys.exit()
+if args[0]=='top':
+    if args[-1]!='pid,args': sys.exit(1)
+    print('PID COMMAND\\n123 qemu-system-x86_64'); sys.exit()
 if args[0]=='build':
     iid=pathlib.Path(args[args.index('--iidfile')+1])
     distro=next((x for x in args if x.startswith('DISTRO=')),'tools')
     log('build '+distro)
-    iid.write_text('image-'+('base-debian' if distro.endswith('-debian') else 'base-ubuntu' if distro != 'tools' else 'tools'))
+    tools_suffix=hashlib.sha256((pathlib.Path(args[-1])/'tests/ci_retry.sh').read_bytes()).hexdigest()
+    iid.write_text('image-'+('base-debian' if distro.endswith('-debian') else 'base-ubuntu' if distro != 'tools' else 'tools-'+tools_suffix))
     sys.exit()
 if args[0]=='create':
     print(args[1]); sys.exit()
@@ -111,6 +115,7 @@ raise SystemExit('unexpected docker invocation')
         for group in ('positive', 'agh', 'debian'):
             self.assertIn(group+': PASS', first.stdout)
         self.assertIn('negative: FAIL', first.stdout)
+        self.assertIn('Observed simultaneous VMs (1s samples): 4', first.stdout)
         events = [line.split() for line in (self.root/'events').read_text().splitlines()]
         starts = [int(t) for _, event, t in events if event == 'start']
         ends = [int(t) for _, event, t in events if event == 'end']
@@ -126,12 +131,22 @@ raise SystemExit('unexpected docker invocation')
         self.assertIn('Initramfs cache: HIT', second.stdout)
         self.assertIn('positive rootfs cache: HIT', second.stdout)
         self.assertNotIn('debian:', second.stdout)
+        changed_base = self.run_matrix('positive', UBUNTU_IMAGE='new-base')
+        self.assertEqual(changed_base.returncode, 0, changed_base.stdout+changed_base.stderr)
+        self.assertIn('positive rootfs cache: MISS', changed_base.stdout)
         self.write('tests/fresh/Dockerfile', 'ARG DISTRO\nFROM ${DISTRO}\n# changed input\n')
         self.commit()
         third = self.run_matrix('positive')
         self.assertEqual(third.returncode, 0, third.stdout+third.stderr)
         self.assertIn('positive rootfs cache: MISS', third.stdout)
         self.assertIn('Tools cache: HIT', third.stdout)
+        self.write('tests/ci_retry.sh', '# changed retry input\n')
+        self.commit()
+        fourth = self.run_matrix('positive')
+        self.assertEqual(fourth.returncode, 0, fourth.stdout+fourth.stderr)
+        self.assertIn('Tools cache: MISS', fourth.stdout)
+        self.assertIn('Initramfs cache: MISS', fourth.stdout)
+        self.assertIn('positive rootfs cache: MISS', fourth.stdout)
 
     def test_failed_export_does_not_publish_or_stop_other_groups(self):
         result = self.run_matrix('--all', FAIL_DEBIAN='1')
