@@ -54,11 +54,12 @@ def log(s):
     with open(os.environ['DOCKER_EVENTS'],'a') as f: f.write(s+'\\n')
 if args[:2]==['image','inspect']:
     print({'ubuntu:24.04':'base-tools','ubuntu:26.04':'base-ubuntu','debian:13':'base-debian'}.get(args[2],args[2])); sys.exit()
+if args[:2] in (['image','tag'], ['image','rm']): sys.exit()
 if args[0]=='build':
     iid=pathlib.Path(args[args.index('--iidfile')+1])
     distro=next((x for x in args if x.startswith('DISTRO=')),'tools')
     log('build '+distro)
-    iid.write_text('image-'+distro.replace('DISTRO=',''))
+    iid.write_text('image-'+('base-debian' if distro.endswith('-debian') else 'base-ubuntu' if distro != 'tools' else 'tools'))
     sys.exit()
 if args[0]=='create':
     print(args[1]); sys.exit()

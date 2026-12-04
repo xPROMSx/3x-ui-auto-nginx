@@ -59,8 +59,10 @@ cache_started=$SECONDS
     else
         echo 'Tools cache: MISS'
         tmp=$(mktemp -d "$cache/tools.XXXXXX")
-        trap 'rm -rf "$tmp"' EXIT
-        sed "1c FROM $tools_base" "$source_dir/tests/systemd/tools.Dockerfile" > "$tmp/Dockerfile"
+        base_tag="xui-local-base:$run_id-tools"
+        trap 'docker image rm "$base_tag" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+        docker image tag "$tools_base" "$base_tag"
+        sed "1c FROM $base_tag" "$source_dir/tests/systemd/tools.Dockerfile" > "$tmp/Dockerfile"
         timeout 8m docker build "${secret[@]}" --pull=false --iidfile "$tmp/id" -f "$tmp/Dockerfile" "$source_dir" >&2
         test -s "$tmp/id"
         mv -f "$tmp/id" "$idfile"
@@ -111,7 +113,7 @@ for metric in /proc/pressure/{cpu,memory,io} /sys/fs/cgroup/memory.events; do
 done
 
 run_group() {
-    local group=$1 distro=ubuntu:26.04 base key rootfs tmp cid image preparation=$SECONDS
+    local group=$1 distro=ubuntu:26.04 base key rootfs tmp cid image base_tag preparation=$SECONDS
     [[ $group != debian ]] || distro=debian:13
     base=$(base_id "$distro")
     key=$( { key_for "$source_dir/tests/fresh/Dockerfile" "$source_dir/tests/ci_retry.sh"; printf '%s\n%s\n' "$base" "$distro"; } | sha256sum | cut -d' ' -f1)
@@ -124,8 +126,10 @@ run_group() {
             echo "$group rootfs cache: MISS"
             tmp=$(mktemp -d "$cache/rootfs.XXXXXX")
             cid=
-            trap '[[ -z $cid ]] || docker rm -f "$cid" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
-            timeout 8m docker build "${secret[@]}" --pull=false --build-arg "DISTRO=$base" --iidfile "$tmp/id" -f "$source_dir/tests/fresh/Dockerfile" "$source_dir" >&2
+            base_tag="xui-local-base:$run_id-$group"
+            trap '[[ -z $cid ]] || docker rm -f "$cid" >/dev/null 2>&1 || true; docker image rm "$base_tag" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+            docker image tag "$base" "$base_tag"
+            timeout 8m docker build "${secret[@]}" --pull=false --build-arg "DISTRO=$base_tag" --iidfile "$tmp/id" -f "$source_dir/tests/fresh/Dockerfile" "$source_dir" >&2
             image=$(cat "$tmp/id")
             cid=$(docker create "$image")
             docker export "$cid" -o "$tmp/rootfs.tar"
