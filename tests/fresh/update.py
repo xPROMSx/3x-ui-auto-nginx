@@ -986,13 +986,15 @@ def project_update():
     agh_yaml = (agh/'AdGuardHome.yaml').read_bytes()
     marker = agh/'data/project-update.fixture'
     marker.write_bytes(b'preserved AGH data')
+    agh_unit = Path('/etc/systemd/system/AdGuardHome.service').read_bytes()
+    # Backup quiesces/restarts AGH for a consistent snapshot; preserve service state, not its PID.
     agh_service = {key:checks.run('systemctl','show','AdGuardHome','-p',key,'--value')
-                   for key in ('MainPID','ActiveState','UnitFileState')}
+                   for key in ('ActiveState','UnitFileState')}
     # Clear the fixture's earlier successful response before forcing upstream failure.
     state = json.loads((agh/'managed.json').read_text())
     auth = base64.b64encode(('admin:'+checks.test_credentials()['adguard']).encode()).decode()
     request = urllib.request.Request(f'http://127.0.0.1:{state["web_port"]}/control/cache_clear',
-                                     data=b'',headers={'Authorization':'Basic '+auth})
+                                     data=b'{}',headers={'Authorization':'Basic '+auth,'Content-Type':'application/json'})
     with urllib.request.urlopen(request,timeout=10) as response:
         assert response.status == 200
     before = json.loads(STATE.read_bytes())
@@ -1104,6 +1106,7 @@ def project_update():
     assert {name:(agh/name).read_bytes() for name in agh_before} == agh_before
     assert checks.adguard_state() == agh_user and marker.read_bytes() == b'preserved AGH data'
     assert (agh/'AdGuardHome.yaml').read_bytes() == agh_yaml
+    assert Path('/etc/systemd/system/AdGuardHome.service').read_bytes() == agh_unit
     assert {key:checks.run('systemctl','show','AdGuardHome','-p',key,'--value') for key in agh_service} == agh_service
     assert 'Сохраняется установленный Xray' not in output
     assert 'Обновление 3x-ui и Xray' not in output

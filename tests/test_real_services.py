@@ -365,6 +365,8 @@ location / {{ return 404; }} }}\n'''
                     self.assertIn(b'src="login.', login)
                     client, jar = self.register_doh_client()
                     self.doh_matrix(client, jar)
+                    status, _, _ = self.request('/'+self.prefix+'/control/cache_clear', b'{}', ('-H','Content-Type: application/json','-b',jar))
+                    self.assertEqual(status,200)
                     for rcode in (2, 5):
                         self.upstream_rcode = rcode
                         self.upstream_requests.clear()
@@ -378,6 +380,16 @@ location / {{ return 404; }} }}\n'''
                         self.assertEqual(self.request('/'+self.prefix+'/control/status', options=('-b',jar))[0], 200)
                 finally:
                     stop(process)
+                if version == 'v1.0.1':
+                    # Full Fresh must seed a real .79 fixture with initial schema 34,
+                    # rather than feed .79 the schema 35 written by v1.0.1.
+                    legacy = subprocess.run([self.agh,'-c',self.config,'-w',self.work,'--check-config'],
+                                            capture_output=True,timeout=15)
+                    self.assertNotEqual(legacy.returncode,0)
+                    self.assertRegex(self.config.read_text(), r'(?m)^schema_version: 35$')
+                    self.config.write_text(original_config)
+                    subprocess.run([self.agh,'-c',self.config,'-w',self.work,'--check-config'],
+                                   check=True,capture_output=True,timeout=15)
                 self.upstream_rcode = 0
 
     def test_adguard_bad_config_and_listener_contract(self):

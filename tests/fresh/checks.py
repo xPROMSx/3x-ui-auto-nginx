@@ -1177,6 +1177,17 @@ def _native_agh_update():
         for name in ('AdGuardHome','AdGuardHome.sig'):
             (agh/name).write_bytes(archive.extractfile('./AdGuardHome/'+name).read())
     (agh/'AdGuardHome').chmod(0o755)
+    # Build the historical fixture from the existing initial schema-34 template.
+    # v1.0.1 writes schema 35, which the official .79 cannot read. This is
+    # fixture preparation, not a downgrade/migration of an installed server.
+    from string import Template
+    yaml = (agh/'AdGuardHome.yaml').read_text()
+    password_hash = re.search(r"(?m)^ +password: ['\"]?(\$2[aby]\$12\$[./A-Za-z0-9]{53})['\"]?\s*$", yaml)[1]
+    template = re.search(r'cat > /opt/AdGuardHome/AdGuardHome.yaml <<EOFAGH\n(.*?)\nEOFAGH',
+                         (ROOT/'x-ui-latest.sh').read_text(), re.S)[1]
+    ports = json.loads(metadata.read_text())
+    (agh/'AdGuardHome.yaml').write_text(Template(template).substitute(
+        AGH_WEB_PORT=ports['web_port'], AGH_DNS_PORT=ports['dns_port'], hash=password_hash)+'\n')
     assert digest(agh/'AdGuardHome')=='7e247573e63ce771a5925d16ca4ca9344e6e888673244289dc302f0fdfdfbf4e'
     (agh/'AdGuardHome-public.gpg').unlink()
     state=json.loads(metadata.read_text());state['version']='v0.107.79';state.pop('updates_enabled',None)
