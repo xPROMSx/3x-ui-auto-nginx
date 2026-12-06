@@ -320,6 +320,9 @@ def adguard_state(rewrite=None):
         return json.loads(data) if data else None
     if rewrite is not None:request('rewrite/add',rewrite)
     dns=request('dns_info')
+    # The .79/.80 API spells load balancing as an empty string; 1.0.1 names it.
+    if dns.get('upstream_mode') == '':
+        dns['upstream_mode'] = 'load_balance'
     return {'upstreams':{k:dns[k] for k in ('upstream_dns','bootstrap_dns','fallback_dns','upstream_mode') if k in dns},
             'rewrites':request('rewrite/list')}
 

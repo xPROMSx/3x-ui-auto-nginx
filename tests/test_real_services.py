@@ -370,6 +370,9 @@ location / {{ return 404; }} }}\n'''
                     self.assertEqual(status,200)
                     self.assertEqual(json.loads(rewrites),saved_rewrites)
                     self.doh_matrix(client, jar)
+                    status, info, _ = self.request('/'+self.prefix+'/control/dns_info', options=('-b',jar))
+                    self.assertEqual(status,200)
+                    upstreams = {key:json.loads(info)[key] for key in ('upstream_dns','bootstrap_dns','fallback_dns','upstream_mode')}
                     status, _, _ = self.request('/'+self.prefix+'/control/cache_clear', b'{}', ('-H','Content-Type: application/json','-b',jar))
                     self.assertEqual(status,200)
                     for rcode in (2, 5):
@@ -392,9 +395,28 @@ location / {{ return 404; }} }}\n'''
                                             capture_output=True,timeout=15)
                     self.assertNotEqual(legacy.returncode,0)
                     self.assertRegex(self.config.read_text(), r'(?m)^schema_version: 35$')
-                    self.config.write_text(original_config)
+                    seeded = re.sub(r'  upstream_dns:\n.*?(?=  trusted_proxies:)',
+                        ''.join('  '+key+': '+json.dumps(value)+'\n' for key,value in upstreams.items()),
+                        original_config, flags=re.S)
+                    self.config.write_text(seeded)
                     subprocess.run([self.agh,'-c',self.config,'-w',self.work,'--check-config'],
                                    check=True,capture_output=True,timeout=15)
+                    shutil.copyfile(self.agh,self.work/'AdGuardHome')
+                    legacy_process = self.start_agh()
+                    try:
+                        _, legacy_jar = self.register_doh_client()
+                        status, info, _ = self.request('/'+self.prefix+'/control/dns_info', options=('-b',legacy_jar))
+                        self.assertEqual(status,200)
+                        restored_upstreams = {key:json.loads(info)[key] for key in upstreams}
+                        # Vendor's documented legacy API alias for load_balance.
+                        if restored_upstreams['upstream_mode'] == '':
+                            restored_upstreams['upstream_mode'] = 'load_balance'
+                        self.assertEqual(restored_upstreams,upstreams)
+                        status, info, _ = self.request('/'+self.prefix+'/control/rewrite/list', options=('-b',legacy_jar))
+                        self.assertEqual(status,200)
+                        self.assertEqual(json.loads(info),saved_rewrites)
+                    finally:
+                        stop(legacy_process)
                 self.upstream_rcode = 0
 
     def test_adguard_bad_config_and_listener_contract(self):
