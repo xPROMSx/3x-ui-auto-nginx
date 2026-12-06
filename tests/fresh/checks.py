@@ -503,7 +503,13 @@ def installed(cold=False, restored=False):
     baseline=root/'backup-adguard.private.json'
     if baseline.exists():
         saved=json.loads(baseline.read_text())
-        assert adguard_state()==saved,'AGH upstream/rewrite settings changed after Backup or reboot'
+        current=adguard_state()
+        assert current['upstreams'].get('upstream_dns')==saved['upstreams'].get('upstream_dns'), 'AGH upstream_dns changed after Backup or reboot'
+        assert current['upstreams'].get('bootstrap_dns')==saved['upstreams'].get('bootstrap_dns'), 'AGH bootstrap_dns changed after Backup or reboot'
+        assert current['upstreams'].get('fallback_dns')==saved['upstreams'].get('fallback_dns'), 'AGH fallback_dns changed after Backup or reboot'
+        assert current['upstreams'].get('upstream_mode')==saved['upstreams'].get('upstream_mode'), 'AGH upstream_mode changed after Backup or reboot'
+        assert current['rewrites']==saved['rewrites'], 'AGH rewrites changed after Backup or reboot'
+        assert current==saved, 'AGH DNS state fields changed after Backup or reboot'
         rewrite=next(r for r in saved['rewrites'] if r['domain'].startswith('backup-persist-'))
         question=b''.join(bytes([len(label)])+label.encode() for label in rewrite['domain'].split('.'))+b'\0'+struct.pack('!HH',1,1)
         packet=ident+struct.pack('!5H',0x100,1,0,0,0)+question
