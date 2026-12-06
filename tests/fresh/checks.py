@@ -323,6 +323,19 @@ def adguard_state(rewrite=None):
     return {'upstreams':{k:dns[k] for k in ('upstream_dns','bootstrap_dns','fallback_dns','upstream_mode') if k in dns},
             'rewrites':request('rewrite/list')}
 
+def fresh_agh_external_outage():
+    private = re.sub(r'\x1b\[[0-9;]*m', '', (ROOT/'installer.raw.log').read_text())
+    assert 'upstream/bootstrap' in private
+    assert not re.search(r'\[✓\] (?:DNS-over-HTTPS|AdGuard Home DoT) +Ready', private)
+    assert 'FAILED' not in private and 'AdGuard Home stage failed.' not in private
+    assert re.search(r'AdGuard Home: +https://', private)
+    assert re.search(r'Login: +admin\n +Password: +\S+', private)
+    run('systemctl','is-active','--quiet','AdGuardHome')
+    run('bash','-c','source /usr/local/lib/3x-ui-pro/managed-adguard.sh; agh_health && [[ $AGH_DNS_READY == no ]]')
+    adguard_state()  # Authenticated API remains usable during the outage.
+    return dict(local_health_and_admin=True, external_dns_warning=True, credentials_preserved=True)
+
+
 def cover_rate_limits(domains):
     connection=http.client.HTTPConnection('127.0.0.1',80,timeout=5,source_address=('127.0.0.42',0))
     path='/rate-limit-probe?fresh=1'
@@ -1129,7 +1142,7 @@ def _native_agh_update():
     os.environ.update(env)
     directory=ROOT/'agh-update-acceptance';directory.mkdir(mode=0o700)
     agh=Path('/opt/AdGuardHome');metadata=agh/'managed.json'
-    expected80=hashlib.sha256((agh/'AdGuardHome').read_bytes()).digest()
+    expected_updated=hashlib.sha256((agh/'AdGuardHome').read_bytes()).digest()
     def digest(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
     protected=['/usr/local/x-ui/x-ui','/usr/bin/x-ui','/usr/sbin/nginx','/usr/bin/certbot']
     # Native setEnable/restart regenerates this startup snapshot; component
@@ -1232,7 +1245,7 @@ def _native_agh_update():
             return None
         return json.loads(data) if data else None
     version=request('version.json',{'recheck_now':True})
-    assert version['new_version']=='v0.107.80' and version['can_autoupdate'] is True
+    assert version['new_version']=='v1.0.1' and version['can_autoupdate'] is True
     pid=int(run('systemctl','show','AdGuardHome','-p','MainPID','--value'))
     request('update',{})
     deadline=time.monotonic()+15
@@ -1241,9 +1254,9 @@ def _native_agh_update():
         except FileNotFoundError:
             assert Path('/proc',str(pid)).exists(),'Native updater process disappeared'
             image=b''  # The exe link can be absent during the exec transition.
-        if hashlib.sha256(image).digest()==expected80: break
+        if hashlib.sha256(image).digest()==expected_updated: break
         time.sleep(.05)
-    else: raise AssertionError('Native AGH updater did not exec official .80')
+    else: raise AssertionError('Native AGH updater did not exec official 1.0.1')
     private_command('signed-updated-health',['bash','-c',
         'source /usr/local/lib/3x-ui-pro/managed-adguard.sh; '
         'agh_config && agh_unit || exit 1; '
@@ -1257,7 +1270,7 @@ def _native_agh_update():
     # here. The final Restore consumer phase explicitly enables core roles and
     # performs the unchanged strict installed() check.
     assert core_flags()==restored_core_flags
-    assert request('status')['version']=='v0.107.80' and adguard_state()==user_state
+    assert request('status')['version']=='v1.0.1' and adguard_state()==user_state
     negative=directory/'signed-negative';negative.mkdir(mode=0o700)
     for name in ('AdGuardHome','AdGuardHome.sig','AdGuardHome-public.gpg'):
         shutil.copy2(agh/name,negative/name)
@@ -1276,12 +1289,12 @@ def _native_agh_update():
     updated_archive=Path((ROOT/'before-domains-archive').read_text())
     assert json.loads(run('bash','/usr/local/bin/x-ui-backup','inspect',str(updated_archive)))['adguard_home'] is True
     with tarfile.open(updated_archive) as saved:
-        assert json.load(saved.extractfile('meta.json'))['adguard_version']=='v0.107.80'
+        assert json.load(saved.extractfile('meta.json'))['adguard_version']=='v1.0.1'
     assert {path:digest(path) for path in protected}==unchanged
     return dict(historical_79_Backup_Restore_Change_Domains=True,enablement_idempotent_and_binary_unchanged=True,
                 stopped_service_and_autostart_preserved=True,
-                historical_archive_restores_disabled_updates=True,native_79_to_80_systemd_exec_and_signed_health=True,
-                updated_80_Backup_Restore_Change_Domains=True,unrelated_component_binaries_unchanged=True,
+                historical_archive_restores_disabled_updates=True,native_79_to_101_systemd_exec_and_signed_health=True,
+                updated_101_Backup_Restore_Change_Domains=True,unrelated_component_binaries_unchanged=True,
                 invalid_real_signature_and_binary_refused_before_execution=True)
 
 
