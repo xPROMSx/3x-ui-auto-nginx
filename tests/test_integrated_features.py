@@ -44,6 +44,17 @@ curl() {
             self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
             self.assertEqual(json.loads(result.stdout), baseline())
 
+    def test_domain_helper_receives_selected_warning_language(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory)/'managed.py').write_text('import os; print(os.environ.get("UI_LANG", "missing"))')
+            for language in ('en', 'ru'):
+                env = {k:v for k,v in os.environ.items() if k != 'UI_LANG'}
+                script = function('domains_tool')+'\nUI_LANG=$1; DOMAINS_STAGE=$2; PROJECT_SOURCE_SHA=fixture; domains_tool inspect'
+                result = subprocess.run(['bash','-eu','-c',script,'fixture',language,directory],
+                                        env=env,capture_output=True,text=True)
+                self.assertEqual(result.returncode,0,result.stderr)
+                self.assertEqual(result.stdout.strip(),language)
+
     def test_xhttp_cdn_prompt_defaults_languages_and_exact_parameters(self):
         cdn = helper('xhttp-cdn')
         for lang, prompt in (('en', 'Add an additional CDN-compatible XHTTP connection?'),

@@ -4352,7 +4352,7 @@ DOMAIN_CHECKS
 }
 
 domains_tool() {
-    /usr/bin/python3 -I "$DOMAINS_STAGE/managed.py" --checks "$DOMAINS_STAGE/checks.sh" \
+    UI_LANG="$UI_LANG" /usr/bin/python3 -I "$DOMAINS_STAGE/managed.py" --checks "$DOMAINS_STAGE/checks.sh" \
         --backup "$DOMAINS_STAGE/x-ui-backup.sh" --source "$PROJECT_SOURCE_SHA" "$@"
 }
 

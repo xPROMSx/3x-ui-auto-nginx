@@ -1143,6 +1143,7 @@ def _native_agh_update():
     directory=ROOT/'agh-update-acceptance';directory.mkdir(mode=0o700)
     agh=Path('/opt/AdGuardHome');metadata=agh/'managed.json'
     expected_updated=hashlib.sha256((agh/'AdGuardHome').read_bytes()).digest()
+    original_user_state=adguard_state()
     def digest(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
     protected=['/usr/local/x-ui/x-ui','/usr/bin/x-ui','/usr/sbin/nginx','/usr/bin/certbot']
     # Native setEnable/restart regenerates this startup snapshot; component
@@ -1186,8 +1187,14 @@ def _native_agh_update():
     template = re.search(r'cat > /opt/AdGuardHome/AdGuardHome.yaml <<EOFAGH\n(.*?)\nEOFAGH',
                          (ROOT/'x-ui-latest.sh').read_text(), re.S)[1]
     ports = json.loads(metadata.read_text())
-    (agh/'AdGuardHome.yaml').write_text(Template(template).substitute(
-        AGH_WEB_PORT=ports['web_port'], AGH_DNS_PORT=ports['dns_port'], hash=password_hash)+'\n')
+    fixture_config=Template(template).substitute(
+        AGH_WEB_PORT=ports['web_port'], AGH_DNS_PORT=ports['dns_port'], hash=password_hash)+'\n'
+    fixture_config=re.sub(r'  upstream_dns:\n.*?(?=  trusted_proxies:)',
+        ''.join('  '+key+': '+json.dumps(value)+'\n' for key,value in original_user_state['upstreams'].items()),
+        fixture_config, flags=re.S)
+    fixture_config=fixture_config.replace('filtering:\n',
+        'filtering:\n  rewrites: '+json.dumps(original_user_state['rewrites'])+'\n')
+    (agh/'AdGuardHome.yaml').write_text(fixture_config)
     assert digest(agh/'AdGuardHome')=='7e247573e63ce771a5925d16ca4ca9344e6e888673244289dc302f0fdfdfbf4e'
     (agh/'AdGuardHome-public.gpg').unlink()
     state=json.loads(metadata.read_text());state['version']='v0.107.79';state.pop('updates_enabled',None)
@@ -1208,6 +1215,7 @@ def _native_agh_update():
         Path(path).write_bytes((directory/Path(path).name).read_bytes());Path(path).chmod(mode)
     run('systemctl','daemon-reload');run('systemctl','start','AdGuardHome');installed()
     user_state=adguard_state()
+    assert user_state==original_user_state
     # A genuine old-helper Backup/Restore and Change Domains precede enablement.
     # Restore preserves later certificates as foreign state but restores the
     # old ownership manifest. Each independent scenario needs a fresh target;

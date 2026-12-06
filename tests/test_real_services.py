@@ -320,7 +320,9 @@ location / {{ return 404; }} }}\n'''
             connection.close()
 
     def test_local_health_survives_external_dns_failure_on_supported_versions(self):
-        original_config = self.config.read_text()
+        saved_rewrites = [dict(domain='preserved.example.test', answer='198.51.100.42', enabled=True)]
+        original_config = self.config.read_text().replace('filtering:\n',
+            'filtering:\n  rewrites: '+json.dumps(saved_rewrites)+'\n')
         nginx = None
         key = self.root/'adguard-key.asc'
         download('https://keys.openpgp.org/vks/v1/by-fingerprint/28645AC9776EC4C00BCE2AFC0FE641E7235E2EC6', key)
@@ -364,6 +366,9 @@ location / {{ return 404; }} }}\n'''
                     self.assertIn(b'<html', login)
                     self.assertIn(b'src="login.', login)
                     client, jar = self.register_doh_client()
+                    status, rewrites, _ = self.request('/'+self.prefix+'/control/rewrite/list', options=('-b',jar))
+                    self.assertEqual(status,200)
+                    self.assertEqual(json.loads(rewrites),saved_rewrites)
                     self.doh_matrix(client, jar)
                     status, _, _ = self.request('/'+self.prefix+'/control/cache_clear', b'{}', ('-H','Content-Type: application/json','-b',jar))
                     self.assertEqual(status,200)
