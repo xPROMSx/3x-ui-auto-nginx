@@ -9,7 +9,7 @@ Before installing VPS PREMIUM MANAGER or one of the standalone xPROMSx projects,
 
 ## 1. Choose and order a VPS
 
-A VPS (virtual private server) is a server you rent from a hosting provider. Your apps will run on it, and you can manage it remotely from your computer or phone.
+A VPS (virtual private server) is a virtual server you rent from a hosting provider. Your apps will run on it, and you can manage it remotely from your computer or phone.
 
 For VPS PREMIUM MANAGER, choose:
 
@@ -19,7 +19,7 @@ For VPS PREMIUM MANAGER, choose:
 | Operating system | Ubuntu 24.04 LTS or Ubuntu 26.04 LTS |
 | Architecture | amd64 (x86_64) |
 | Network address | Public IPv4 |
-| Access | SSH with administrator privileges |
+| Access | SSH access with the ability to obtain root privileges. |
 
 You need a clean Ubuntu installation with no third-party control panels or proxy apps already installed. Do not order shared web hosting or a preconfigured server with apps you do not need.
 
@@ -29,7 +29,7 @@ If you plan to use a standalone project, check its installation guide for suppor
 
 ## 2. Register one domain name
 
-A domain name is your address on the internet. For example:
+A domain name lets people reach your server through an easy-to-remember address instead of an IP address. For example:
 
 `example.com`
 
@@ -47,6 +47,18 @@ You can create subdomains under the domain you own. For example, if you register
 
 These are just examples. The subdomains you need depend on the apps you choose. You do not register or pay for each subdomain separately. Create them in your domain's DNS settings.
 
+### How many subdomains do you need?
+
+| What you're installing | Subdomains needed |
+|---|---:|
+| 3X-UI AUTO NGINX | 2 |
+| XRAY AUTO LITE | 1 or 2 |
+| Telegram Web Proxy Manager | 1 |
+| AUTO NGINX + Telegram Web Proxy Manager | 3 |
+| XRAY AUTO LITE + Telegram Web Proxy Manager | 2 or 3 |
+
+One registered domain is enough in every case. The additional addresses are subdomains of that domain. XRAY AUTO LITE needs one subdomain if you choose a single connection option, or two if you use both.
+
 ## 3. Point your subdomains to the VPS
 
 After ordering the VPS and registering your domain, connect them using DNS records.
@@ -62,6 +74,7 @@ Your hosting provider will give you a public IPv4 address. In the example below,
 | Type | Name | Value |
 |---|---|---|
 | A | panel | Your VPS IP |
+| A | app | Your VPS IP |
 | A | tg | Your VPS IP |
 
 Create only the records required by the apps you plan to use. In the Name field, you can usually enter just the subdomain label, such as `panel`. If your DNS provider requires the full name, enter `panel.example.com`.
@@ -105,11 +118,13 @@ Replace the example with your server's IP address. If your provider gave you the
 ssh ubuntu@YOUR_VPS_IP
 ```
 
-After connecting, run this command on the VPS to get administrator privileges:
+If you connected as a regular user with sudo privileges, run this command on the VPS to get root access:
 
 ```bash
 sudo -i
 ```
+
+If you connected directly as `root`, you do not need to run this command.
 
 If you prefer a graphical app, use Termius. Our [SSH key guide](ssh-keys.md) explains how to connect with Termius or PowerShell, create a key, and verify access to your server.
 

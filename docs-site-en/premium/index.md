@@ -126,7 +126,7 @@ In the private Telegram group, you can find guides and talk about real challenge
 1. [Subscribe through Tribute](https://web.tribute.tg/s/1fBI).
 2. Join the private Telegram group.
 3. Open the pinned "Getting started" section and follow the link to **VPM Assistant**.
-4. Copy the installation command from the bot. Connect to your VPS over SSH as `root` and run it.
+4. Copy the installation command from the bot. Connect to your VPS over SSH, obtain root privileges, and run the command.
 5. When the terminal asks for an activation code, get it from the bot and enter it in the terminal.
 6. After installation, run `vpm` to open the manager and choose the app you want to install.
 
@@ -135,7 +135,7 @@ In the private Telegram group, you can find guides and talk about real challenge
 To get started with Premium, you'll need a VPS with a clean installation of Ubuntu.
 
 - Ubuntu 24.04 LTS or 26.04 LTS on amd64 (x86_64).
-- SSH access as `root`.
+- SSH access with the ability to obtain root privileges.
 - One registered domain and the subdomains your apps need. You do not need to buy a separate domain for each app.
 - A Telegram account and an active Premium subscription.
 
