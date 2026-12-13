@@ -12,6 +12,7 @@ extra_css = ["stylesheets/extra.css"]
 nav = [
   { "Главная" = "index.md" },
   { "Первый запуск" = "start.md" },
+  { "VPS PREMIUM MANAGER" = "premium/index.md" },
   { "Поддержать проект" = "support/index.md" },
   { "Инструкции" = [
     { "Все инструкции" = "guides/index.md" },

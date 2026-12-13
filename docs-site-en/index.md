@@ -120,6 +120,21 @@ You do not need to work out how to integrate the panel, connections, certificate
 
 Both projects are free. [Compare their features and choose the right one for you](guides/xray-auto-lite.md#compare-projects).
 
+<div class="vpm-banner" markdown>
+
+<div markdown>
+
+:lucide-crown: VPS PREMIUM MANAGER
+{ .vpm-brand }
+
+Install and update 3X-UI AUTO NGINX, XRAY AUTO LITE, and Telegram Web Proxy Manager from one menu. Your subscription includes guides and access to a private community.
+
+</div>
+
+[Explore Premium :lucide-arrow-right:](premium/index.md){ .md-button }
+
+</div>
+
 ## Enhanced VPS security {#vps-security}
 
 <small class="landing-section-note">Optional configuration · Recommended for your first installation</small>

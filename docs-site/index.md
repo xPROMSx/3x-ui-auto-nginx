@@ -120,6 +120,21 @@ hide:
 
 Оба проекта бесплатны. [Сравнить возможности и выбрать свой вариант](guides/xray-auto-lite.md#compare-projects).
 
+<div class="vpm-banner" markdown>
+
+<div markdown>
+
+:lucide-crown: VPS PREMIUM MANAGER
+{ .vpm-brand }
+
+Устанавливай и обновляй 3X-UI AUTO NGINX, XRAY AUTO LITE и Telegram Web Proxy Manager через одно меню. В подписку входят инструкции и закрытое сообщество.
+
+</div>
+
+[Узнать о Premium :lucide-arrow-right:](premium/index.md){ .md-button }
+
+</div>
+
 ## Расширенная безопасность VPS {#vps-security}
 
 <small class="landing-section-note">Необязательная настройка · Рекомендована при первом запуске</small>

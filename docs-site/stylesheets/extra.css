@@ -225,3 +225,72 @@ body:has(.landing-hero) .md-grid { max-width: 77rem; }
 /* The language control is part of the page, so instant navigation updates it. */
 .language-switch { text-align: right; font-weight: 700; }
 .language-switch a { padding: .35em; }
+
+/* VPS PREMIUM MANAGER */
+.md-typeset :is(.vpm-hero, .vpm-banner) {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: #191a1e;
+  color: #e1e2e6;
+  border: 1px solid #43444a;
+  border-radius: .9rem;
+  padding: clamp(1rem, 3vw, 2.4rem);
+}
+.md-typeset .vpm-banner {
+  margin: 1.5rem 0;
+  padding: 1.2rem 1.5rem;
+  justify-content: space-between;
+}
+.md-typeset .vpm-brand {
+  color: #dbbd82;
+  font-size: .72rem;
+  font-weight: 750;
+  letter-spacing: .09em;
+}
+.md-typeset .vpm-brand .twemoji { margin-right: .35rem; }
+.md-typeset :is(.vpm-hero, .vpm-banner) p:first-child { margin-top: 0; }
+.md-typeset :is(.vpm-hero, .vpm-banner) p:last-child { margin-bottom: 0; }
+.md-typeset .vpm-banner > p { flex: none; margin: 0; }
+.md-typeset .vpm-hero > p { flex: 0 0 35%; margin: 0; }
+.md-typeset .vpm-hero h1 {
+  color: white;
+  font-size: clamp(1.55rem, 4vw, 2.65rem);
+  max-width: 15ch;
+  text-wrap: balance;
+  font-weight: 790;
+  line-height: 1.1;
+  letter-spacing: -.03em;
+  margin: 1rem 0;
+}
+.md-typeset :is(.vpm-hero, .vpm-banner) .md-button {
+  padding: .55em 1em;
+  border: 1px solid #e5c68e;
+  background: #e5c68e;
+  color: #191a1e;
+  border-radius: .45rem;
+  text-align: center;
+}
+.md-typeset .vpm-hero .md-button + .md-button {
+  background: transparent;
+  color: white;
+  border-color: #888991;
+}
+.md-typeset .vpm-hero div > p:last-child { display: flex; gap: .6rem; flex-wrap: wrap; }
+.md-typeset :is(.vpm-hero, .vpm-banner) .md-button:hover { background: white; color: #191a1e; }
+.md-typeset :is(.vpm-hero, .vpm-banner) .md-button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 4px;
+}
+.md-typeset .vpm-profiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.md-typeset .grid.vpm-profiles > ul > li { border-radius: .7rem; padding: 1rem; }
+.md-typeset .vpm-profiles .twemoji { color: #906825; font-size: 1.25rem; }
+[data-md-color-scheme="slate"] .vpm-profiles .twemoji { color: #dbbd82; }
+
+@media (max-width: 45em) {
+  .md-typeset :is(.vpm-hero, .vpm-banner) { flex-direction: column; align-items: start; }
+  .md-typeset .vpm-hero > p { display: none; }
+  .md-typeset .vpm-profiles { grid-template-columns: 1fr; }
+  .md-typeset .vpm-hero .md-button { width: 100%; }
+  .md-typeset:has(.vpm-hero) table:not([class]) :is(th, td) { padding: .65em .45em; }
+}
