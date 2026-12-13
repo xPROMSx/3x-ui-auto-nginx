@@ -1,6 +1,6 @@
 ---
 title: "VPS PREMIUM MANAGER"
-description: "Compare three profiles for your VPS, check Ubuntu requirements, and learn how a subscription to VPS PREMIUM MANAGER by xPROMSx works."
+description: "Manage your VPS with one tool from xPROMSx. Explore Premium benefits, see what's planned, and check what you'll need to get started."
 hide:
   - navigation
   - toc
@@ -13,12 +13,19 @@ hide:
 :lucide-crown: VPS PREMIUM MANAGER
 { .vpm-brand }
 
-# Three projects. One manager.
+# A new level of VPS management.
 
-Install and update server software on your own VPS from a single menu in English or Russian.
+VPS PREMIUM MANAGER brings 3X-UI AUTO NGINX, XRAY AUTO LITE, and Telegram Web Proxy Manager together in one evolving ecosystem.
 
-[What's included](#included){ .md-button }
-[Subscription details](#subscription){ .md-button }
+One subscription gives you access to Premium features, major updates, and a private community.
+
+- Exclusive Premium features
+- Get major updates first
+- Help shape the product
+- A private community, guides, and technical support
+
+[Premium benefits](#benefits){ .md-button }
+[How to join](#join){ .md-button }
 
 </div>
 
@@ -26,125 +33,178 @@ Install and update server software on your own VPS from a single menu in English
 
 </div>
 
-## Which profile fits your needs? {#profiles}
+## One ecosystem. Three technology foundations. {#foundations}
 
-<div class="grid cards vpm-profiles" markdown>
+<span id="profiles"></span>VPS PREMIUM MANAGER builds on three projects from xPROMSx. Each serves a different purpose, and together they form the foundation of one platform for managing your VPS.
+
+<div class="grid cards vpm-foundations" markdown>
 
 -   :lucide-panels-top-left:
 
     **3X-UI AUTO NGINX**
 
-    Manage connections in the 3X-UI web panel. This profile includes Xray, Nginx, AdGuard Home, and backup and restore tools.
+    The 3X-UI web panel, Xray, Nginx, backup tools, and AdGuard Home.
 
 -   :lucide-terminal:
 
     **XRAY AUTO LITE**
 
-    Configure Xray and Nginx in the terminal. This lightweight setup runs without a web panel or its database.
+    A lightweight Xray and Nginx setup you manage from the terminal without a web panel.
 
 -   :lucide-send:
 
     **Telegram Web Proxy Manager**
 
-    Run your own Telegram Web Proxy with Telemt, either on its own or alongside AUTO NGINX or LITE.
+    Your own Telegram Web Proxy powered by Telemt. Run it on its own or integrate it with a compatible setup.
 
 </div>
 
-Choose **one primary profile** per clean VPS. One subscription gives you access to all three.
+<div class="vpm-open" markdown>
 
-### Compare profiles
+**The standalone projects remain free and open source.** You can install [3X-UI AUTO NGINX](../start.md), [XRAY AUTO LITE](../guides/xray-auto-lite.md), and [Telegram Web Proxy Manager](../guides/telegram-web-proxy.md) without a subscription.
 
-| Goal | Profile | Interface |
-| --- | --- | --- |
-| Manage Xray clients in your browser | AUTO NGINX | Use the 3X-UI web panel |
-| Manage Xray over SSH | LITE | Use the terminal without a web panel |
-| Run a standalone Telegram proxy or add one to AUTO NGINX or LITE | TWPM | TWPM menu. No 3X-UI panel required |
+Premium adds a unified manager, exclusive features, early access to major updates, and a private community.
 
-## What's included in Premium {#included}
+</div>
 
-VPS PREMIUM MANAGER by xPROMSx runs directly on your server. After setup, type `vpm` in your VPS terminal to open the menu.
+## What Premium gives you {#benefits}
 
-- **Setup and maintenance.** Choose a language, install a profile, and manage its components.
-- **Updates.** See which version you have, check for updates, and install them from the menu.
-- **Telegram activation.** Activate the manager through the bot. The manager checks whether you still have access.
-- **Private community.** Browse guides and resources, ask questions, and suggest improvements.
+<div class="grid cards vpm-benefits" id="included" markdown>
 
-### What stays free?
+-   :lucide-terminal: **One manager**
 
-[3X-UI AUTO NGINX](../start.md), [XRAY AUTO LITE](../guides/xray-auto-lite.md), and [Telegram Web Proxy Manager](../guides/telegram-web-proxy.md) keep their standalone installers and existing features. A subscription gives you the shared management interface and access to the private community.
+    Run `vpm` on your VPS to install and manage components and check for updates. The menu is available in English and Russian.
 
-## Is your VPS compatible? {#requirements}
+-   :lucide-key-round: **One subscription**
 
-**Start with a clean VPS.** You can't install Premium over an existing setup or migrate your settings automatically.
+    Your subscription covers the entire VPS PREMIUM MANAGER ecosystem. You don't need separate plans for each project.
 
-- Ubuntu 24.04 LTS or Ubuntu 26.04 LTS on amd64 (x86_64).
-- SSH access as `root`.
-- Domains as required by your chosen profile.
-- A Telegram account, an active subscription, and private group membership for activation.
+-   :lucide-send: **Access through Telegram**
 
-## How to get started after launch {#start}
+    Use VPM Assistant, the official Telegram bot, to activate the manager and check your access.
+
+-   :lucide-arrow-up-circle: **Major updates**
+
+    Subscribers get first access to major updates and new Premium features.
+
+-   :lucide-messages-square: **A voice in development**
+
+    Share ideas, discuss new features, and help us decide what to improve first.
+
+</div>
+
+## Where Premium is headed {#roadmap}
+
+We're expanding what you can manage on your VPS and making it easier to work with individual components. Community feedback helps guide that work.
+
+<div class="vpm-roadmap" markdown>
+
+**On the roadmap** · These improvements are planned for future releases.
+
+1. **Independent component management.** We plan to let you install and remove 3X-UI AUTO NGINX, XRAY AUTO LITE, Telegram Web Proxy Manager, and AdGuard Home individually without rebuilding your VPS. Compatibility requirements will still apply.
+2. **Easier server cascades.** We want to simplify how you link multiple servers, including setups built on 3X-UI AUTO NGINX and XRAY AUTO LITE.
+3. **Guides and a knowledge base.** We plan to bring practical guides, tested configurations, and recommendations together in one place for community members.
+4. **Up-to-date settings.** We'll work with the community to find settings that fit different networks and clients as protocols and available technologies evolve.
+5. **Community-driven improvements.** We'll use your feedback and suggestions to develop new features and refine existing ones.
+
+</div>
+
+Subscribers help shape priorities. The project team makes the final decisions about what to build.
+
+## More than a manager. A private community. {#community}
+
+Premium includes access to a private Telegram community for VPS PREMIUM MANAGER users. Members can:
+
+- Browse practical guides and step-by-step instructions.
+- Discuss current configurations.
+- Find settings that work for different environments.
+- Share experiences and get technical support.
+- Discuss new features.
+- Suggest ways to improve the platform.
+
+## How to get started {#join}
+
+<span id="start"></span>Once subscriptions open, follow these steps to get started with VPS PREMIUM MANAGER. First, [check the VPS requirements](#requirements).
 
 1. Subscribe through Tribute.
 2. Join the private Telegram group.
-3. Open the “Getting started” section in the group.
-4. Follow the link to the official bot.
-5. Get the installation command.
-6. Connect to your clean VPS over SSH as `root`, run the command, and enter the one-time code from the bot.
-7. Choose a profile and finish setup.
+3. Open the pinned “Getting started” section.
+4. Follow the link to **VPM Assistant**, the official Telegram bot.
+5. Get a single installation command. It automatically verifies the bootstrap script's SHA-256 checksum. You don't need to enter it yourself.
+6. Connect to your clean VPS over SSH as `root` and run the command.
+7. **When the terminal prompts you for an activation code**, get a one-time code from the bot and enter it in the terminal.
+8. Finish setup. Run `vpm` on your VPS and confirm that the manager menu opens.
 
-To verify the installation, run `vpm` again on your VPS and check the installed version.
+## VPS requirements {#requirements}
 
-## Subscription details {#subscription}
+**Start with a clean VPS.** Premium doesn't automatically migrate existing configurations.
 
-**We're getting Premium ready for launch.** Once it launches, you'll find current pricing and terms on Tribute. You pay for your VPS and domains separately.
+- Ubuntu 24.04 LTS or Ubuntu 26.04 LTS.
+- An amd64 (x86_64) processor.
+- SSH access as `root`.
+- Domains as required by the components you use.
+- A Telegram account.
+- An active subscription and private group membership for activation.
 
-After you subscribe, join the private Telegram group and activate the manager through the bot. During the beta, you can use one subscription on multiple VPS instances you own. There's no separate server limit during this period.
+**Compatibility.** You can't currently install 3X-UI AUTO NGINX and XRAY AUTO LITE together on the same VPS. Telegram Web Proxy Manager can run on its own or integrate with compatible setups.
 
-When access expires, you lose access to the manager and updates. Your data stays on the server, and running services keep working. Renew your subscription and restore your group membership. If your registration is still valid, you won't need to activate again.
+## Subscription terms {#subscription}
+
+**We're preparing to open subscriptions.** Current pricing and terms will be available on Tribute at launch. You pay for your VPS and domains separately.
+
+During the beta, you can use one subscription on multiple VPS instances you own. There's no separate limit on the number of servers during this period.
+
+When your subscription expires, you lose access to the manager and updates. Your data stays on the VPS, and running services keep working.
+
+Access returns when you renew your subscription and restore your group membership. If your installation is still registered, you won't need to activate it again.
 
 ## Frequently asked questions {#faq}
 
-??? question "How is Premium different from the free projects?"
-    You get one menu for setup, maintenance, and updates, plus access to the private community. The standalone installers stay free.
+??? question "What is VPS PREMIUM MANAGER?"
+    It's a tool from xPROMSx that runs on your VPS and helps you install, maintain, and update server components.
 
-??? question "Which profile should I choose?"
-    Choose AUTO NGINX for a web panel or LITE to manage Xray from the terminal. For Telegram, use TWPM on its own or alongside either profile.
+??? question "How does Premium differ from the free projects?"
+    Premium includes a unified menu, exclusive features, early access to major updates, and a private community. Standalone installers remain free.
 
-??? question "Which operating systems are supported?"
-    A clean installation of Ubuntu 24.04 LTS or 26.04 LTS on amd64 (x86_64).
+??? question "Is this one product or three separate plans?"
+    It's one product with one subscription for the entire ecosystem.
 
-??? question "Do I need my own VPS?"
-    Yes. You need SSH access as `root`. Hosting costs are separate.
+??? question "Which projects are part of the ecosystem?"
+    3X-UI AUTO NGINX, XRAY AUTO LITE, and Telegram Web Proxy Manager.
 
-??? question "Do I need a domain?"
-    Domain requirements, including how many you need, vary by profile. Check them before you install.
+??? question "What kind of VPS do I need?"
+    Start with a clean installation of Ubuntu 24.04 LTS or 26.04 LTS on amd64 and SSH access as `root`. See the [full requirements](#requirements).
 
-??? question "Can I use my subscription on multiple servers?"
-    Yes. During the beta, there's no separate limit on the number of VPS instances you own.
+??? question "Can I install all the components together?"
+    No. You can't currently run 3X-UI AUTO NGINX and XRAY AUTO LITE on the same VPS. Telegram Web Proxy Manager works on its own or with a compatible setup.
 
 ??? question "Can I install Premium over an existing setup?"
-    No. You need a clean VPS. There's no automatic migration. You can activate the manager again after reinstalling.
+    No. You need a clean VPS. There's no automatic migration.
 
 ??? question "How do I get an activation code?"
-    Open the official bot from the “Getting started” section of the private group to get a one-time code.
+    Wait for the terminal prompt. Then get a one-time code from VPM Assistant and enter it in the same terminal.
 
 ??? question "What happens when my subscription expires?"
     You lose access to the manager and updates. Your data stays on the VPS, and your services keep running.
 
 ??? question "How do I regain access?"
-    Renew your subscription and restore your group membership. If your registration is still valid, open the manager as usual.
+    Renew your subscription and restore your group membership. You won't need to activate again if your registration is still valid.
 
 ??? question "How do I update the manager?"
     Run `vpm` on your VPS, check for updates, and start the update from the menu.
 
-??? question "Where can I get help?"
-    Browse guides and discussions in the private Telegram group or ask a question there.
+??? question "Where can I get technical support?"
+    Ask in the private Telegram group. You'll also find guides and discussions about configurations there.
 
-## Ready to plan your setup?
+<div class="vpm-closing" markdown>
 
-Choose a profile for your server and check whether your VPS meets the requirements for Premium.
+## Help shape VPS PREMIUM MANAGER
 
-[Check VPS requirements](#requirements){ .md-button }
+One ecosystem, exclusive features, and a community that helps shape the product. We're getting ready to open subscriptions.
+
+[Subscription terms](#subscription){ .md-button }
+
+</div>
 
 !!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**

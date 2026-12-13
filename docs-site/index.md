@@ -7,12 +7,34 @@ hide:
 
 <div class="landing-hero" markdown>
 
-<aside class="landing-hub" aria-label="Сообщество, хостинг и поддержка">
+<section class="landing-intro" markdown>
+
+<p class="landing-eyebrow">Бесплатно · Открытый код · Твой собственный VPS</p>
+
+# Свой прокси-сервер. О сложном мы уже подумали.
+
+**3X-UI AUTO NGINX** помогает развернуть собственный прокси-сервер, даже если ты только начинаешь разбираться в Linux. Установщик готовит панель 3x-ui, Xray, nginx, HTTPS-сертификаты и основные подключения. А ещё помогает позаботиться о защите VPS, личном DNS и сохранности настроек.
+
+**Ты управляешь своим сервером.** Мы автоматизируем то, на что обычно уходят часы настройки и поиска инструкций.
+
+[Установить на новый VPS](start.md){ .md-button .md-button--primary }
+[Обновить проект](guides/update.md){ .md-button }
+[Все инструкции](guides/index.md){ .md-button }
+
+<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS и Debian 13 · Обычно достаточно двух доменов и семи ответов в установщике</p>
+
+</section>
+
+<aside markdown class="landing-hub" aria-label="Сообщество, хостинг и поддержка">
   <div class="landing-hub-heading">
     <span class="landing-eyebrow">Рядом с проектом</span>
     <strong>Сообщество и полезные ссылки</strong>
   </div>
-  <div class="landing-hub-items">
+  <div class="landing-hub-items" markdown="span">
+    <a class="landing-hub-card landing-hub-card--premium" href="premium/">
+      <span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span>
+      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>Новый уровень управления вашим VPS.</small><small>Подробнее →</small></span>
+    </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
       <span class="landing-hub-mark" aria-hidden="true">TG</span>
       <span class="landing-hub-copy"><strong>Telegram проекта</strong><small>Новости, релизы и обсуждения</small></span>
@@ -31,24 +53,6 @@ hide:
   </div>
   <p class="landing-hub-note">HSVDS - реферальная ссылка. <a href="https://hsvds.ru/referral/" target="_blank" rel="noopener noreferrer">Условия бонуса</a> определяет хостер.</p>
 </aside>
-
-<section class="landing-intro" markdown>
-
-<p class="landing-eyebrow">Бесплатно · Открытый код · Твой собственный VPS</p>
-
-# Свой прокси-сервер. О сложном мы уже подумали.
-
-**3X-UI AUTO NGINX** помогает развернуть собственный прокси-сервер, даже если ты только начинаешь разбираться в Linux. Установщик готовит панель 3x-ui, Xray, nginx, HTTPS-сертификаты и основные подключения. А ещё помогает позаботиться о защите VPS, личном DNS и сохранности настроек.
-
-**Ты управляешь своим сервером.** Мы автоматизируем то, на что обычно уходят часы настройки и поиска инструкций.
-
-[Установить на новый VPS](start.md){ .md-button .md-button--primary }
-[Обновить проект](guides/update.md){ .md-button }
-[Все инструкции](guides/index.md){ .md-button }
-
-<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS и Debian 13 · Обычно достаточно двух доменов и семи ответов в установщике</p>
-
-</section>
 
 </div>
 
@@ -119,21 +123,6 @@ hide:
 </div>
 
 Оба проекта бесплатны. [Сравнить возможности и выбрать свой вариант](guides/xray-auto-lite.md#compare-projects).
-
-<div class="vpm-banner" markdown>
-
-<div markdown>
-
-:lucide-crown: VPS PREMIUM MANAGER
-{ .vpm-brand }
-
-Устанавливай и обновляй 3X-UI AUTO NGINX, XRAY AUTO LITE и Telegram Web Proxy Manager через одно меню. В подписку входят инструкции и закрытое сообщество.
-
-</div>
-
-[Узнать о Premium :lucide-arrow-right:](premium/index.md){ .md-button }
-
-</div>
 
 ## Расширенная безопасность VPS {#vps-security}
 
