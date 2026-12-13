@@ -26,6 +26,7 @@ Install the apps you need, manage them, and get updates from a single menu.
 
 [Subscribe](https://web.tribute.tg/s/1fBI){ .md-button }
 [Premium benefits](#benefits){ .md-button }
+[Start from scratch](../guides/vps-domain.md){ .md-button }
 
 </div>
 
@@ -120,7 +121,7 @@ In the private Telegram group, you can find guides and talk about real challenge
 
 ## How to get started {#join}
 
-<span id="start"></span>Before installing, [check the VPS requirements](#requirements). You'll get everything you need to activate Premium in Telegram.
+<span id="start"></span>Before installing, [check the VPS requirements](#requirements). If you still need a VPS or domain, start with our [setup guide](../guides/vps-domain.md). You'll get everything you need to activate Premium in Telegram.
 
 1. [Subscribe through Tribute](https://web.tribute.tg/s/1fBI).
 2. Join the private Telegram group.
@@ -135,7 +136,7 @@ To get started with Premium, you'll need a VPS with a clean installation of Ubun
 
 - Ubuntu 24.04 LTS or 26.04 LTS on amd64 (x86_64).
 - SSH access as `root`.
-- One or more domains, depending on the apps you install.
+- One registered domain and the subdomains your apps need. You do not need to buy a separate domain for each app.
 - A Telegram account and an active Premium subscription.
 
 **What can you install on one VPS?** AUTO NGINX and XRAY AUTO LITE serve the same purpose, so you can only use one of them on a given VPS. Choose AUTO NGINX if you want a web panel, or LITE if you prefer the terminal.

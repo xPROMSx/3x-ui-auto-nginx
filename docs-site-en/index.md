@@ -21,7 +21,7 @@ hide:
 [Update the project](guides/update.md){ .md-button }
 [All guides](guides/index.md){ .md-button }
 
-<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS and Debian 13 · Usually just two domains and seven installer prompts</p>
+<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS and Debian 13 · One domain is enough. <a href="guides/vps-domain/">Prepare your VPS and domain</a></p>
 
 </section>
 

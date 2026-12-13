@@ -15,6 +15,7 @@ nav = [
     { "Connections and nginx" = "guides/connections.md" },
     { "Disable SSH password login" = "guides/ssh-password.md" },
     { "Personal DNS" = "guides/dns.md" },
+    { "Prepare your VPS and domain" = "guides/vps-domain.md" },
     { "SSH keys" = "guides/ssh-keys.md" },
     { "Telegram: your own web proxy" = "guides/telegram-web-proxy.md" },
     { "Terms of use" = "terms.md" },
