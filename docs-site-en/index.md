@@ -21,7 +21,9 @@ hide:
 [Update the project](guides/update.md){ .md-button }
 [All guides](guides/index.md){ .md-button }
 
-<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS and Debian 13 · One domain is enough. <a href="guides/vps-domain/">Prepare your VPS and domain</a></p>
+<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS and Debian 13 · One domain is enough.</p>
+
+[Prepare your VPS and domain](guides/vps-domain.md){ .landing-intro-foot }
 
 </section>
 

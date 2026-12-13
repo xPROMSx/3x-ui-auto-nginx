@@ -21,7 +21,9 @@ hide:
 [Обновить проект](guides/update.md){ .md-button }
 [Все инструкции](guides/index.md){ .md-button }
 
-<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS и Debian 13 · Одного домена достаточно. <a href="guides/vps-domain/">Как подготовить VPS и домен</a></p>
+<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS и Debian 13 · Одного домена достаточно.</p>
+
+[Как подготовить VPS и домен](guides/vps-domain.md){ .landing-intro-foot }
 
 </section>
 
