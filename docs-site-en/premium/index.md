@@ -209,7 +209,7 @@ hide:
 <p class="lead">Use a clean Ubuntu 24.04 or 26.04 LTS VPS with amd64 architecture, a public IPv4 address, and root access over SSH.</p>
 <p>One domain with subdomains is enough. Point your A records to the server’s public IPv4 address. For Telegram Proxy and AdGuard Home, use one A record and no AAAA record for each name.</p>
 <br>
-<a class="link" href="../guides/vps-domain/">Prepare your VPS and domain ↗</a>
+<a class="link" href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/vps-domain/">Prepare your VPS and domain ↗</a>
 </div>
 <div class="steps">
 <div class="step">

@@ -209,7 +209,7 @@ hide:
 <p class="lead">Подготовь чистый VPS с Ubuntu 24.04 или 26.04 LTS, архитектурой amd64, публичным IPv4 и доступом по SSH с правами root.</p>
 <p>Для нескольких приложений достаточно одного домена с поддоменами. Укажи в записях A публичный IPv4 сервера. Для имён Telegram Proxy и AdGuard Home оставь по одной записи A без AAAA.</p>
 <br>
-<a class="link" href="../guides/vps-domain/">Как подготовить VPS и домен ↗</a>
+<a class="link" href="https://xpromsx.github.io/3x-ui-auto-nginx/guides/vps-domain/">Как подготовить VPS и домен ↗</a>
 </div>
 <div class="steps">
 <div class="step">
