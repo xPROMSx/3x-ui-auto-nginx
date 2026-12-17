@@ -35,7 +35,7 @@ hide:
   <div class="landing-hub-items" markdown="span">
     <a class="landing-hub-card landing-hub-card--premium" href="premium/">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span>
-      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>A new level of VPS management.</small><small>Explore Premium →</small></span>
+      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>3X-UI, Xray, Telegram Proxy and AdGuard Home in one menu.</small><small>Explore VPM →</small></span>
     </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
       <span class="landing-hub-mark" aria-hidden="true">TG</span>

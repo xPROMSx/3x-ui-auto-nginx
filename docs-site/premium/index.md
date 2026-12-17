@@ -1,6 +1,6 @@
 ---
-title: "VPS PREMIUM MANAGER 2.0"
-description: "3X-UI, XRAY, Telegram Proxy и AdGuard Home на одном VPS. Обновления, резервное копирование и перенос приложений в VPM 2.0."
+title: "VPS Premium Manager (VPM)"
+description: "VPS Premium Manager (VPM) автоматизирует установку, обновление и резервное копирование 3X-UI, Xray, Telegram Proxy и AdGuard Home на Ubuntu."
 hide:
   - navigation
   - toc
@@ -13,12 +13,12 @@ hide:
 </canvas>
 <div class="wrap split">
 <div>
-<div class="label">
-<span class="crown"></span> VPS Premium Manager 2.0</div>
-<h1>Твой сервер.<br>Твои правила.<br>
+<h1 class="label">
+<span class="crown" aria-hidden="true"></span>VPS Premium Manager</h1>
+<div class="slogan">Твой сервер.<br>Твои правила.<br>
 <em>Одно меню.</em>
-</h1>
-<p class="lead">Настрой собственный прокси, подключи Telegram и создай личный DNS. VPM установит приложения, настроит NGINX и позаботится о сертификатах.</p>
+</div>
+<p class="lead">VPS Premium Manager (VPM) поможет запустить свой прокси-сервер, WEB-прокси для Telegram и личный DNS. Выбери приложения, а VPM настроит NGINX и HTTPS.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Оформить подписку ↗</a>
 <a href="#apps">Что внутри ↓</a>
@@ -28,7 +28,7 @@ hide:
 <div class="fit">
 <div class="term" id="demo">
 <div class="bar">vpm · Ubuntu 24.04</div>
-<div class="screen" id="screen">VPS PREMIUM MANAGER 2.0<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
+<div class="screen" id="screen">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
 </div>
 <div class="caption">Интерактивная демонстрация · Выбери пункт меню</div>
 </div>
@@ -38,7 +38,7 @@ hide:
 <span id="foundations"></span>
 <span id="profiles"></span>
 <div class="wrap">
-<div class="label">Приложения Premium · декабрь 2026</div>
+<div class="label">Приложения Premium</div>
 <h2>Собери свой идеальный сервер</h2>
 <p>Начни с одного приложения и добавляй остальные в любом порядке. Переустанавливать Ubuntu не придётся.</p>
 <div class="tabs" id="tabs">
@@ -52,7 +52,7 @@ hide:
 <p>Управляй пользователями, меняй домены, выбирай маршрутизацию через Cloudflare WARP и проверяй скорость и маршрут соединения.</p>
 <details>
 <summary>Дополнительные подключения</summary>
-<p>При установке можно добавить Hysteria2, AmneziaWG 3.1, пару VLESS WebSocket и Trojan gRPC, а также XHTTP для CDN. Для AmneziaWG создай отдельного клиента. Настрой и включи CDN в панели. Пропущенные типы через VPM 2.0 позже не добавить.</p>
+<p>При установке можно добавить Hysteria2, AmneziaWG 3.1, пару VLESS WebSocket и Trojan gRPC, а также XHTTP для CDN. Для AmneziaWG создай отдельного клиента. Настрой и включи CDN в панели. Пропущенные типы через VPM позже не добавить.</p>
 </details>
 </div>
 <div class="show" hidden>

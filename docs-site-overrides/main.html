@@ -178,7 +178,7 @@ function setupPremium(root) {
     const labels = names.concat(en
       ? ['Update center','Backup','VPS settings','Language']
       : ['Центр обновлений','Резервное копирование','Настройки VPS','Сменить язык'])
-    screen.innerHTML = '<div class="line"><strong>VPS PREMIUM MANAGER</strong><b>v2.0</b></div><hr>'
+    screen.innerHTML = '<div class="line"><strong>VPS PREMIUM MANAGER</strong><b>VPM</b></div><hr>'
     if (index < 0) {
       labels.forEach((name, i) => {
         const status = i === 1 ? '<span class="dim">' + (en ? 'Unavailable' : 'Недоступно') + '</span>'

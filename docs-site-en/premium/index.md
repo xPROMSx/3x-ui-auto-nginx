@@ -1,6 +1,6 @@
 ---
-title: "VPS PREMIUM MANAGER 2.0"
-description: "Manage 3X-UI or XRAY, Telegram Proxy and AdGuard Home with VPM 2.0. Update apps, create backups and move to a new VPS."
+title: "VPS Premium Manager (VPM)"
+description: "VPS Premium Manager (VPM) automates setup, updates and backups for 3X-UI, Xray, Telegram Proxy and AdGuard Home on Ubuntu."
 hide:
   - navigation
   - toc
@@ -13,12 +13,12 @@ hide:
 </canvas>
 <div class="wrap split">
 <div>
-<div class="label">
-<span class="crown"></span> VPS Premium Manager 2.0</div>
-<h1>Your server.<br>Your rules.<br>
+<h1 class="label">
+<span class="crown" aria-hidden="true"></span>VPS Premium Manager</h1>
+<div class="slogan">Your server.<br>Your rules.<br>
 <em>One menu.</em>
-</h1>
-<p class="lead">Set up your own proxy, connect Telegram, and run a personal DNS server. VPM installs the apps, configures NGINX, and manages certificates.</p>
+</div>
+<p class="lead">VPS Premium Manager (VPM) sets up your own proxy, Telegram WEB proxy and personal DNS. Choose your apps and VPM will configure NGINX and HTTPS for you.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
 <a href="#apps">Explore the apps ↓</a>
@@ -28,7 +28,7 @@ hide:
 <div class="fit">
 <div class="term" id="demo">
 <div class="bar">vpm · Ubuntu 24.04</div>
-<div class="screen" id="screen">VPS PREMIUM MANAGER 2.0<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
+<div class="screen" id="screen">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
 </div>
 <div class="caption">Interactive demo · Choose a menu item</div>
 </div>
@@ -38,7 +38,7 @@ hide:
 <span id="foundations"></span>
 <span id="profiles"></span>
 <div class="wrap">
-<div class="label">Premium apps · December 2026</div>
+<div class="label">Premium apps</div>
 <h2>Build the server you want</h2>
 <p>Start with one app. Add the others in any order without reinstalling Ubuntu.</p>
 <div class="tabs" id="tabs">
@@ -52,7 +52,7 @@ hide:
 <p>Manage users, change domains, route traffic via Cloudflare WARP and check speed and network paths.</p>
 <details>
 <summary>Additional connections</summary>
-<p>During setup, choose Hysteria2, AmneziaWG 3.1, VLESS WebSocket paired with Trojan gRPC, or XHTTP for CDN. Create a separate AmneziaWG client. Configure and enable CDN in the panel. VPM 2.0 cannot add skipped types later.</p>
+<p>During setup, choose Hysteria2, AmneziaWG 3.1, VLESS WebSocket paired with Trojan gRPC, or XHTTP for CDN. Create a separate AmneziaWG client. Configure and enable CDN in the panel. VPM cannot add skipped types later.</p>
 </details>
 </div>
 <div class="show" hidden>
