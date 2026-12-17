@@ -126,6 +126,35 @@ hide:
 
 Оба проекта бесплатны. [Сравнить возможности и выбрать свой вариант](guides/xray-auto-lite.md#compare-projects).
 
+<section class="vpm-feature" id="premium-manager">
+  <div>
+    <strong class="vpm-wordmark">VPS PREMIUM MANAGER</strong>
+    <h2>Хочешь больше возможностей?</h2>
+    <p>Управляй приложениями из одного меню. Установи только то, что нужно сейчас, и добавляй новые сервисы без переустановки Ubuntu.</p>
+    <p>В подписку входят обновления, авторские гайды и поддержка в закрытой группе Telegram.</p>
+    <a href="premium/" class="vpm-action">Открыть возможности Premium →</a>
+  </div>
+  <div class="vpm-sample">
+    <div><b>› vpm</b><span>Выбери раздел</span></div>
+    <details name="vpm-tour" open>
+      <summary>Приложения</summary>
+      <p>Выбери 3X-UI или Xray. Telegram Proxy и AdGuard Home можно добавить в любом порядке.</p>
+    </details>
+    <details name="vpm-tour">
+      <summary>Центр обновлений</summary>
+      <p>Сравни версии и выбери, что обновить. Сам VPM обновляется без перезапуска приложений.</p>
+    </details>
+    <details name="vpm-tour">
+      <summary>Резервная копия</summary>
+      <p>Один архив для всех установленных приложений. Перенеси настройки, клиентов и подписки на другой VPS.</p>
+    </details>
+    <details name="vpm-tour">
+      <summary>Настройки VPS</summary>
+      <p>Включи обновления безопасности Ubuntu и стабильной ветки NGINX. Выбери время перезагрузки.</p>
+    </details>
+  </div>
+</section>
+
 ## Расширенная безопасность VPS {#vps-security}
 
 <small class="landing-section-note">Необязательная настройка · Рекомендована при первом запуске</small>

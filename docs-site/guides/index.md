@@ -15,6 +15,12 @@ hide:
 [Подготовить VPS и домен](vps-domain.md){ .md-button }
 [Обновить действующий VPS](update.md){ .md-button }
 
+<a class="vpm-guide" href="../premium/">
+  <strong>VPS Premium Manager</strong>
+  <span>Обновляй приложения из одного меню и переноси их на другой VPS одним архивом.</span>
+  <b>Узнать больше →</b>
+</a>
+
 ## Все руководства по алфавиту
 
 <div class="grid cards guide-cards" markdown>
