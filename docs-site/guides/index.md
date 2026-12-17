@@ -16,8 +16,9 @@ hide:
 [Обновить действующий VPS](update.md){ .md-button }
 
 <a class="vpm-guide" href="../premium/">
+  <i aria-hidden="true">:lucide-crown:</i>
   <strong>VPS Premium Manager</strong>
-  <span>Обновляй приложения из одного меню и переноси их на другой VPS одним архивом.</span>
+  <span>Перенеси приложения и настройки на другой VPS одним архивом.</span>
   <b>Узнать больше →</b>
 </a>
 

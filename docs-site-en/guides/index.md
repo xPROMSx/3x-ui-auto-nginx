@@ -16,8 +16,9 @@ Here you will find step-by-step guides to installing, securing and maintaining y
 [Update an existing VPS](update.md){ .md-button }
 
 <a class="vpm-guide" href="../premium/">
+  <i aria-hidden="true">:lucide-crown:</i>
   <strong>VPS Premium Manager</strong>
-  <span>Update apps and move them to a new VPS with one backup.</span>
+  <span>Move your apps and settings to a new VPS with a single backup.</span>
   <b>Explore VPM →</b>
 </a>
 

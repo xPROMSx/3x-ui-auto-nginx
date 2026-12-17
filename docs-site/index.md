@@ -129,10 +129,10 @@ hide:
 <section class="vpm-feature" id="premium-manager">
   <div>
     <strong class="vpm-wordmark">VPS PREMIUM MANAGER</strong>
-    <h2>Хочешь больше возможностей?</h2>
-    <p>Управляй приложениями из одного меню. Установи только то, что нужно сейчас, и добавляй новые сервисы без переустановки Ubuntu.</p>
+    <h2>Все приложения в одном меню</h2>
+    <p>Установи то, что нужно сейчас. Когда захочешь добавить ещё один сервис, переустанавливать Ubuntu не придётся.</p>
     <p>В подписку входят обновления, авторские гайды и поддержка в закрытой группе Telegram.</p>
-    <a href="premium/" class="vpm-action">Открыть возможности Premium →</a>
+    <a href="premium/" class="vpm-action">Посмотреть возможности →</a>
   </div>
   <div class="vpm-sample">
     <div><b>› vpm</b><span>Выбери раздел</span></div>

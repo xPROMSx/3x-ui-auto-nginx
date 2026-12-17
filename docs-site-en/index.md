@@ -129,8 +129,8 @@ Both projects are free. [Compare their features and choose the right one for you
 <section class="vpm-feature" id="premium-manager">
   <div>
     <strong class="vpm-wordmark">VPS PREMIUM MANAGER</strong>
-    <h2>Want more control?</h2>
-    <p>Manage your apps from one menu. Install what you need today and add more services without reinstalling Ubuntu.</p>
+    <h2>All your apps in one menu</h2>
+    <p>Install what you need today and add more services without reinstalling Ubuntu.</p>
     <p>Your subscription includes updates, original guides and support in a private Telegram group.</p>
     <a href="premium/" class="vpm-action">Explore Premium →</a>
   </div>
