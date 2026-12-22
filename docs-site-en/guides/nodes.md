@@ -11,7 +11,7 @@ If you have several servers running 3x-ui, you do not need to sign in to each pa
 - Combine connections from different VPS instances in a single subscription so the client can choose a server in their app.
 - Add new servers while keeping existing clients and subscription links on the main panel.
 
-For example, you may already have a VPS outside Russia. You could rent a Moscow VPS from <a href="https://hsvds.ru/signup/?refid=20250713-2415361-221" target="_blank" rel="noopener noreferrer sponsored">HSVDS</a> from RUB 185.76 per month (project referral link; see the [provider's plans](https://hsvds.ru/rates/){ target="_blank" rel="noopener noreferrer" }), configure a [cascade](cascade.md) on it and add it as a node in the panel outside Russia. You decide which connections each client can use: only the Moscow cascade, both servers, or perhaps only XHTTP on both servers. Add and remove inbound assignments in any combination you need, without deleting the clients themselves. Their subscription links remain unchanged.
+For example, you may already have a VPS outside Russia. You could rent a Moscow VPS from [Beget](../beget/index.md), configure a [cascade](cascade.md) on it and add it as a node in the panel outside Russia. You decide which connections each client can use: only the Moscow cascade, both servers, or perhaps only XHTTP on both servers. Add and remove inbound assignments in any combination you need, without deleting the clients themselves. Their subscription links remain unchanged.
 
 **Contents:** [What you need](#node-prepare) · [Create an API token](#node-token) · [Add a node](#node-add) · [Add connections to subscriptions](#node-clients) · [Verify the setup](#node-check).
 

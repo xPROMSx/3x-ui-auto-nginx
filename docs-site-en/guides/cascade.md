@@ -93,30 +93,9 @@ For IPv4, you normally create DNS records of type `A`. If you use IPv6, also che
 
 ## 2. Where to rent a Russian VPS
 
-For the Russian entry server, consider [HSVDS](https://hsvds.ru/signup/?refid=20250713-2415361-221).
+For the Russian entry server, I recommend [Beget](../beget/index.md). The dedicated page explains why I chose this provider, which configuration to consider, and where to order a VPS.
 
-The author of 3X-UI AUTO NGINX tested this provider as a cascade entry server. Its low cost, connection speed and ability to run several small services on one VPS made it attractive.
-
-At the time this article was prepared, HSVDS offered the following entry-level configuration:
-
-| Specification | Value |
-|---|---|
-| CPU | 1 vCPU Intel Xeon Gold |
-| RAM | 1 GB |
-| Storage | 10 GB SSD |
-| Traffic | Unlimited |
-| Public IPv4 | Included |
-| Price | **RUB 185.76/month** |
-
-The tested configuration ran 3X-UI AUTO NGINX, AdGuard Home and Telegram Web Proxy Manager simultaneously, with some RAM still available.
-
-However, 1 GB of RAM and 10 GB of storage is a minimum configuration, not a universal recommendation. For additional services, large logs and backups, consider 2 GB of RAM and 20 GB of storage or a plan that allows resource upgrades.
-
-On a server with 1 GB of RAM, swap can be useful. This is disk space Linux can use when RAM is low. Our installer automatically creates a 1 GB swap file when conditions permit. If swap already exists or there is not enough free space, automatic creation is skipped.
-
-You can register with HSVDS using the [project's referral link](https://hsvds.ru/signup/?refid=20250713-2415361-221). Under the provider's published terms, new users receive a bonus of **20% of their first deposit**. The project also receives a referral reward. Using this link is optional.
-
-Prices and terms can change, so check the selected configuration on the provider's website before paying.
+For a small installation, it's better to start with 2 GB of RAM and some extra disk space. On a server with 1 GB of RAM, swap can be useful: Linux can use this disk space when RAM is low. Our installer automatically creates a 1 GB swap file when conditions permit. If swap already exists or there is not enough free space, automatic creation is skipped.
 
 For the exit server abroad, a VPS from another provider is suitable if its address is reachable from Russia and connectivity with the Russian VPS is good.
 

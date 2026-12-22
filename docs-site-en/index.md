@@ -42,10 +42,9 @@ hide:
       <span class="landing-hub-copy"><strong>Project Telegram channel</strong><small>News, releases and discussions</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">↗</span>
     </a>
-    <a class="landing-hub-card" href="https://hsvds.ru/signup/?refid=20250713-2415361-221" target="_blank" rel="noopener noreferrer sponsored">
+    <a class="landing-hub-card" href="beget/">
       <span class="landing-hub-mark" aria-hidden="true">VPS</span>
-      <span class="landing-hub-copy"><strong>Russian VPS for a cascade</strong><small>HSVDS · from RUB 185.76/month · 20% bonus on your first deposit</small></span>
-      <span class="landing-hub-arrow" aria-hidden="true">↗</span>
+      <span class="landing-hub-copy"><strong>Beget · VPS in Russia</strong><small>AMD EPYC · up to 1 Gbps · hourly billing</small><small>Why I recommend Beget →</small></span>
     </a>
     <a class="landing-hub-card" href="support/">
       <span class="landing-hub-mark" aria-hidden="true">♥</span>
@@ -53,7 +52,7 @@ hide:
       <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
   </div>
-  <p class="landing-hub-note">The HSVDS link is a referral link. The hosting provider sets the <a href="https://hsvds.ru/referral/" target="_blank" rel="noopener noreferrer">bonus terms</a>.</p>
+  <p class="landing-hub-note">The Beget page contains an affiliate link that helps support the project.</p>
 </aside>
 
 </div>

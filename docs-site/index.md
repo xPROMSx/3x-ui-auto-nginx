@@ -42,10 +42,9 @@ hide:
       <span class="landing-hub-copy"><strong>Telegram проекта</strong><small>Новости, релизы и обсуждения</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">↗</span>
     </a>
-    <a class="landing-hub-card" href="https://hsvds.ru/signup/?refid=20250713-2415361-221" target="_blank" rel="noopener noreferrer sponsored">
+    <a class="landing-hub-card" href="beget/">
       <span class="landing-hub-mark" aria-hidden="true">VPS</span>
-      <span class="landing-hub-copy"><strong>Сервер в России для каскада</strong><small>HSVDS · от 185,76 ₽/мес. · +20% к первому пополнению</small></span>
-      <span class="landing-hub-arrow" aria-hidden="true">↗</span>
+      <span class="landing-hub-copy"><strong>Beget · VPS в России</strong><small>AMD EPYC · до 1 Гбит/с · почасовая оплата</small><small>Почему рекомендую Beget →</small></span>
     </a>
     <a class="landing-hub-card" href="support/">
       <span class="landing-hub-mark" aria-hidden="true">♥</span>
@@ -53,7 +52,7 @@ hide:
       <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
   </div>
-  <p class="landing-hub-note">HSVDS - реферальная ссылка. <a href="https://hsvds.ru/referral/" target="_blank" rel="noopener noreferrer">Условия бонуса</a> определяет хостер.</p>
+  <p class="landing-hub-note">На странице Beget есть партнёрская ссылка. Её использование помогает развитию проекта.</p>
 </aside>
 
 </div>
