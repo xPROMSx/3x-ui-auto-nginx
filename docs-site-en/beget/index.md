@@ -52,7 +52,7 @@ If you plan to run several apps or serve many users, choose a configuration with
 
 Once your VPS is ready, follow the [VPS and domain preparation guide](../guides/vps-domain.md).
 
-Platform details: [Moscow location](https://beget.com/ru/news/2025/novaya-lokaciya-moskva-v-beget?id=9016959){ target="_blank" rel="noopener noreferrer sponsored" }, [network speed](https://beget.com/ru/news/2026/beget-recovery?id=9016959){ target="_blank" rel="noopener noreferrer sponsored" }, [hourly billing](https://beget.com/ru/kb/manual/virtual-servers?id=9016959){ target="_blank" rel="noopener noreferrer sponsored" } (in Russian).
+Platform details: [Moscow location](https://beget.com/p9016959/ru/news/2025/novaya-lokaciya-moskva-v-beget){ target="_blank" rel="noopener noreferrer sponsored" }, [network speed](https://beget.com/p9016959/ru/news/2026/beget-recovery){ target="_blank" rel="noopener noreferrer sponsored" }, [hourly billing](https://beget.com/p9016959/ru/kb/manual/virtual-servers){ target="_blank" rel="noopener noreferrer sponsored" } (in Russian).
 
 !!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
