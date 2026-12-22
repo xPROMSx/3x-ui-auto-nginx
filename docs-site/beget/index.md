@@ -52,7 +52,7 @@ hide:
 
 После создания VPS переходи к [руководству по подготовке сервера и домена](../guides/vps-domain.md).
 
-Характеристики платформы: [московская площадка](https://beget.com/ru/news/2025/novaya-lokaciya-moskva-v-beget), [скорость канала](https://beget.com/ru/news/2026/beget-recovery), [почасовая тарификация](https://beget.com/ru/kb/manual/virtual-servers).
+Характеристики платформы: [московская площадка](https://beget.com/ru/news/2025/novaya-lokaciya-moskva-v-beget?id=9016959){ target="_blank" rel="noopener noreferrer sponsored" }, [скорость канала](https://beget.com/ru/news/2026/beget-recovery?id=9016959){ target="_blank" rel="noopener noreferrer sponsored" }, [почасовая тарификация](https://beget.com/ru/kb/manual/virtual-servers?id=9016959){ target="_blank" rel="noopener noreferrer sponsored" }.
 
 !!! note "Авторство и использование материалов"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
