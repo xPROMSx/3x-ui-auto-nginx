@@ -44,7 +44,8 @@ hide:
     </a>
     <a class="landing-hub-card" href="beget/">
       <span class="landing-hub-mark" aria-hidden="true">VPS</span>
-      <span class="landing-hub-copy"><strong>Beget · VPS в России</strong><small>AMD EPYC · до 1 Гбит/с · почасовая оплата</small><small>Почему рекомендую Beget →</small></span>
+      <span class="landing-hub-copy"><strong>Качественный VPS в России</strong><small>AMD EPYC · до 1 Гбит/с</small></span>
+      <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
     <a class="landing-hub-card" href="support/">
       <span class="landing-hub-mark" aria-hidden="true">♥</span>
@@ -52,7 +53,6 @@ hide:
       <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
   </div>
-  <p class="landing-hub-note">На странице Beget есть партнёрская ссылка. Её использование помогает развитию проекта.</p>
 </aside>
 
 </div>

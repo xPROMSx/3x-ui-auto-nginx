@@ -95,7 +95,7 @@ For IPv4, you normally create DNS records of type `A`. If you use IPv6, also che
 
 For the Russian entry server, I recommend [Beget](../beget/index.md). The dedicated page explains why I chose this provider, which configuration to consider, and where to order a VPS.
 
-For a small installation, it's better to start with 2 GB of RAM and some extra disk space. On a server with 1 GB of RAM, swap can be useful: Linux can use this disk space when RAM is low. Our installer automatically creates a 1 GB swap file when conditions permit. If swap already exists or there is not enough free space, automatic creation is skipped.
+For a small installation, 1 vCPU, 1 GB of RAM, and 10 GB of storage are sufficient. On a server with 1 GB of RAM, swap can be useful: Linux can use this disk space when RAM is low. Our installer automatically creates a 1 GB swap file when conditions permit. If swap already exists or there is not enough free space, automatic creation is skipped.
 
 For the exit server abroad, a VPS from another provider is suitable if its address is reachable from Russia and connectivity with the Russian VPS is good.
 

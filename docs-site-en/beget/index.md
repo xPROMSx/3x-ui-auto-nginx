@@ -33,18 +33,18 @@ If you need a VPS in Russia, I recommend Beget. I use this provider myself and h
 
 [Choose a Beget VPS](https://beget.com/p9016959/vps){ .md-button .md-button--primary target="_blank" rel="noopener noreferrer sponsored" }
 
-If you order a VPS through the affiliate link, the project receives a referral reward. Beget's standard rates apply to you.
+If you order a VPS through the affiliate link, the project receives a referral reward.
 
 ## Which VPS to choose
 
-For a small installation, you can start with this configuration and increase resources as needed:
+For a small installation, the lowest-cost plan with these specifications is sufficient:
 
 | Setting | Recommendation |
 |---|---|
 | Location | Moscow, Russia |
 | CPU | 1 vCPU |
-| RAM | 2 GB |
-| Storage | 15 GB NVMe or more |
+| RAM | 1 GB |
+| Storage | 10 GB NVMe |
 | Operating system | A clean Ubuntu 24.04 LTS or 26.04 LTS installation (amd64, subject to image availability) |
 | Network | Public IPv4 |
 
