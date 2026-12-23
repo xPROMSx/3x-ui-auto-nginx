@@ -24,7 +24,7 @@ hide:
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Оформить подписку ↗</a>
 <button type="button" class="link try" data-demo="0">Попробовать демо ↗</button>
 <a href="#apps">Что внутри ↓</a>
-<a href="guide/">Руководство VPM ↗</a>
+<a href="guide/index.md">Руководство VPM ↗</a>
 </div>
 <div class="offer">Месяц Premium по цене чашки кофе.
 </div>
@@ -291,7 +291,7 @@ hide:
 <div class="label">FAQ</div>
 <h2>Частые вопросы</h2>
 <p>В закрытой группе можно задать вопрос разработчику, обсудить настройку сервера и предложить новую функцию.</p>
-<p><a class="link" href="guide/faq/">Все вопросы о VPM ↗</a></p>
+<p><a class="link" href="guide/faq.md">Все вопросы о VPM ↗</a></p>
 </div>
 <div>
 <details>
