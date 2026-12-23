@@ -640,7 +640,17 @@ def retained_without_user_write():
         'settings': {'address': '100.64.0.1', 'port': 443, 'id': str(uuid.uuid4()), 'encryption': 'none'},
     })
     checks.run('systemctl', 'stop', 'x-ui')
-    shutil.copy2(ROOT / 'update-previous-xray', XRAY)
+    previous_xray = ROOT / 'update-previous-xray'
+    if checks.run(previous_xray, 'version').startswith('Xray 26.10.21 '):
+        shutil.copy2(previous_xray, XRAY)
+    else:
+        # The v3.1.5 base core already rejects this unencrypted VLESS address.
+        # Use the historical recovery fixture's core for this intentional fault.
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            extract_xray_release('26.10.21', '0eec3ed4163c273d8c8bf821f7d219e257921cf584aa3fb970715e458e631978',
+                                 directory, ('xray',))
+            shutil.copyfile(directory / 'xray', XRAY)
     with closing(sqlite3.connect(DB)) as db, db:
         db.execute("DELETE FROM settings WHERE key='xrayTemplateConfig'")
         db.execute("INSERT INTO settings(key,value) VALUES('xrayTemplateConfig',?)", (json.dumps(template),))
@@ -811,23 +821,26 @@ def file_identity(path):
     return digest(path), path.stat().st_ino
 
 
+def extract_xray_release(version, sha256, directory, names):
+    asset = 'Xray-linux-64.zip'
+    url = f'https://github.com/XTLS/Xray-core/releases/download/v{version}/{asset}'
+    bundle = directory / asset
+    subprocess.run(['curl', '-qfsSL', '--max-time', '120', '-o', bundle, url],
+                   check=True, capture_output=True, timeout=125, env={**os.environ, **ENV})
+    assert digest(bundle) == sha256, 'Official Xray archive digest mismatch'
+    with zipfile.ZipFile(bundle) as archive:
+        for name in names:
+            (directory / name).write_bytes(archive.read(name))
+
+
 def install_independent_xray(previous_xray):
     # This upstream archive is a test input independent of the project baseline.
-    asset = 'Xray-linux-64.zip'
     version = json.loads((ROOT / 'baseline.json').read_text())['xray']
-    url = f'https://github.com/XTLS/Xray-core/releases/download/v{version}/{asset}'
     sha256 = '70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e'
     shutil.copy2(XRAY, previous_xray)
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
-        bundle = directory / asset
-        subprocess.run(['curl', '-qfsSL', '--max-time', '120', '-o', bundle, url],
-                       check=True, capture_output=True, timeout=125, env={**os.environ, **ENV})
-        assert digest(bundle) == sha256, 'Official Xray archive digest mismatch'
-        with zipfile.ZipFile(bundle) as archive:
-            names = ('xray', *(path.name for path in GEO))
-            for name in names:
-                (directory / name).write_bytes(archive.read(name))
+        extract_xray_release(version, sha256, directory, ('xray', *(path.name for path in GEO)))
         checks.run('systemctl', 'stop', 'x-ui')
         shutil.copyfile(directory / 'xray', XRAY)
         for path in GEO:

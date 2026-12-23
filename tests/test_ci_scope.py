@@ -700,16 +700,31 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
             self.assertEqual(ready, ['verified'], 'Worker started while only the stale config passed -test')
             raise WorkerReached()
 
+        downloads = []
+
+        def extract(version, sha256, directory, names):
+            downloads.append(version)
+            self.assertEqual(names, ('xray',))
+            self.assertRegex(sha256, r'^[0-9a-f]{64}$')
+            (directory/'xray').write_text('historical')
+
         env = dict(ROOT=self.repo, DB=db, XRAY=xray, STATE=state, uuid=uuid, tempfile=tempfile,
                    Path=Path, closing=closing, sqlite3=sqlite3, shutil=shutil, json=json,
                    time=__import__('time'), checks=SimpleNamespace(run=lambda *args: None),
                    subprocess=SimpleNamespace(run=lambda *args, **kwargs: SimpleNamespace(returncode=0)),
                    fixture_panel=lambda _: None, effective_template=lambda _: template,
+                   extract_xray_release=extract,
                    prepare_target_restart=lambda: None, invoke_fault=invoke,
                    update_worker=lambda: SimpleNamespace(verified_health=verify))
         exec(compile(ast.Module(body=functions, type_ignores=[]), 'update.py', 'exec'), env)
-        with self.assertRaises(WorkerReached):
-            env['retained_without_user_write']()
+        for version in ('26.10.21', '26.11.9'):
+            with self.subTest(version=version):
+                ready.clear(); downloads.clear(); template['outbounds'].clear()
+                config.write_text('{"outbounds":[]}')
+                env['checks'].run = lambda *args: f'Xray {version} fixture' if args[-1]=='version' else None
+                with self.assertRaises(WorkerReached):
+                    env['retained_without_user_write']()
+                self.assertEqual(downloads, [] if version=='26.10.21' else ['26.10.21'])
 
     def test_agh_failure_evidence_adds_only_allowlisted_restore_and_update_context(self):
         from contextlib import redirect_stdout

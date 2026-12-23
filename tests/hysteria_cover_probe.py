@@ -38,6 +38,7 @@ def run_profile(f):
             except (OSError,socket.timeout):pass
     echo=socketserver.ThreadingTCPServer(('127.0.0.1',0),Echo);echo.daemon_threads=True
     f.addCleanup(echo.server_close);f.addCleanup(echo.shutdown);threading.Thread(target=echo.serve_forever,daemon=True).start()
+    handler_port=62789
     with sqlite3.connect(f.root/'db/x-ui.db') as db:
         ids={name:db.execute("SELECT id FROM inbounds WHERE remark=?",(row['remark'],)).fetchone()[0] for name,row in f.rows.items()}
         real=(ids['reality'],);hy=(ids['hysteria2'],)
@@ -47,7 +48,7 @@ def run_profile(f):
         template['log']={'loglevel':'debug'}
         template['outbounds'][0]['settings']['finalRules'][0]['port']+=','+str(echo.server_address[1])
         template['api']={'tag':'api','services':['HandlerService','LoggerService','StatsService','RoutingService']}
-        template['inbounds']=[dict(listen='127.0.0.1',port=62789,protocol='tunnel',settings=dict(rewriteAddress='127.0.0.1'),tag='api')]
+        template['inbounds']=[dict(listen='127.0.0.1',port=handler_port,protocol='tunnel',settings=dict(rewriteAddress='127.0.0.1'),tag='api')]
         template['routing']={'rules':[dict(type='field',inboundTag=['api'],outboundTag='api')]}
         db.execute('UPDATE settings SET value=? WHERE key=?',(json.dumps(template),key))
         # Replace the transport fixture's SQL-only synthetic client with
@@ -59,7 +60,12 @@ def run_profile(f):
     nginx=f.nginx_config()
     env={**os.environ,'XUI_DB_FOLDER':str(f.root/'db'),'XUI_BIN_FOLDER':str(f.root/'bin'),'XUI_LOG_FOLDER':str(f.root/'logs')}
     def panel_start():
-        p=f.launch([f.xui],'toggle-panel',env);f.ready(p,('127.0.0.1',f.backends['panel']));return p
+        p=f.launch([f.xui],'toggle-panel',env)
+        f.ready(p,('127.0.0.1',f.backends['panel']))
+        # With every transport disabled, the panel can listen before the Xray Handler API.
+        # Wait for the actual hot-toggle target before using setEnable.
+        f.ready(p,('127.0.0.1',handler_port))
+        return p
     panel=panel_start()
     api=feature('amneziawg').Panel(f'https://deploy.example:{f.public}/panel/','integration',f.auth,f.root,
         ['--cacert',str(f.cert),'--resolve',f'deploy.example:{f.backends["panel"]}:127.0.0.1','--resolve',f'deploy.example:{f.public}:127.0.0.1'])
