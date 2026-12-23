@@ -812,6 +812,17 @@ EOF
                 self.assertTrue(after['client_inbounds']==before['client_inbounds'],'Native inbound attachments changed')
                 self.assertTrue(all('snis' in h and 'sni_shared_random' in h and 'mihomo_x25519' in h
                                     for h in after['hosts']))
+        with connect() as db:
+            db.execute("""CREATE TRIGGER membership_revision_custom_side_effect AFTER UPDATE ON inbounds
+                          BEGIN UPDATE clients SET sub_id='changed'; END""")
+        before = state()
+        with connect(True) as db, self.assertRaisesRegex(domains.Refusal, 'Custom triggers'):
+            domains.database_context(db,'deploy.example','cover.example')
+        with patch.object(operation,'connection',side_effect=connect):
+            for forward in (True, False):
+                with self.assertRaisesRegex(domains.Refusal, 'Custom triggers'):
+                    operation.database_update({'database':edits},forward)
+        self.assertTrue(state()==before,'Unknown trigger must prevent database writes')
         self.passed.append('Change Domains native SQLite UPDATE / WAL / Host bindings / rollback')
 
     def test_server_details_counts_native_panel_subscriptions(self):
@@ -1985,7 +1996,9 @@ rules:
         for consumer in ('JSON','RAW') if not direct else ('JSON',):
             config = copy.deepcopy(self.clients['trojan-grpc'])
             outbound = next(o for o in config['outbounds'] if o['protocol']=='trojan')
-            endpoint, stream = outbound['settings']['servers'][0], outbound['streamSettings']
+            settings = outbound['settings']
+            endpoint = settings['servers'][0] if 'servers' in settings else settings
+            stream = outbound['streamSettings']
             if consumer == 'RAW':
                 self.assertEqual(query['type'],['grpc'])
                 self.assertEqual((raw_link.hostname,raw_link.port),('deploy.example',443))
