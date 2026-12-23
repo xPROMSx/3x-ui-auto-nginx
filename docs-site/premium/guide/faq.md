@@ -1,0 +1,227 @@
+---
+title: "Частые вопросы"
+description: "Открой нужный вопрос, чтобы увидеть ответ и перейти к подробной инструкции."
+---
+
+# Частые вопросы {.vpm-guide}
+
+[Руководство VPM](index.md) · [Обзор Premium](../index.md)
+
+Открой нужный вопрос, чтобы увидеть ответ и перейти к подробной инструкции.
+
+<vpm-faq></vpm-faq>
+
+## Установка и подписка
+
+<details class="vpm-question" id="choose" markdown="1">
+<summary>Что выбрать, 3X-UI или XRAY?</summary>
+
+Выбери 3X-UI для веб-панели и большего выбора подключений, XRAY для управления из терминала. [Сравнить приложения](setup.md#choose-apps).
+
+[Ссылка на вопрос](#choose)
+
+</details>
+
+<details class="vpm-question" id="compatible" markdown="1">
+<summary>Какие приложения можно использовать вместе?</summary>
+
+Telegram Proxy и AdGuard Home работают самостоятельно, друг с другом и с любым одним вариантом VPN. 3X-UI и самостоятельный XRAY одновременно на одном VPS не устанавливаются. [Подобрать комплект](setup.md#choose-apps).
+
+[Ссылка на вопрос](#compatible)
+
+</details>
+
+<details class="vpm-question" id="one-domain" markdown="1">
+<summary>Можно ли использовать один домен?</summary>
+
+Да. Зарегистрируй один домен и сделай отдельные имена для нужных ролей. Панели 3X-UI и REALITY нужны два разных имени. [Примеры DNS](setup.md#choose-apps).
+
+[Ссылка на вопрос](#one-domain)
+
+</details>
+
+<details class="vpm-question" id="existing-panel" markdown="1">
+<summary>Можно ли установить VPM поверх существующей панели?</summary>
+
+Для VPM 2.x нужен чистый VPS. Установка поверх другой панели и импорт архивов бесплатных проектов или VPM 1.x не поддерживаются. [Условия перехода](setup.md#migration).
+
+[Ссылка на вопрос](#existing-panel)
+
+</details>
+
+<details class="vpm-question" id="expired" markdown="1">
+<summary>Что произойдёт после окончания подписки?</summary>
+
+Установленные службы продолжают работать, данные остаются на VPS. Платные операции и обновления через VPM ограничиваются. Для возврата продли подписку, проверь членство в группе и запусти `vpm`.
+
+[Ссылка на вопрос](#expired)
+
+</details>
+
+<details class="vpm-question" id="membership" markdown="1">
+<summary>Почему нужно оставаться в закрытой группе?</summary>
+
+VPM проверяет членство при подтверждении доступа. Используй аккаунт подписчика. Если доступ ограничен, вернись в группу и [проверь доступ в боте](troubleshooting.md#activation).
+
+[Ссылка на вопрос](#membership)
+
+</details>
+
+<details class="vpm-question" id="servers" markdown="1">
+<summary>Что входит в подписку?</summary>
+
+Все четыре приложения, обновления VPM, инструкции и поддержка в закрытой группе Telegram. VPS и домен ты оплачиваешь отдельно. [Актуальные условия в Tribute](https://web.tribute.tg/s/1fBI).
+
+[Ссылка на вопрос](#servers)
+
+</details>
+
+<details class="vpm-question" id="private-code" markdown="1">
+<summary>Когда нужно запрашивать код активации?</summary>
+
+Когда терминал запросит код. Он одноразовый, ввод скрыт, срок действия 10 минут. [Установка и активация](setup.md#activate).
+
+[Ссылка на вопрос](#private-code)
+
+</details>
+
+## Приложения и каскады
+
+<details class="vpm-question" id="connection-types" markdown="1">
+<summary>Можно ли изменить состав подключений после установки?</summary>
+
+Можно включать и выключать подготовленные подключения. VPM не добавляет пропущенные при установке 3X-UI типы. [Выбор подключений](3x-ui.md#extra).
+
+[Ссылка на вопрос](#connection-types)
+
+</details>
+
+<details class="vpm-question" id="x-ui" markdown="1">
+<summary>Можно ли пользоваться x-ui?</summary>
+
+Да, это штатное SSH-меню установленной 3X-UI. Например, через него можно сменить забытый пароль. [Данные сервера и обслуживание](3x-ui.md#clients).
+
+[Ссылка на вопрос](#x-ui)
+
+</details>
+
+<details class="vpm-question" id="panel-settings" markdown="1">
+<summary>Какие настройки 3X-UI можно менять?</summary>
+
+Можно управлять клиентами, именами и состоянием подключений, лимитами и маршрутизацией. За портами и адресами панели и подписок стоят правила Nginx. [Границы обслуживания](3x-ui.md#clients).
+
+[Ссылка на вопрос](#panel-settings)
+
+</details>
+
+<details class="vpm-question" id="cascade-pairs" markdown="1">
+<summary>Можно ли соединить 3X-UI и XRAY каскадом?</summary>
+
+Да, на двух VPS можно использовать разные приложения. Выходному VPS нужен работающий REALITY. [Настроить каскад](cascade.md#connect).
+
+[Ссылка на вопрос](#cascade-pairs)
+
+</details>
+
+<details class="vpm-question" id="cascade-failure" markdown="1">
+<summary>Куда пойдёт трафик, если выход каскада недоступен?</summary>
+
+Трафик, направленный в каскад, напрямую не пойдёт. Проверь соединение на входном VPS, затем восстанови или [замени выход](cascade.md#change).
+
+[Ссылка на вопрос](#cascade-failure)
+
+</details>
+
+## Обновления
+
+<details class="vpm-question" id="panel-update" markdown="1">
+<summary>Как лучше обновлять панель и ядро?</summary>
+
+Через пункт **3X-UI** в Центре обновлений. VPM сравнивает версии по отдельности и применяет изменения одной операцией. [Порядок обновления](updates.md#panel).
+
+[Ссылка на вопрос](#panel-update)
+
+</details>
+
+<details class="vpm-question" id="manager-only" markdown="1">
+<summary>Почему после обновления VPM приложения остались прежними?</summary>
+
+Обновление Manager заменяет сам менеджер, приложения продолжают работать. Для каждого приложения есть [своё действие в Центре](updates.md).
+
+[Ссылка на вопрос](#manager-only)
+
+</details>
+
+<details class="vpm-question" id="nginx-missing" markdown="1">
+<summary>Почему нет пункта обновления конфигурации Nginx?</summary>
+
+Пункт появляется, когда VPM подтверждает применимые отличия. Проверь, было ли сообщение об ошибке проверки. [Конфигурация Nginx](updates.md#nginx).
+
+[Ссылка на вопрос](#nginx-missing)
+
+</details>
+
+<details class="vpm-question" id="adguard-late" markdown="1">
+<summary>Почему обновление AdGuard Home видно не сразу?</summary>
+
+VPM проверяет версию по запросу. Открой Центр или проверку в приложении. Результат проверки из Центра виден в главном меню в текущем сеансе. [Обновление AdGuard Home](updates.md#adguard).
+
+[Ссылка на вопрос](#adguard-late)
+
+</details>
+
+<details class="vpm-question" id="skip-releases" markdown="1">
+<summary>Нужно ли обновляться последовательно?</summary>
+
+В пределах VPM 2.x используй версию, предложенную в Центре. Для Nginx достаточно применить актуальную конфигурацию. Переход с 1.x требует [чистой установки](setup.md#migration).
+
+[Ссылка на вопрос](#skip-releases)
+
+</details>
+
+## Резервные копии и помощь
+
+<details class="vpm-question" id="keep-connections" markdown="1">
+<summary>Можно ли сохранить подключения при переезде?</summary>
+
+Да, для приложений из копии VPM 2.x при той же версии Ubuntu amd64 и сохранении прежних доменных имён. Проверь профили, которые используют старый IP напрямую. [Перенос на новый VPS](backup.md#migrate).
+
+[Ссылка на вопрос](#keep-connections)
+
+</details>
+
+<details class="vpm-question" id="backup-storage" markdown="1">
+<summary>Где хранить резервную копию?</summary>
+
+В защищённом месте вне VPS. Архив содержит секреты и не зашифрован. [Скачать копию](backup.md#create).
+
+[Ссылка на вопрос](#backup-storage)
+
+</details>
+
+<details class="vpm-question" id="interrupted" markdown="1">
+<summary>Что делать, если SSH оборвался во время операции?</summary>
+
+Подключись к тому же VPS, запусти `vpm` и используй предложенное локальное восстановление. [Возврат после прерывания](troubleshooting.md#recovery).
+
+[Ссылка на вопрос](#interrupted)
+
+</details>
+
+<details class="vpm-question" id="help" markdown="1">
+<summary>Где получить помощь?</summary>
+
+В теме **Техническая поддержка** закрытой группы Telegram. Сообщи версию, шаг и очищенную ошибку. [Что приложить к сообщению](troubleshooting.md#support).
+
+[Ссылка на вопрос](#help)
+
+</details>
+
+!!! note "Авторство и использование материалов"
+    **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
+
+    Копирование и распространение нашего материала разрешено на условиях GNU GPL-3.0-only с сохранением авторства и ссылки на оригинал.
+
+    **Первоисточник:** [https://xpromsx.github.io/3x-ui-auto-nginx/premium/guide/faq/](https://xpromsx.github.io/3x-ui-auto-nginx/premium/guide/faq/)
+
+    [Условия использования материалов](../../terms.md)

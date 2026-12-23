@@ -10,6 +10,21 @@ customElements.define('vpm-init', class extends HTMLElement {
   }
 })
 
+// Zensical can replace the article without reloading the page.
+function openVpmQuestion() {
+  const question = document.querySelector('.vpm-question:target')
+  if (!question) return
+  question.open = true
+  question.scrollIntoView()
+}
+
+window.addEventListener('hashchange', openVpmQuestion)
+customElements.define('vpm-faq', class extends HTMLElement {
+  connectedCallback() {
+    requestAnimationFrame(openVpmQuestion)
+  }
+})
+
 function setupPremium(root) {
   if (!root || root.dataset.ready) return
   root.dataset.ready = '1'
@@ -19,7 +34,7 @@ function setupPremium(root) {
   const t = (ru, en) => english ? en : ru
   const names = ['3X-UI', 'XRAY', 'Telegram Proxy', 'AdGuard Home']
   const panels = [...root.querySelectorAll('.app-panel')]
-  const dialog = find('dialog')
+  const dialog = find('dialog:not(#demoModal)')
   dialog.querySelector('button').onclick = () => dialog.close()
   root.querySelectorAll('.gallery button').forEach(button => {
     button.onclick = () => {
@@ -172,40 +187,198 @@ function setupPremium(root) {
   }
   updateCombo()
 
+  // Only sample data. Each profile keeps its state until reset.
+  const demo = byId('demo')
+  const screen = byId('screen')
+  const modal = byId('demoModal')
+  const expand = byId('expandDemo')
+  const servers = byId('servers')
+  const fresh = i => ({apps: [i === 1, i === 2, !!i, !!i], update: !!i})
+  const profiles = [0, 1, 2].map(fresh)
+  let profile = 1
   let en = english
-  function terminal(index = -1) {
-    const screen = byId('screen')
-    const labels = names.concat(en
-      ? ['Update center','Backup','VPS settings','Language']
-      : ['Центр обновлений','Резервное копирование','Настройки VPS','Сменить язык'])
-    screen.innerHTML = '<div class="line"><strong>VPS PREMIUM MANAGER</strong><b>VPM</b></div><hr>'
-    if (index < 0) {
-      labels.forEach((name, i) => {
-        const status = i === 1 ? '<span class="dim">' + (en ? 'Unavailable' : 'Недоступно') + '</span>'
-          : i < 4 ? '<span class="ok">● ' + (en ? 'Running' : 'Работает') + '</span>' : ''
-        button(screen, '<span class="line"><span><b>[' + (i+1) + ']</b>' + name + '</span>' + status + '</span>', () => {
-          if (i === 7) en = !en
-          terminal(i === 7 ? -1 : i)
-        })
-      })
-      screen.insertAdjacentHTML('beforeend','<hr><div class="line"><span class="ok">'
-        + (en ? 'Access active' : 'Доступ активен') + '</span><span class="dim">Ubuntu 24.04</span></div>'
-        + (en ? 'Select' : 'Выбор') + ' <span class="cursor"></span>')
-      return
+  const tr = (ru, us) => en ? us : ru
+  const actions = new Map()
+
+  function render(page = 0, focus = true) {
+    const state = profiles[profile]
+    const apps = state.apps
+    const running = tr('Работает', 'Running')
+    const back = tr('Назад', 'Back')
+    const current = tr('Актуально', 'Up to date')
+    const change = tr('Доступно обновление', 'Update available')
+    const labels = [...names, tr('Центр обновлений','Update center'),
+      tr('Резервное копирование','Backup'), tr('Каскады','Cascades'),
+      tr('Настройки VPS','VPS settings'), tr('Сменить язык','Change language')]
+    const blocked = i => i < 2 && apps[1 - i]
+    const installed = names.filter((_, i) => apps[i])
+    const title = page && page !== 10 ? labels[page - 1] : 'VPS PREMIUM MANAGER'
+    const summary = (text, value = '', color = 'dim') =>
+      '<span class="line"><span>' + text + '</span><span class="' + color + '">' + value + '</span></span>'
+    const note = (text, value, color) =>
+      screen.insertAdjacentHTML('beforeend', summary(text, value, color))
+    const rule = () => screen.insertAdjacentHTML('beforeend', '<hr>')
+    function option(n, label, run, value, color) {
+      actions.set(String(n), run)
+      button(screen, summary('<b>[' + n + ']</b>' + label, value, color), run)
     }
-    const info = en
-      ? ['Server data · Services · Domains','3X-UI already includes Xray','WEB · HTTPS · Direct','DNS-over-HTTPS · Active',
-         'VPM · 3X-UI · Telemt · AdGuard Home','3X-UI + Telegram Proxy + AdGuard Home','Ubuntu · UFW · Swap']
-      : ['Данные сервера · Службы · Домены','В 3X-UI уже есть Xray.','Протокол WEB · HTTPS · Напрямую','DNS-over-HTTPS · Включён',
-         'VPM · 3X-UI · Telemt · AdGuard Home','3X-UI + Telegram Proxy + AdGuard Home','Обновления Ubuntu · UFW · Swap']
-    screen.insertAdjacentHTML('beforeend','<strong>' + labels[index] + '</strong><br><br>' + info[index] + '<hr>')
-    button(screen, en ? '[0] Back' : '[0] Назад', () => terminal())
-    button(screen, en ? 'Learn more ↓' : 'Подробнее ↓', () => {
-      if (index < 4) displayApp(index)
-      byId(index < 4 ? 'tabs' : ['benefits','backup','settings'][index - 4]).scrollIntoView()
-    })
+    function more(id, app) {
+      button(screen, tr('Подробнее ↓','Learn more ↓'), () => {
+        if (modal.open) { modal.close(); closeDemo() }
+        if (app !== undefined) displayApp(app)
+        byId(id).scrollIntoView({block:'center'})
+      }).className = 'detail'
+    }
+    servers.replaceChildren()
+    ;[t('Чистый VPS','Clean VPS'), '3X-UI', 'XRAY'].forEach((label, i) =>
+      button(servers, label, () => { profile = i; render() }, profile === i))
+    actions.clear()
+    screen.lang = en ? 'en' : 'ru'
+    screen.innerHTML = summary('<strong>' + title + '</strong>', page ? 'VPM' : 'v2.4')
+    rule()
+    if (!page) {
+      note(tr('Обновление менеджера','Manager update'), current, 'ok')
+      note('<b>' + tr('Приложения','Applications') + '</b>')
+      names.forEach((name, i) => option(i+1, name, () => render(i+1),
+        apps[i] ? running : blocked(i) ? tr('Недоступно','Unavailable') : tr('Не установлен','Not installed'),
+        apps[i] ? 'ok' : 'dim'))
+      rule()
+      note('<b>' + tr('Управление','Management') + '</b>')
+      option(5, state.update ? '<span class="ok">' + labels[4] + '</span>' : labels[4],
+        () => render(5), tr('Доступно: ','Available: ') + Number(state.update), state.update ? 'gold' : 'dim')
+      for (const n of [6,7,8]) option(n, labels[n-1], () => render(n))
+      option(9, labels[8], () => { en = !en; render() }, en ? 'EN' : 'RU')
+      rule()
+      note(tr('Доступ','Access'), tr('Подтверждён','Verified'), 'ok')
+      option(0, tr('Выход','Exit'), () => modal.open ? modal.close() : render(10))
+    } else if (page === 10) {
+      screen.innerHTML = '<strong>VPS PREMIUM MANAGER</strong><hr>'
+      option(1, tr('Открыть меню','Open menu'), () => render())
+    } else if (page <= 4) {
+      const i = page - 1
+      if (blocked(i)) {
+        note(tr('В 3X-UI уже есть Xray. На одном VPS выбери один вариант.',
+          '3X-UI includes Xray. Choose one setup per VPS.'))
+        option(1, tr('Посмотреть другой VPS','View other VPS'), () => { profile = page; render(page) })
+      } else if (!apps[i]) {
+        note(tr('Пример установки','Sample setup'))
+        note(['REALITY + XHTTP','REALITY','Telemt · WEB','DNS-over-HTTPS'][i])
+        option(1, tr('Установить в демо','Install in demo'), () => { apps[i] = true; render(page) })
+      } else {
+        note(names[i], running, 'ok')
+        note(['panel.example.com','proxy.example.com','tg.example.com','dns.example.com'][i])
+        note(['REALITY + XHTTP','REALITY','Telemt · WEB','DNS-over-HTTPS'][i])
+        rule()
+        if (i < 2) {
+          note(tr('Клиент','Client'), state.client ? 'demo' : '—')
+          option(1, state.client ? tr('Отключить клиента','Disable client') : tr('Добавить клиента','Add client'),
+            () => { state.client = !state.client; render(page) })
+          option(2, labels[6], () => render(7))
+        } else {
+          option(1, i === 2 ? tr('Данные подключения','Connection details') : tr('Адрес DNS','DNS address'),
+            () => { state.details = page; render(page) })
+          if (state.details === page) note(i === 2 ? 'tg.example.com · 443 · WEB' : 'https://dns.example.com/dns-query')
+        }
+      }
+      more('tabs', i)
+    } else if (page === 5) {
+      note('VPM v2.4', current, 'ok')
+      installed.forEach(name => note(name, current, 'ok'))
+      if (state.update) {
+        rule()
+        note(tr('Конфигурация Nginx','Nginx configuration'), change, 'gold')
+        note(tr('Настройки приложений, подключения и сертификаты сохранятся.',
+          'App settings, connections, and certificates will be preserved.'))
+        option(1, tr('Применить в демо','Apply in demo'), () => { state.update = false; state.updated = true; render(5) })
+      } else if (state.updated) note(tr('Конфигурация Nginx обновлена.','Nginx configuration updated.'), '✓', 'ok')
+      else note(tr('Обновлений нет','No updates available'))
+      more('benefits')
+    } else if (page === 6) {
+      if (!installed.length) note(tr('Сначала установи приложение.','Install an app first.'))
+      else {
+        note(installed.join(' · '))
+        note(tr('Пользователи, настройки, сайты, ключи и сертификаты','Users, settings, sites, keys, and certificates'))
+        if (!state.archive) option(1, tr('Создать копию в демо','Create demo backup'), () => {
+          state.archive = installed.join(' · '); render(6)
+        })
+        else {
+          rule()
+          note(tr('Архив создан','Archive created'), '✓', 'ok')
+          note(state.archive)
+          note(tr('На реальном VPS скачай архив и храни его в защищённом месте.',
+            'On a real VPS, download the archive and store it securely.'))
+        }
+      }
+      more('backup')
+    } else if (page === 7) {
+      if (!apps[0] && !apps[1]) note(tr('Сначала установи 3X-UI или XRAY.','Install 3X-UI or XRAY first.'))
+      else if (!state.connected) {
+        note(tr('Пример с двумя VPS','Two-server example'))
+        note(tr('Создай ключ на выходном VPS. Затем подключи каскад на входном.',
+          'Create a key on the exit VPS. Then connect the cascade on the entry VPS.'))
+        option(1, tr('Создать ключ каскада','Create cascade key'), () => { state.key = true; render(7) })
+        if (state.key) {
+          note('exit.example.com', tr('Ключ готов','Key ready'), 'ok')
+          option(2, tr('Подключить каскад','Connect cascade'), () => { state.connected = true; render(7) })
+        }
+      } else {
+        note('entry.example.com → exit.example.com', '✓', 'ok')
+        note(tr('Российский трафик','Russian traffic'), tr('Напрямую','Direct'))
+        option(1, tr('Проверить соединение','Check connection'), () => { state.tested = true; render(7) })
+        if (state.tested) note(tr('Связь есть · пример','Connected · sample'), tr('42 мс','42 ms'), 'ok')
+        option(4, tr('Отключить каскад','Disconnect cascade'), () => {
+          state.connected = state.tested = state.key = false; render(7)
+        })
+      }
+      more('cascade')
+    } else if (page === 8) {
+      note('UFW', tr('Включён','Enabled'), 'ok')
+      note('Swap', state.swap ? '1 GiB' : '—')
+      option(1, state.swap ? tr('Удалить Swap','Remove swap') : tr('Создать Swap · 1 ГиБ','Create swap · 1 GiB'),
+        () => { state.swap = !state.swap; render(8) })
+      more('settings')
+    }
+    if (page && page !== 10) { rule(); option(0, back, () => render()) }
+    if (focus) screen.focus({preventScroll:true})
   }
-  terminal()
+
+  screen.onkeydown = event => {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.repeat || !actions.has(event.key)) return
+    event.preventDefault()
+    event.stopPropagation()
+    actions.get(event.key)()
+  }
+  byId('resetDemo').onclick = () => {
+    profiles[profile] = fresh(profile)
+    en = english
+    render()
+  }
+  const dock = demo.parentElement
+  function closeDemo() {
+    if (modal.open) return
+    dock.insertBefore(demo, modal)
+    dock.style.minHeight = ''
+    expand.textContent = t('Развернуть','Expand') + ' ⤢'
+  }
+  modal.onclose = closeDemo
+  function openDemo() {
+    dock.style.minHeight = dock.offsetHeight + 'px'
+    modal.append(demo)
+    expand.textContent = t('Закрыть','Close') + ' ×'
+    modal.showModal()
+    screen.focus({preventScroll:true})
+  }
+  expand.onclick = () => modal.open ? modal.close() : openDemo()
+  root.querySelectorAll('[data-demo]').forEach(link => {
+    link.onclick = () => {
+      const page = Number(link.dataset.demo)
+      if (page === 2) profile = 2
+      else if (page === 1 || (page && !profile)) profile = 1
+      render(page, false)
+      openDemo()
+    }
+  })
+  render(0, false)
 }
 </script>
 {% if page and page.url in config.extra.pairs %}

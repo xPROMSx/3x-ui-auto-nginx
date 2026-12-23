@@ -1,0 +1,63 @@
+---
+title: "Troubleshooting"
+description: "VPS Premium Manager 2.4."
+---
+
+# Troubleshooting {.vpm-guide}
+
+[VPM guide](index.md) · [Premium overview](../index.md)
+
+Write down what you saw and at which step. If SSH dropped or VPM offered recovery, start with [returning after an interruption](#recovery).
+
+## Activation code rejected {#activation}
+
+1. **Telegram.** Check that you're signed in with the subscriber account and are still in the private group. In VPM Assistant, select **Check access**. If the check is temporarily unavailable, wait and retry.
+2. When the terminal is ready for a code again, select **Get a new code** in the bot. In the terminal, select **[1] Retry** and paste the new code in full. Input is hidden. Used and expired codes are rejected.
+3. Open `vpm` and check that **Access** shows **Verified**. If a fresh code is rejected even with verified access, send [support](#support) the error text with the code removed.
+
+## Domain check or certificate issuance fails {#dns}
+
+1. **Your computer.** Run the following with the affected name. Compare IPv4 with your hosting dashboard. DNS may still show old records.
+
+    ```bash
+    nslookup -type=A panel.example.com
+    nslookup -type=AAAA panel.example.com
+    ```
+
+2. **DNS dashboard.** Correct the name, A record, or obsolete AAAA record. Telegram Proxy and AdGuard Home require one A record and no AAAA record. Choose **DNS only** for direct records in Cloudflare. Check your provider's firewall rules. HTTP-01 validation requires inbound TCP/80. Regular HTTPS uses TCP/443.
+3. Once DNS shows the expected address, retry the action in VPM. Check that installation or restoration finishes and the HTTPS address opens. If the name and port are correct but certificate issuance still fails, send [support](#support) the step and a redacted error.
+
+## Dashboard or website will not open, or a connection fails {#panel}
+
+1. **Browser or client.** Open the full HTTPS dashboard URL from **Server details and diagnostics** or **Connection details**, including its path. The bare domain can show a regular site or a 404. In your client app, check that you imported the current link and selected a supported connection type. For a certificate error, [check DNS](#dns) before using the dashboard.
+2. **VPS terminal, root.** Open `vpm`, find the app, and read its status. If it shows **Stopped**, open the app and select its start action if you need the service and the item is available. **Service failed**, **Unknown status**, or **Needs attention** call for reading the reason VPM gives. If Telegram Proxy has no start action and its status does not recover, ask for help.
+3. After starting, look for **Running**, then try the full URL or client connection again. If startup fails or the problem remains, save the redacted message and [contact support](#support).
+
+## Expected update is missing {#updates}
+
+1. Open **[5] Update center** and select **Check for updates**. Compare the installed version with VPM's offer. For AdGuard Home, check whether VPM reached its release source.
+2. If **Nginx configuration** is absent, look for **Could not verify Nginx configuration**. Without that message, an absent item generally means there are no confirmed changes. See [how configuration applies](updates.md#nginx).
+3. If a check explicitly fails, a version shows **Version unverified**, or an update source is unavailable, check the app status. If the error persists, send it to [support](#support). Independent updates may still be available.
+
+## SSH dropped or VPM offers recovery {#recovery}
+
+1. Reconnect to the same VPS. If SSH is unavailable, open the provider's VPS console to check access.
+2. **VPS terminal, root.** Run `vpm`. If it offers **Local recovery**, read which operation it applies to and confirm. VPM uses saved state to finish or roll back an interrupted operation. Local recovery can appear before subscription verification. Wait for the result.
+3. If VPM exits after recovery, run `vpm` again. Check the affected app's status and test a real client connection. If recovery remains unverified, preserve the server's state and send the message to [support](#support). Keep the operation's files in place and avoid reinstalling over the existing setup.
+
+## Old connections fail after a move {#after-move}
+
+Check that all original names resolve to the new IPv4 address, look for stale AAAA records, and refresh the subscription in your client. Profiles that use the old IP directly may need a new address. In VPM, check that the required services are running. Open the dashboard in a browser, then test from a device. If the issue persists, keep the source VPS available and [contact support](#support) before shutting it down.
+
+## Get help {#support}
+
+Open the **Technical Support** topic in the private Telegram group. Include the VPM version, Ubuntu version, app, menu action, steps you took, and a redacted error. Mention any SSH interruption or DNS or dashboard changes. Hide dashboard URLs, private IP addresses and domains, logins, passwords, keys, connection links and QR codes, activation codes, and archive contents. Keep backup archives private.
+
+!!! note "Attribution and use of materials"
+    **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
+
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
+
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/troubleshooting/](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/troubleshooting/)
+
+    [Terms of use for project materials](../../terms.md)

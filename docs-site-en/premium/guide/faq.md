@@ -1,0 +1,227 @@
+---
+title: "Frequently asked questions"
+description: "Pick a question to see the answer and a link to the relevant instructions."
+---
+
+# Frequently asked questions {.vpm-guide}
+
+[VPM guide](index.md) · [Premium overview](../index.md)
+
+Pick a question to see the answer and a link to the relevant instructions.
+
+<vpm-faq></vpm-faq>
+
+## Installation and subscription
+
+<details class="vpm-question" id="choose" markdown="1">
+<summary>What should I choose, 3X-UI or XRAY?</summary>
+
+Choose 3X-UI for a web dashboard and more connection types, or XRAY for terminal-based management. [Compare apps](setup.md#choose-apps).
+
+[Link to this question](#choose)
+
+</details>
+
+<details class="vpm-question" id="compatible" markdown="1">
+<summary>Which apps can I use together?</summary>
+
+Telegram Proxy and AdGuard Home run individually, together, or with either VPN option. 3X-UI and standalone XRAY cannot share a single VPS. [Choose your apps](setup.md#choose-apps).
+
+[Link to this question](#compatible)
+
+</details>
+
+<details class="vpm-question" id="one-domain" markdown="1">
+<summary>Can I use one registered domain?</summary>
+
+Yes. Register one domain and create separate names for the roles you need. The 3X-UI dashboard and REALITY need different names. [DNS examples](setup.md#choose-apps).
+
+[Link to this question](#one-domain)
+
+</details>
+
+<details class="vpm-question" id="existing-panel" markdown="1">
+<summary>Can I install VPM over an existing panel?</summary>
+
+VPM 2.x needs a clean VPS. Installation over another panel and imports from free projects or VPM 1.x are unsupported. [Migration requirements](setup.md#migration).
+
+[Link to this question](#existing-panel)
+
+</details>
+
+<details class="vpm-question" id="expired" markdown="1">
+<summary>What happens when my subscription expires?</summary>
+
+Installed services keep running and data stays on your VPS. Paid operations and updates through VPM become unavailable. To regain access, renew, check group membership, and run `vpm`.
+
+[Link to this question](#expired)
+
+</details>
+
+<details class="vpm-question" id="membership" markdown="1">
+<summary>Why do I need to stay in the private group?</summary>
+
+VPM verifies group membership when checking access. Use the subscriber account. If access is restricted, rejoin and [check access in the bot](troubleshooting.md#activation).
+
+[Link to this question](#membership)
+
+</details>
+
+<details class="vpm-question" id="servers" markdown="1">
+<summary>What does the subscription include?</summary>
+
+All four apps, VPM updates, guides, and support in the private Telegram group. You pay for the VPS and domain separately. [Check the current terms on Tribute](https://web.tribute.tg/s/1fBI).
+
+[Link to this question](#servers)
+
+</details>
+
+<details class="vpm-question" id="private-code" markdown="1">
+<summary>When should I request an activation code?</summary>
+
+Request it when the terminal prompts for it. It works once, input is hidden, and it expires after 10 minutes. [Install and activate](setup.md#activate).
+
+[Link to this question](#private-code)
+
+</details>
+
+## Apps and cascades
+
+<details class="vpm-question" id="connection-types" markdown="1">
+<summary>Can I change the connection types after installation?</summary>
+
+You can enable or disable prepared connections. VPM cannot add types skipped during 3X-UI setup. [Choose connection types](3x-ui.md#extra).
+
+[Link to this question](#connection-types)
+
+</details>
+
+<details class="vpm-question" id="x-ui" markdown="1">
+<summary>Can I use x-ui?</summary>
+
+Yes. It is the native SSH menu for 3X-UI. For example, you can reset a forgotten password there. [Server details and maintenance](3x-ui.md#clients).
+
+[Link to this question](#x-ui)
+
+</details>
+
+<details class="vpm-question" id="panel-settings" markdown="1">
+<summary>Which 3X-UI settings can I change?</summary>
+
+You can manage clients, connection names and states, quotas, and routing. Nginx rules rely on managed ports and dashboard and subscription URLs. [Management details](3x-ui.md#clients).
+
+[Link to this question](#panel-settings)
+
+</details>
+
+<details class="vpm-question" id="cascade-pairs" markdown="1">
+<summary>Can I cascade between 3X-UI and XRAY?</summary>
+
+Yes. The two servers can run different apps. The exit VPS needs working REALITY. [Set up a cascade](cascade.md#connect).
+
+[Link to this question](#cascade-pairs)
+
+</details>
+
+<details class="vpm-question" id="cascade-failure" markdown="1">
+<summary>Where does traffic go if the cascade exit fails?</summary>
+
+Traffic assigned to the cascade cannot fall back to direct access. Check the connection from the entry VPS, then recover or [replace the exit](cascade.md#change).
+
+[Link to this question](#cascade-failure)
+
+</details>
+
+## Updates
+
+<details class="vpm-question" id="panel-update" markdown="1">
+<summary>How should I update the panel and core?</summary>
+
+Use **3X-UI** in the Update center. VPM compares the versions independently and applies the changes in one operation. [Update procedure](updates.md#panel).
+
+[Link to this question](#panel-update)
+
+</details>
+
+<details class="vpm-question" id="manager-only" markdown="1">
+<summary>Why did app versions stay the same after a VPM update?</summary>
+
+A Manager update replaces Manager itself while the apps keep running. Each app has [its own update action](updates.md).
+
+[Link to this question](#manager-only)
+
+</details>
+
+<details class="vpm-question" id="nginx-missing" markdown="1">
+<summary>Why is Nginx configuration missing from the Update center?</summary>
+
+The item appears when VPM confirms applicable changes. Check for a configuration verification error. [Nginx configuration](updates.md#nginx).
+
+[Link to this question](#nginx-missing)
+
+</details>
+
+<details class="vpm-question" id="adguard-late" markdown="1">
+<summary>Why do AdGuard Home updates take time to appear?</summary>
+
+VPM checks the version on request. Open the center or check from the app. A check from the center is reflected in the main menu for the current session. [Update AdGuard Home](updates.md#adguard).
+
+[Link to this question](#adguard-late)
+
+</details>
+
+<details class="vpm-question" id="skip-releases" markdown="1">
+<summary>Do I need to install each intervening release?</summary>
+
+Within VPM 2.x, use the version offered in the center. For Nginx, apply the current configuration once. Moving from 1.x requires a [clean installation](setup.md#migration).
+
+[Link to this question](#skip-releases)
+
+</details>
+
+## Backups and support
+
+<details class="vpm-question" id="keep-connections" markdown="1">
+<summary>Can I keep connections when moving servers?</summary>
+
+Yes, for apps in a VPM 2.x archive when you use the same Ubuntu release on amd64 and keep the original domain names. Check profiles that use the old IP directly. [Move to a new VPS](backup.md#migrate).
+
+[Link to this question](#keep-connections)
+
+</details>
+
+<details class="vpm-question" id="backup-storage" markdown="1">
+<summary>Where should I store a backup?</summary>
+
+Store it in a secure location off the VPS. The archive contains secrets and is unencrypted. [Download a backup](backup.md#create).
+
+[Link to this question](#backup-storage)
+
+</details>
+
+<details class="vpm-question" id="interrupted" markdown="1">
+<summary>What if SSH drops during an operation?</summary>
+
+Reconnect to the same VPS, run `vpm`, and use local recovery if offered. [Return after an interruption](troubleshooting.md#recovery).
+
+[Link to this question](#interrupted)
+
+</details>
+
+<details class="vpm-question" id="help" markdown="1">
+<summary>Where can I get help?</summary>
+
+Use the **Technical Support** topic in the private Telegram group. Include the version, step, and redacted error. [What to include](troubleshooting.md#support).
+
+[Link to this question](#help)
+
+</details>
+
+!!! note "Attribution and use of materials"
+    **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
+
+    Our material may be copied and distributed under the GNU GPL-3.0-only license, provided the attribution and link to the original are retained.
+
+    **Original source:** [https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/faq/](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/faq/)
+
+    [Terms of use for project materials](../../terms.md)
