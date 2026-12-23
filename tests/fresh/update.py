@@ -163,7 +163,10 @@ def restore_previous_release(*, native=False):
 
 def update_self_upgraded_panel():
     old_running()
-    def consumers():
+    with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
+        link_columns = ','.join(row[1] for row in db.execute('PRAGMA table_info(client_inbounds)'))
+
+    def consumers(attachment_columns):
         # 3.12 adds internal client columns. Compare the credentials,
         # subscription IDs, keys and relationships that must carry over.
         with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
@@ -171,11 +174,11 @@ def update_self_upgraded_panel():
                 'SELECT * FROM users ORDER BY id',
                 'SELECT id,email,sub_id,uuid,password,auth,wg_private_key,wg_public_key,'
                 'wg_pre_shared_key,secret FROM clients ORDER BY id',
-                'SELECT * FROM client_inbounds ORDER BY rowid',
+                'SELECT ' + attachment_columns + ' FROM client_inbounds ORDER BY rowid',
                 'SELECT * FROM hosts ORDER BY id',
             )]
 
-    before = consumers()
+    before = consumers(link_columns)
     with tempfile.TemporaryDirectory(dir=ROOT) as directory:
         release = Path(directory)
         subprocess.run(['bash', SOURCE / 'assets/update/driver.sh', 'release', release],
@@ -189,13 +192,18 @@ def update_self_upgraded_panel():
     baseline = json.loads((ROOT / 'baseline.json').read_text())
     assert checks.run(PANEL, '-v').strip() == baseline['version'].removeprefix('v')
     assert json.loads(STATE.read_bytes())['source_ref'] != SHA
-    assert consumers() == before
+    # 3.13 backfills a native membership incarnation. All pre-existing link
+    # columns must survive migration, and the new identities must survive Update.
+    assert consumers(link_columns) == before
+    with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
+        assert db.execute("SELECT count(*) FROM client_inbounds WHERE incarnation='' OR incarnation IS NULL").fetchone() == (0,)
+    migrated = consumers('*')
     panel = file_identity(PANEL)
     output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'self-upgraded-update.private.log', 600)
     assert b'Result: SUCCESS' in output and b'  Updating Xray' in output
     assert b'  Updating 3x-ui' not in output and file_identity(PANEL) == panel
     assert json.loads(STATE.read_bytes())['source_ref'] == SHA
-    assert consumers() == before
+    assert consumers('*') == migrated
     return dict(independently_upgraded_panel_preserved=True, managed_update_succeeded=True)
 
 
