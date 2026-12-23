@@ -42,6 +42,8 @@ Clients, subscriptions, keys, panel settings, outbounds and routing are retained
 
 If you use a custom Xray template, check it before moving to 26.11.9. For unencrypted VLESS and Trojan outbounds, Xray rejects addresses such as `100.64.0.0/10` and `198.18.0.0/15`. Use TLS, REALITY, VLESS encryption or an allowed local address. Scheduled geodata updates require `.dat` files, no more than 100 resources and a valid cron expression. The minimum `@every` interval is one minute. [3x-ui upgrade requirements](https://github.com/MHSanaei/3x-ui/releases/tag/v3.12.0#before-you-upgrade)
 
+When upgrading to 3x-ui v3.13.0, the panel automatically converts stored outbound settings for the new Xray. Trojan and Shadowsocks JSON subscriptions require Xray-core 25.10.15 or newer on the client. When upgrading the client Xray to 26.12.22, reload the JSON subscription to obtain the new format. If you manually configured XDRIVE or the `xmc` mask, update clients and chained servers together. [3x-ui v3.13.0 upgrade requirements](https://github.com/MHSanaei/3x-ui/releases/tag/v3.13.0#before-you-upgrade)
+
 ### What can you change manually? {#manual-changes}
 
 !!! warning "Do not delete preconfigured connections"

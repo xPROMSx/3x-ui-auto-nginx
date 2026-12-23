@@ -659,6 +659,7 @@ def transports(vision=True, panel_domain='panel.example.test', positive_only=Fal
             public=panel.request('panel/api/setting/defaultSettings',{})['obj']
             configs=json.loads(client.fetch(panel,public['subJsonURI']+identity['subId']))
             selected={}
+            current_edges={}
             paired = set()
             for config in configs:
                 out=next(o for o in config['outbounds'] if o['protocol'] in ('vless','hysteria','trojan'))
@@ -667,14 +668,24 @@ def transports(vision=True, panel_domain='panel.example.test', positive_only=Fal
                     kind = (out['protocol'], stream['network'])
                     assert kind not in paired
                     paired.add(kind)
+                    if edge_profiles:
+                        name = 'Encrypted-WebSocket' if stream['network']=='ws' else 'Custom-gRPC'
+                        current_edges[name]=config
                     continue
                 name='REALITY' if stream['security']=='reality' else 'XHTTP' if stream['network']=='xhttp' else 'Hysteria2' if out['protocol']=='hysteria' else 'Vision'
                 assert name not in selected;selected[name]=config
             assert paired == ({('vless', 'ws'), ('trojan', 'grpc')} if ws_grpc else set())
             assert set(selected)==({'REALITY','XHTTP','Hysteria2','Vision'} if vision else {'REALITY','XHTTP','Hysteria2'})
+            consumers=[(name,config,binary) for name,config in selected.items()]
             if edge_profiles:
-                selected.update(json.loads((root/edge_profiles).read_text()))
-            for name,original in selected.items():
+                previous_edges=json.loads((root/edge_profiles).read_text())
+                assert set(current_edges)==set(previous_edges)=={'Encrypted-WebSocket','Custom-gRPC'}
+                consumers.extend((name,config,binary) for name,config in current_edges.items())
+                # Saved profiles belong to the previous client core. The new core
+                # rejects legacy nested outbound settings, even for valid credentials.
+                consumers.extend((name+'-previous',config,root/'update-previous-xray')
+                                 for name,config in previous_edges.items())
+            for name,original,consumer_binary in consumers:
                 for variant in (('positive',) if positive_only else ('positive','credentials') if name=='REALITY' else ('positive','credentials','untrusted-ca','wrong-sni')):
                     negative=variant!='positive'
                     config=json.loads(json.dumps(original));out=next(o for o in config['outbounds'] if o['protocol'] in ('vless','hysteria','trojan'));stream=out['streamSettings']
@@ -703,9 +714,9 @@ def transports(vision=True, panel_domain='panel.example.test', positive_only=Fal
                     with socket.socket() as probe:probe.bind(('127.0.0.1',0));socks=probe.getsockname()[1]
                     config['inbounds']=[{'listen':'127.0.0.1','port':socks,'protocol':'socks','settings':{'auth':'noauth'}}]
                     path=directory/(name+'-'+variant+'.json');path.write_text(json.dumps(config))
-                    subprocess.run([binary,'run','-test','-c',path],check=True,capture_output=True,timeout=30)
+                    subprocess.run([consumer_binary,'run','-test','-c',path],check=True,capture_output=True,timeout=30)
                     with (directory/(path.stem+'.log')).open('wb') as output:
-                        process=subprocess.Popen([binary,'run','-c',path],stdout=output,stderr=subprocess.STDOUT)
+                        process=subprocess.Popen([consumer_binary,'run','-c',path],stdout=output,stderr=subprocess.STDOUT)
                         try:
                             deadline=time.monotonic()+15
                             while True:

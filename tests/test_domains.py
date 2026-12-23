@@ -1019,12 +1019,14 @@ class Domains(unittest.TestCase):
     def test_verified_baseline_and_unexpected_trigger(self):
         with tempfile.TemporaryDirectory() as folder:
             fixture = DomainFixture(folder)
-            fixture.version = baseline()['version'].removeprefix('v')
             worker = fixture.worker()
-            self.assertEqual(worker.panel_version(), fixture.version)
+            for version in ('3.10.2', '3.11.0', '3.12.0', baseline()['version'].removeprefix('v')):
+                with self.subTest(version=version):
+                    fixture.version = version
+                    self.assertEqual(worker.panel_version(), version)
             with worker.connection() as db:
                 db.execute("""
-                    CREATE TRIGGER custom_side_effect AFTER UPDATE OF stream_settings ON inbounds
+                    CREATE TRIGGER membership_revision_custom_side_effect AFTER UPDATE OF stream_settings ON inbounds
                     BEGIN UPDATE clients SET sub_id='changed'; END
                 """)
                 with self.assertRaisesRegex(fixture.module.Refusal, 'Custom triggers'):

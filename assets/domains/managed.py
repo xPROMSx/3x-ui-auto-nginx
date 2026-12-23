@@ -125,7 +125,8 @@ def validate_schema(db):
         SELECT 1 FROM sqlite_master
         WHERE type='trigger' AND tbl_name IN ('settings','inbounds','hosts')
           AND NOT (tbl_name='inbounds' AND name IN
-                   ('snapshot_revision_inbounds_insert','snapshot_revision_inbounds_update'))
+                   ('snapshot_revision_inbounds_insert','snapshot_revision_inbounds_update',
+                    'membership_revision_inbounds_insert','membership_revision_inbounds_delete'))
     """).fetchone(), 'Custom triggers on managed SQLite tables are unsupported.')
 
 
@@ -732,8 +733,8 @@ class Operation:
                         'Official archive UID 1001 is active or cannot be verified; owner verification refused.')
         version = self.run(self.path('/usr/local/x-ui/x-ui'), '-v').decode().strip()
         baseline = json.loads(self.run('bash', self.checks, 'baseline'))['version'].removeprefix('v')
-        require(version in ('3.10.2', '3.11.0', baseline),
-                'Change Domains supports the verified SQLite layouts for 3.10.2, 3.11.0 and '+baseline+'.')
+        require(version in ('3.10.2', '3.11.0', '3.12.0', baseline),
+                'Change Domains supports the verified SQLite layouts for 3.10.2, 3.11.0, 3.12.0 and '+baseline+'.')
         return version
 
     def version_and_layout(self):

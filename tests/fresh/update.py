@@ -163,7 +163,10 @@ def restore_previous_release(*, native=False):
 
 def update_self_upgraded_panel():
     old_running()
-    def consumers():
+    with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
+        link_columns = ','.join(row[1] for row in db.execute('PRAGMA table_info(client_inbounds)'))
+
+    def consumers(attachment_columns):
         # 3.12 adds internal client columns. Compare the credentials,
         # subscription IDs, keys and relationships that must carry over.
         with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
@@ -171,11 +174,11 @@ def update_self_upgraded_panel():
                 'SELECT * FROM users ORDER BY id',
                 'SELECT id,email,sub_id,uuid,password,auth,wg_private_key,wg_public_key,'
                 'wg_pre_shared_key,secret FROM clients ORDER BY id',
-                'SELECT * FROM client_inbounds ORDER BY rowid',
+                'SELECT ' + attachment_columns + ' FROM client_inbounds ORDER BY rowid',
                 'SELECT * FROM hosts ORDER BY id',
             )]
 
-    before = consumers()
+    before = consumers(link_columns)
     with tempfile.TemporaryDirectory(dir=ROOT) as directory:
         release = Path(directory)
         subprocess.run(['bash', SOURCE / 'assets/update/driver.sh', 'release', release],
@@ -189,13 +192,18 @@ def update_self_upgraded_panel():
     baseline = json.loads((ROOT / 'baseline.json').read_text())
     assert checks.run(PANEL, '-v').strip() == baseline['version'].removeprefix('v')
     assert json.loads(STATE.read_bytes())['source_ref'] != SHA
-    assert consumers() == before
+    # 3.13 backfills a native membership incarnation. All pre-existing link
+    # columns must survive migration, and the new identities must survive Update.
+    assert consumers(link_columns) == before
+    with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
+        assert db.execute("SELECT count(*) FROM client_inbounds WHERE incarnation='' OR incarnation IS NULL").fetchone() == (0,)
+    migrated = consumers('*')
     panel = file_identity(PANEL)
     output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'self-upgraded-update.private.log', 600)
     assert b'Result: SUCCESS' in output and b'  Updating Xray' in output
     assert b'  Updating 3x-ui' not in output and file_identity(PANEL) == panel
     assert json.loads(STATE.read_bytes())['source_ref'] == SHA
-    assert consumers() == before
+    assert consumers('*') == migrated
     return dict(independently_upgraded_panel_preserved=True, managed_update_succeeded=True)
 
 
@@ -640,7 +648,17 @@ def retained_without_user_write():
         'settings': {'address': '100.64.0.1', 'port': 443, 'id': str(uuid.uuid4()), 'encryption': 'none'},
     })
     checks.run('systemctl', 'stop', 'x-ui')
-    shutil.copy2(ROOT / 'update-previous-xray', XRAY)
+    previous_xray = ROOT / 'update-previous-xray'
+    if checks.run(previous_xray, 'version').startswith('Xray 26.10.21 '):
+        shutil.copy2(previous_xray, XRAY)
+    else:
+        # The v3.1.5 base core already rejects this unencrypted VLESS address.
+        # Use the historical recovery fixture's core for this intentional fault.
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            extract_xray_release('26.10.21', '0eec3ed4163c273d8c8bf821f7d219e257921cf584aa3fb970715e458e631978',
+                                 directory, ('xray',))
+            shutil.copyfile(directory / 'xray', XRAY)
     with closing(sqlite3.connect(DB)) as db, db:
         db.execute("DELETE FROM settings WHERE key='xrayTemplateConfig'")
         db.execute("INSERT INTO settings(key,value) VALUES('xrayTemplateConfig',?)", (json.dumps(template),))
@@ -811,23 +829,26 @@ def file_identity(path):
     return digest(path), path.stat().st_ino
 
 
+def extract_xray_release(version, sha256, directory, names):
+    asset = 'Xray-linux-64.zip'
+    url = f'https://github.com/XTLS/Xray-core/releases/download/v{version}/{asset}'
+    bundle = directory / asset
+    subprocess.run(['curl', '-qfsSL', '--max-time', '120', '-o', bundle, url],
+                   check=True, capture_output=True, timeout=125, env={**os.environ, **ENV})
+    assert digest(bundle) == sha256, 'Official Xray archive digest mismatch'
+    with zipfile.ZipFile(bundle) as archive:
+        for name in names:
+            (directory / name).write_bytes(archive.read(name))
+
+
 def install_independent_xray(previous_xray):
     # This upstream archive is a test input independent of the project baseline.
-    asset = 'Xray-linux-64.zip'
     version = json.loads((ROOT / 'baseline.json').read_text())['xray']
-    url = f'https://github.com/XTLS/Xray-core/releases/download/v{version}/{asset}'
-    sha256 = 'b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82'
+    sha256 = '70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e'
     shutil.copy2(XRAY, previous_xray)
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
-        bundle = directory / asset
-        subprocess.run(['curl', '-qfsSL', '--max-time', '120', '-o', bundle, url],
-                       check=True, capture_output=True, timeout=125, env={**os.environ, **ENV})
-        assert digest(bundle) == sha256, 'Official Xray archive digest mismatch'
-        with zipfile.ZipFile(bundle) as archive:
-            names = ('xray', *(path.name for path in GEO))
-            for name in names:
-                (directory / name).write_bytes(archive.read(name))
+        extract_xray_release(version, sha256, directory, ('xray', *(path.name for path in GEO)))
         checks.run('systemctl', 'stop', 'x-ui')
         shutil.copyfile(directory / 'xray', XRAY)
         for path in GEO:
