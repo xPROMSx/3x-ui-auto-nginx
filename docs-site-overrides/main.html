@@ -10,6 +10,21 @@ customElements.define('vpm-init', class extends HTMLElement {
   }
 })
 
+// Zensical can replace the article without reloading the page.
+function openVpmQuestion() {
+  const question = document.querySelector('.vpm-question:target')
+  if (!question) return
+  question.open = true
+  question.scrollIntoView()
+}
+
+window.addEventListener('hashchange', openVpmQuestion)
+customElements.define('vpm-faq', class extends HTMLElement {
+  connectedCallback() {
+    requestAnimationFrame(openVpmQuestion)
+  }
+})
+
 function setupPremium(root) {
   if (!root || root.dataset.ready) return
   root.dataset.ready = '1'

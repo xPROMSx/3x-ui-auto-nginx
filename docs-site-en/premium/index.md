@@ -24,6 +24,7 @@ hide:
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
 <button type="button" class="link try" data-demo="0">Try the demo ↗</button>
 <a href="#apps">Explore features ↓</a>
+<a href="guide/index.md">VPM guide ↗</a>
 </div>
 <div class="offer">A month of Premium for about the price of a cup of coffee.
 </div>
@@ -315,6 +316,7 @@ hide:
 <details>
 <summary>Where can I get help?</summary>
 <p>Visit the technical support topic in the private Telegram group or explore the guides there.</p>
+<p><a class="link" href="guide/faq.md">Browse the full FAQ ↗</a></p>
 </details>
 </div>
 </div>
