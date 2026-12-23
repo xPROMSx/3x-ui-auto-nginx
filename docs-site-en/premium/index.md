@@ -233,11 +233,15 @@ hide:
 <div class="wrap">
 <div class="label">3X-UI AUTO NGINX and Premium</div>
 <h2>What does Premium add?</h2>
+<p class="lead">When network conditions change, you can apply a fix as soon as it is available. For example, update site settings without reinstalling 3X-UI or restarting your apps.</p>
 <div class="compare">
 <div><strong>3X-UI AUTO NGINX</strong><strong>VPS Premium Manager</strong></div>
-<div><span>Set up 3X-UI with Xray</span><span>Choose 3X-UI or XRAY. Add Telegram Proxy and AdGuard Home on the same VPS.</span></div>
-<div><span>Updates through the project manager</span><span>Check all installed apps and Nginx settings in one update center.</span></div>
-<div><span>Back up 3X-UI AUTO NGINX</span><span>Move all VPM apps together with users, domains, and certificates.</span></div>
+<div><span>3X-UI with Xray</span><span>Choose the 3X-UI web panel or standalone XRAY. Add Telegram Proxy and AdGuard Home on the same VPS.</span></div>
+<div><span>Download the latest manager before updating</span><span>Open the update center in <code>vpm</code>. See installed versions and available updates in one place.</span></div>
+<div><span>Update the 3X-UI stack</span><span>Update only what needs attention. If only Xray needs an update, VPM keeps the current panel version.</span></div>
+<div><span>Site settings change with a project update</span><span>Apply new Nginx rules to existing sites as soon as they appear in VPM. Keep your apps, connections, and certificates in place.</span></div>
+<div><span>Manage 3X-UI on each server</span><span>Link two servers running 3X-UI or standalone XRAY. Switch exit servers without setting up each device again.</span></div>
+<div><span>Back up 3X-UI AUTO NGINX</span><span>Move all VPM apps, users, sites, and certificates in one archive. Keep your domains so users can keep their subscription links.</span></div>
 </div>
 <p>Your subscription includes support in a private Telegram group, guides from the developer, and a vote on upcoming features.</p>
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
@@ -306,10 +310,6 @@ hide:
 <p>Yes. Back up first, remove 3X-UI and install XRAY. Other apps stay in place. Users are not transferred automatically between the two apps.</p>
 </details>
 <details>
-<summary>How do I move from VPM 1.x?</summary>
-<p>Version 2.x requires a clean Ubuntu installation. In-place upgrades and imports of 1.x archives are unsupported. Save your data off the VPS before reinstalling.</p>
-</details>
-<details>
 <summary>What happens when my subscription expires?</summary>
 <p>Apps keep running and your settings and data stay on the VPS. To restore access to the Premium menu and updates, renew, rejoin the group and run vpm.</p>
 </details>
@@ -325,8 +325,8 @@ hide:
 <div class="wrap">
 <div class="logo" style="justify-content:center">
 <span class="v"></span>VPM</div>
-<h2>One subscription for all your servers</h2>
-<p>During beta, use Premium on as many of your own servers as you like at no extra cost. Get all four apps, early access to major updates, and new products as they launch.</p>
+<h2>One subscription for all four apps</h2>
+<p>Get VPM updates, guides from the developer, and help with your setup in the private Telegram group.</p>
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
 <br>
 <br>

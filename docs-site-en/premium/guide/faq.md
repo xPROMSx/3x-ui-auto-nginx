@@ -68,9 +68,9 @@ VPM verifies group membership when checking access. Use the subscriber account. 
 </details>
 
 <details class="vpm-question" id="servers" markdown="1">
-<summary>How many VPS instances can I connect?</summary>
+<summary>What does the subscription include?</summary>
 
-During beta, one subscription covers any number of your own servers at no extra cost. Check Tribute for the current terms. [Subscription details](../index.md#subscription).
+All four apps, VPM updates, guides, and support in the private Telegram group. You pay for the VPS and domain separately. [Check the current terms on Tribute](https://web.tribute.tg/s/1fBI).
 
 [Link to this question](#servers)
 

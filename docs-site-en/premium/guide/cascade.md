@@ -17,10 +17,21 @@ Device → entry VPS → exit VPS → internet
 
 Use two activated VPM installations with working VPN apps. Each VPS can use either [3X-UI](3x-ui.md#install) or [XRAY](xray.md#install). The exit VPS must run REALITY Vision. An XHTTP-only exit cannot create a key. Check that a device can already connect normally to the entry VPS. In this example, the entry VPS serves the device and the exit VPS carries traffic to the internet.
 
-1. **Exit VPS, SSH as root.** Run `vpm` → **[7] Cascades** → **[1] Create cascade key**. If VPM asks for dashboard access, use this exit VPS's 3X-UI credentials.
-2. **Exit VPS.** Name the new client, for example `entry-home`. Select an address the entry VPS can reach. A public IPv4 address is a good starting point. Choose IPv6 if connectivity between the servers has been confirmed. Review the summary and select **Create key**. VPM creates a REALITY client. Connections may briefly drop on XRAY. Copy the **Cascade link** and keep it private.
-3. **Entry VPS, SSH as root.** In `vpm` → **[7] Cascades**, select **[2] Connect cascade**. Paste the exit VPS link. After **Connection established**, select **Choose routing**. If the HTTPS check fails, check the address, TCP/443 reachability on the exit VPS, and whether you copied the current link. If VPM asks for dashboard credentials, use the entry VPS's credentials.
-4. **Entry VPS.** Pick a mode from the table and review the summary before confirming. VPM applies the rules automatically. In 3X-UI the cascade takes priority over WARP and lower rules. Avoid saving dashboard routes while applying the change. XRAY may briefly restart. If the exit becomes unavailable, traffic assigned to the cascade cannot fall back to direct access.
+### On the exit VPS
+
+1. Sign in as root over SSH. Run `vpm` → **[7] Cascades** → **[1] Create cascade key**. If asked, enter the 3X-UI credentials for this server.
+2. Name the client, for example `entry-home`. Select the public IPv4 address or use IPv6 if you have verified connectivity between the servers.
+3. On standalone XRAY, connections can drop briefly. Check the summary and select **Create key**.
+4. Copy the **Cascade link**. Keep it private. You will paste it on the entry VPS.
+
+### On the entry VPS
+
+1. Connect to the entry VPS as root over SSH. Open `vpm` → **[7] Cascades** → **[2] Connect cascade**. Use this server's 3X-UI credentials if prompted.
+2. Paste the link. If the HTTPS check fails, verify the address, access to TCP port 443 on the exit server, and the link you copied.
+3. After **Connection established**, select **Choose routing**. Use the table below to pick a mode.
+4. Check the summary before confirming. VPM applies the rules automatically. On 3X-UI, cascade rules take priority over WARP and lower rules. Do not save routes in the panel during this step. XRAY may briefly restart.
+
+If the exit server goes offline, traffic assigned to the cascade will not switch to a direct connection.
 
 | Mode | Where traffic goes |
 | --- | --- |
@@ -33,7 +44,7 @@ Use two activated VPM installations with working VPN apps. Each VPS can use eith
 ## Change the mode or exit VPS {#change}
 
 - **Entry VPS.** In **[7] Cascades**, select **[2] Change routing**, choose the mode, confirm, and verify on your device again.
-- **New exit VPS.** Prepare a working REALITY connection and create a key as in steps 1 and 2. **On the entry VPS**, select **[3] Replace exit server**, paste the new link, check the connection, and review the replacement. If the check fails, the previous exit stays in place. After applying, check the new external IP through the entry VPS.
+- **New exit VPS.** Prepare a working REALITY connection and create a key using the exit VPS instructions. **On the entry VPS**, select **[3] Replace exit server**, paste the new link, check the connection, and review the replacement. If the check fails, the previous exit stays in place. After applying, check the new external IP through the entry VPS.
 
 ## Disconnect the cascade {#disconnect}
 

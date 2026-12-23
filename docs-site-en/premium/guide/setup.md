@@ -15,9 +15,11 @@ Use a clean, dedicated VPS running **Ubuntu 24.04 or 26.04 LTS** on **amd64** wi
 
 1. **Telegram.** [Subscribe to Premium](../index.md#subscription) and join the private group with the same Telegram account. Open [@VPManagerApp](https://t.me/VPManagerApp), send `/start`, and select a language.
 2. **VPS terminal.** [Connect over SSH](../../guides/vps-domain.md#4-connect-to-your-vps). If your provider gave you a regular account with sudo access, run `sudo -i` to open Bash as root. Skip this command if you logged in as root. If your minimal image lacks curl or root certificates, run `apt-get update && apt-get install -y curl ca-certificates` as root.
-3. **VPM Assistant.** Select **Install on your VPS** → **Copy command**. **In the VPS terminal**, paste the command, press Enter, and choose the Manager language. If verification of the downloaded file fails, copy a fresh command from the bot.
-4. **Wait for the terminal prompt.** In the bot, select **Get activation code** → **Copy code**. Paste the code into the terminal and press Enter. The terminal hides your input. Each code works once and expires after 10 minutes. If it is rejected, [get a fresh code](troubleshooting.md#activation).
-5. **VPS terminal.** When installation succeeds, run this command.
+3. **VPM Assistant.** Select **Install on your VPS** → **Copy command**.
+4. **In the VPS terminal**, paste the command, press Enter, and choose the Manager language. If verification of the downloaded file fails, copy a fresh command from the bot.
+5. **Wait for the terminal prompt.** In the bot, select **Get activation code** → **Copy code**.
+6. **VPS terminal.** Paste the code into the terminal and press Enter. The terminal hides your input. Each code works once and expires after 10 minutes. If it is rejected, [get a fresh code](troubleshooting.md#activation).
+7. **VPS terminal.** When installation succeeds, run this command.
 
     ```bash
     vpm

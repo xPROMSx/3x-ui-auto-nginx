@@ -16,31 +16,42 @@ A single VPM 2.x archive contains the installed apps, settings, clients, data, a
 ## Create and download a backup {#create}
 
 1. **Source VPS, SSH as root.** Run `vpm` → **[6] Backup** → **[1] Create backup**. Read the warning and confirm. Avoid changing dashboard settings while VPM copies data. Telegram Proxy and AdGuard Home connections may briefly drop.
-2. After **Backup created**, write down the exact filename in `/var/backups/vpm/`. Use the same SSH account for the download that you used before `sudo -i`. Exit VPM, stay in the root shell, and run the following. Set `archive` to your filename and `transfer_user` to your SSH username.
+2. When you see **Backup created**, note the filename and size. The original stays in `/var/backups/vpm/`.
 
-    ```bash
-    archive=vpm-20261216-153000.tar.gz
-    transfer_user=root
-    transfer_dir=$(mktemp -d)
-    install -o "$transfer_user" -m 0600 "/var/backups/vpm/$archive" "$transfer_dir/$archive" &&
-      chown "$transfer_user" "$transfer_dir" &&
-      ls -ld "$transfer_dir" "$transfer_dir/$archive"
-    ```
+### Download the archive to your computer
 
-    Copy the full temporary path from the output. The original stays on the source VPS, and the temporary directory holds a separate private copy for download.
-3. **Your computer.** Open a terminal in your private backup folder. Run `scp`, replacing `root` with your SSH username, `192.0.2.10` with the source VPS IP, and the temporary path with the one you just copied. For an SSH port other than 22, add `-P PORT_NUMBER` before the address.
+Use your SSH login. If you sign in as a regular user and then run `sudo -i`, [follow the sudo steps](#download-sudo).
 
-    ```bash
-    scp -p root@192.0.2.10:/tmp/tmp.EXAMPLE/vpm-20261216-153000.tar.gz .
-    ```
+**If you sign in as root**, open a terminal on your computer in a private backup folder. Make sure it has no file with the same name. Replace the IP and filename below. The final dot means “save here.” For a custom SSH port, add `-P 2222` after `scp`, using your port.
 
-4. Compare the local filename and size with the file on the VPS. **On the source VPS**, remove the temporary copy after the download succeeds.
+```bash
+scp -p root@192.0.2.10:/var/backups/vpm/vpm-20261216-153000.tar.gz .
+```
 
-    ```bash
-    rm -- "$transfer_dir/$archive" && rmdir -- "$transfer_dir"
-    ```
+Check that the local filename and size match the original. For a move, [resume at step 2](#migrate).
 
-    The archive remains visible under **[6] → [2] List backups**. The list reads summary information. Restore checks the complete archive.
+### Download with a regular SSH account {#download-sudo}
+
+**Source VPS.** Exit VPM. If you used `sudo -i`, run `exit` once. In your regular SSH shell, replace the filename below. These commands create a private copy in your home folder if the name is available.
+
+```bash
+archive=vpm-20261216-153000.tar.gz
+test ! -e "$HOME/$archive" &&
+  sudo install -o "$(id -un)" -m 0600 "/var/backups/vpm/$archive" "$HOME/$archive" &&
+  ls -l "$HOME/$archive"
+```
+
+Continue only if the file is listed. **On your computer**, open a terminal in a private folder without a matching file. Replace `user`, the IP, and the filename. For a custom port, add `-P 2222` after `scp` with your port number.
+
+```bash
+scp -p user@192.0.2.10:vpm-20261216-153000.tar.gz .
+```
+
+Check the downloaded filename and size. **In the same SSH session on the source VPS**, remove only the temporary copy. The VPM original stays in place.
+
+```bash
+rm -- "$HOME/${archive:?}"
+```
 
 ## Restore apps on the same VPS {#restore}
 
@@ -61,31 +72,71 @@ You need a source backup, a clean new VPS with the **same Ubuntu release** on **
 5. Review the app list. **Confirmation replaces the target's apps and data. Apps absent from the archive are removed.** Save any target data you need before confirming. Registration, SSH, and the Manager version stay with the new VPS. Confirm and wait for the result.
 6. **Browser and client devices.** Sign in to the dashboards using the old names, refresh subscriptions, and test existing connections, Telegram, and DNS as applicable. If a profile used the old IP directly, update its address. Check services and VPS settings in VPM and create a new backup. Retire the old VPS only after these checks.
 
-### Upload your archive with SCP {#upload}
+## Upload the archive to a VPS {#upload}
 
-1. **Target VPS.** As root, open `vpm` → **[6] → [3] Restore from backup**. This prepares the backup directory. Exit VPM. Back in the original shell for your SSH login (before `sudo -i`, if you needed it), create a private temporary directory.
+**On the target VPS**, run `vpm` as root and select **[6] Backup → [3] Restore from backup** to prepare the folder. Do not start a restore yet. Exit VPM and check the file list.
 
-    ```bash
-    mktemp -d
-    ```
+```bash
+ls -l /var/backups/vpm/
+```
 
-2. **Your computer.** Run the command from your private backup folder. Substitute your filename, SSH username, target VPS IP, and the path you just created on that VPS. For a nonstandard SSH port, add `-P PORT_NUMBER`.
+**Stop if the name already exists.** Uploading to the same path overwrites the file. Check whether you already have the right backup.
 
-    ```bash
-    scp -p vpm-20261216-153000.tar.gz root@192.0.2.20:/tmp/tmp.EXAMPLE/
-    ```
+If you use `sudo -i`, [follow the regular account steps](#upload-sudo).
 
-3. **Target VPS, root.** Enter the actual path and filename below. If an archive with that name is already in `/var/backups/vpm/`, first confirm which one you need. These commands skip replacement.
+### SSH login as root
 
-    ```bash
-    archive=vpm-20261216-153000.tar.gz
-    transfer_dir=/tmp/tmp.EXAMPLE
-    test ! -e "/var/backups/vpm/$archive" &&
-      install -o root -g root -m 0600 "$transfer_dir/$archive" /var/backups/vpm/ &&
-      ls -l "/var/backups/vpm/$archive"
-    ```
+**On your computer**, open a terminal in the backup folder. Use your filename and destination IP. For a custom port, add `-P 2222` after `scp` with your port number.
 
-    Check the name and size, then remove the temporary copy and empty directory with `rm -- "$transfer_dir/$archive" && rmdir -- "$transfer_dir"`.
+```bash
+scp -p vpm-20261216-153000.tar.gz root@192.0.2.20:/var/backups/vpm/
+```
+
+**On the target VPS**, use the same filename and restrict access to root.
+
+```bash
+archive=/var/backups/vpm/vpm-20261216-153000.tar.gz
+chmod 600 "$archive" && ls -l "$archive"
+```
+
+[Check the upload](#verify-upload).
+
+### Regular SSH account with sudo {#upload-sudo}
+
+**Target VPS.** Run `exit` to leave the `sudo -i` shell. As your regular user, create a private folder. Copy the path printed below.
+
+```bash
+mktemp -d
+```
+
+**On your computer**, open a terminal in the backup folder. Replace the filename, login, IP, and path after the colon. For a custom port, add `-P 2222` after `scp` with your port number.
+
+```bash
+scp -p vpm-20261216-153000.tar.gz user@192.0.2.20:/tmp/tmp.EXAMPLE/
+```
+
+**Target VPS.** In your regular SSH shell, use the folder path and filename from the previous steps.
+
+```bash
+archive=vpm-20261216-153000.tar.gz
+transfer_dir=/tmp/tmp.EXAMPLE
+sudo test ! -e "/var/backups/vpm/$archive" &&
+  sudo install -o root -g root -m 0600 "$transfer_dir/$archive" /var/backups/vpm/ &&
+  sudo ls -l "/var/backups/vpm/$archive"
+```
+
+### Check the upload {#verify-upload}
+
+Compare the filename and size with the original. The line should start with `-rw-------` and show `root` as owner. If the file is missing or the size differs, do not restore.
+
+Only if you used sudo, remove the temporary copy after verification in the same SSH session and return to the root shell.
+
+```bash
+rm -- "${transfer_dir:?}/${archive:?}" && rmdir -- "$transfer_dir"
+sudo -i
+```
+
+Now [restore on the same VPS](#restore) or [resume the move at step 3](#migrate).
 
 !!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**
