@@ -18,19 +18,26 @@ hide:
 <div class="slogan">Your server.<br>Your rules.<br>
 <em>One menu.</em>
 </div>
-<p class="lead">VPS Premium Manager (VPM) sets up your own proxy, Telegram WEB proxy and personal DNS. Choose your apps and VPM will configure NGINX and HTTPS for you.</p>
+<p class="lead">Run your own VPN, Telegram proxy, and ad-blocking DNS on one VPS. Pick your apps and VPM sets them up to work together, including Nginx and HTTPS.</p>
+<p>Update your apps from one menu. Switching hosts? Move your apps, users, and settings in a single archive.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
-<a href="#apps">Explore the apps ↓</a>
-<a href="#join">Get started</a>
+<button type="button" class="link try" data-demo="0">Try the demo ↗</button>
+<a href="#apps">Explore features ↓</a>
+</div>
+<div class="offer">A month of Premium for about the price of a cup of coffee.
 </div>
 </div>
 <div class="fit">
-<div class="term" id="demo">
-<div class="bar">vpm · Ubuntu 24.04</div>
-<div class="screen" id="screen">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
+<div id="demo">
+<div class="profiles" id="servers"></div>
+<div class="term">
+<div class="bar">Demo · Ubuntu 24.04</div>
+<div class="screen" id="screen" tabindex="0" aria-live="polite">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
 </div>
-<div class="caption">Interactive demo · Choose a menu item</div>
+<div class="demo-tools"><span>Click a menu item or press a number</span><button id="resetDemo">Reset</button><button id="expandDemo">Expand ⤢</button></div>
+</div>
+<dialog id="demoModal" aria-label="VPM"></dialog>
 </div>
 </div>
 </div>
@@ -39,21 +46,22 @@ hide:
 <span id="profiles"></span>
 <div class="wrap">
 <div class="label">Premium apps</div>
-<h2>Build the server you want</h2>
-<p>Start with one app. Add the others in any order without reinstalling Ubuntu.</p>
+<h2>What will you run on your VPS?</h2>
+<p>For a VPN, choose the 3X-UI web panel or manage XRAY in the terminal. Add Telegram Proxy and AdGuard Home to either setup or run them on their own.</p>
 <div class="tabs" id="tabs">
 </div>
 <div class="box split app-panel">
 <div>
 <div class="label">3X-UI</div>
-<h3>From a clean VPS to your first connection</h3>
+<h3>Your own VPN for family and friends</h3>
 <p>Create two subdomains under one domain and choose your connections. VPM sets up the panel, Xray, websites, NGINX and HTTPS. VLESS REALITY Vision and VLESS XHTTP are included.</p>
-<p>Let VPM create the first client. You’ll get a subscription link and, if the terminal is large enough, a QR code. Scan it in a compatible app to connect without opening the panel.</p>
+<p>Create your first client during setup. Open the subscription link in a compatible app or scan the QR code if your terminal has room to display it.</p>
 <p>Manage users, change domains, route traffic via Cloudflare WARP and check speed and network paths.</p>
 <details>
 <summary>Additional connections</summary>
 <p>During setup, choose Hysteria2, AmneziaWG 3.1, VLESS WebSocket paired with Trojan gRPC, or XHTTP for CDN. Create a separate AmneziaWG client. Configure and enable CDN in the panel. VPM cannot add skipped types later.</p>
 </details>
+<button type="button" class="link try" data-demo="1">Explore in demo ↗</button>
 </div>
 <div class="show" hidden>
 </div>
@@ -68,6 +76,7 @@ hide:
 <summary>Terminal controls</summary>
 <p>Add or disable users, get individual links and QR codes, and share Xray and Clash subscriptions. Update the core and geodata while keeping clients and subscriptions.</p>
 </details>
+<button type="button" class="link try" data-demo="2">Explore in demo ↗</button>
 </div>
 <div class="show" hidden>
 </div>
@@ -82,6 +91,7 @@ hide:
 <summary>How WEB works</summary>
 <p>The web transport preserves MTProto encryption. The connection resembles a visit to an HTTPS site. Choose a direct connection or SOCKS5.</p>
 </details>
+<button type="button" class="link try" data-demo="3">Explore in demo ↗</button>
 </div>
 <div class="show" hidden>
 </div>
@@ -96,6 +106,7 @@ hide:
 <summary>Filters and statistics</summary>
 <p>Choose upstream DNS servers, add filter lists and review queries in the panel. DNS blocks entire domains, so some ads embedded in content may remain.</p>
 </details>
+<button type="button" class="link try" data-demo="4">Explore in demo ↗</button>
 </div>
 <div class="show" hidden>
 </div>
@@ -137,11 +148,27 @@ hide:
 </div>
 </div>
 </div>
+<div class="box wide split" id="cascade">
+<div>
+<div class="label">Cascades</div>
+<h3>Two servers, one connection</h3>
+<p>Connect to a VPS in Russia and choose how to route traffic. For example, reach Russian sites through the first server and use a second VPS abroad for other destinations.</p>
+<p>Create a key on the exit server and add it to the entry server. Check the connection, change routes, or disconnect the cascade from the same menu.</p>
+<button type="button" class="link try" data-demo="7">Try a cascade ↗</button>
+</div>
+<div class="route-map">
+<div class="route-node">01　Entry VPS · Russia</div>
+<div class="route-branch">↳　Russian sites</div>
+<div class="route-node">02　Exit VPS · Germany</div>
+<div class="route-branch">↳　Other sites</div>
+</div>
+</div>
 <div class="box">
 <div class="label">Update center</div>
-<h3>Update on your schedule</h3>
-<p>Compare installed and available versions in one place. Choose an app, review the changes, and confirm the update.</p>
-<p>Updating VPM leaves your apps running. Standalone XRAY updates include geodata. For AdGuard Home, VPM checks the latest stable release and verifies the application signature.</p>
+<h3>See what needs an update</h3>
+<p>Compare versions of the panel, Xray core, and other components. Choose what to update and when. Updating VPM itself leaves your apps running.</p>
+<p>When new Nginx settings apply to your setup, VPM offers to apply them without a reinstall.</p>
+<button type="button" class="link try" data-demo="5">Try an update ↗</button>
 </div>
 <div class="box">
 <div class="label">Reliability</div>
@@ -152,9 +179,10 @@ hide:
 <div class="box wide split" id="backup">
 <div>
 <div class="label">Backups</div>
-<h3>All your apps in one archive</h3>
+<h3>Your whole setup in one archive</h3>
 <p>Save every installed app, its version, users, subscriptions, settings, websites, keys, and certificates in one archive. VPM detects which apps to include.</p>
 <p>Keep your domains and connections when switching providers, even if your new VPS has a different IP address.</p>
+<button type="button" class="link try" data-demo="6">Try a backup ↗</button>
 </div>
 <div>
 <div class="flow" id="transfer">
@@ -180,6 +208,7 @@ hide:
 <h3>Simpler server maintenance</h3>
 <p>Enable automatic Ubuntu security updates and NGINX stable updates. Choose when to reboot if Ubuntu requires it.</p>
 <p>You decide when to update your apps.</p>
+<button type="button" class="link try" data-demo="8">Explore settings ↗</button>
 </div>
 <div>
 <details open>
@@ -197,6 +226,20 @@ hide:
 </div>
 </div>
 </div>
+</div>
+</section>
+<section id="compare">
+<div class="wrap">
+<div class="label">3X-UI AUTO NGINX and Premium</div>
+<h2>What does Premium add?</h2>
+<div class="compare">
+<div><strong>3X-UI AUTO NGINX</strong><strong>VPS Premium Manager</strong></div>
+<div><span>Set up 3X-UI with Xray</span><span>Choose 3X-UI or XRAY. Add Telegram Proxy and AdGuard Home on the same VPS.</span></div>
+<div><span>Updates through the project manager</span><span>Check all installed apps and Nginx settings in one update center.</span></div>
+<div><span>Back up 3X-UI AUTO NGINX</span><span>Move all VPM apps together with users, domains, and certificates.</span></div>
+</div>
+<p>Your subscription includes support in a private Telegram group, guides from the developer, and a vote on upcoming features.</p>
+<a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
 </div>
 </section>
 <section id="join">
@@ -246,7 +289,7 @@ hide:
 <div>
 <div class="label">FAQ</div>
 <h2>Frequently asked questions</h2>
-<p>Join the private Telegram group for guides, CDN tutorials, setup help, and early discussions about new features. Share your ideas and vote on development priorities.</p>
+<p>Ask the developer a question, discuss your setup, or suggest a feature in the private group.</p>
 </div>
 <div>
 <details>
@@ -263,7 +306,7 @@ hide:
 </details>
 <details>
 <summary>How do I move from VPM 1.x?</summary>
-<p>Version 2.0 requires a clean Ubuntu installation. In-place upgrades and imports of 1.x archives are unsupported. Save your data off the VPS before reinstalling.</p>
+<p>Version 2.x requires a clean Ubuntu installation. In-place upgrades and imports of 1.x archives are unsupported. Save your data off the VPS before reinstalling.</p>
 </details>
 <details>
 <summary>What happens when my subscription expires?</summary>
@@ -280,8 +323,8 @@ hide:
 <div class="wrap">
 <div class="logo" style="justify-content:center">
 <span class="v"></span>VPM</div>
-<h2>One subscription for all of Premium</h2>
-<p>Get all four apps, future additions, early access to major updates, and community support. During beta you can use one subscription on all your own VPS instances.</p>
+<h2>One subscription for all your servers</h2>
+<p>During beta, use Premium on as many of your own servers as you like at no extra cost. Get all four apps, early access to major updates, and new products as they launch.</p>
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
 <br>
 <br>

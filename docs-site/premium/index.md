@@ -18,19 +18,26 @@ hide:
 <div class="slogan">Твой сервер.<br>Твои правила.<br>
 <em>Одно меню.</em>
 </div>
-<p class="lead">VPS Premium Manager (VPM) поможет запустить свой прокси-сервер, WEB-прокси для Telegram и личный DNS. Выбери приложения, а VPM настроит NGINX и HTTPS.</p>
+<p class="lead">Свой VPN, прокси для Telegram и DNS с фильтрацией рекламы на одном VPS. Выбери приложения, а VPM настроит их совместную работу, Nginx и HTTPS.</p>
+<p>Обновляй приложения из одного меню. Решишь сменить хостинг? Перенеси приложения, пользователей и настройки одним архивом.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Оформить подписку ↗</a>
+<button type="button" class="link try" data-demo="0">Попробовать демо ↗</button>
 <a href="#apps">Что внутри ↓</a>
-<a href="#join">Как начать</a>
+</div>
+<div class="offer">Месяц Premium по цене чашки кофе.
 </div>
 </div>
 <div class="fit">
-<div class="term" id="demo">
-<div class="bar">vpm · Ubuntu 24.04</div>
-<div class="screen" id="screen">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
+<div id="demo">
+<div class="profiles" id="servers"></div>
+<div class="term">
+<div class="bar">Демо · Ubuntu 24.04</div>
+<div class="screen" id="screen" tabindex="0" aria-live="polite">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
 </div>
-<div class="caption">Интерактивная демонстрация · Выбери пункт меню</div>
+<div class="demo-tools"><span>Нажми на пункт меню или выбери цифру</span><button id="resetDemo">Сбросить</button><button id="expandDemo">Развернуть ⤢</button></div>
+</div>
+<dialog id="demoModal" aria-label="VPM"></dialog>
 </div>
 </div>
 </div>
@@ -39,21 +46,22 @@ hide:
 <span id="profiles"></span>
 <div class="wrap">
 <div class="label">Приложения Premium</div>
-<h2>Собери свой идеальный сервер</h2>
-<p>Начни с одного приложения и добавляй остальные в любом порядке. Переустанавливать Ubuntu не придётся.</p>
+<h2>Что запустить на своём VPS?</h2>
+<p>Для VPN выбери 3X-UI с веб-панелью или XRAY с управлением через терминал. Telegram Proxy и AdGuard Home можно добавить к любому из них или использовать отдельно.</p>
 <div class="tabs" id="tabs">
 </div>
 <div class="box split app-panel">
 <div>
 <div class="label">3X-UI</div>
-<h3>От чистого VPS до первого подключения</h3>
+<h3>Свой VPN для семьи и друзей</h3>
 <p>Создай два поддомена на одном домене и выбери нужные подключения. VPM настроит панель, Xray, сайты, NGINX и HTTPS. Базовый набор включает VLESS REALITY Vision и VLESS XHTTP.</p>
-<p>Согласись создать первого клиента. Получишь ссылку на подписку и, если хватает места в терминале, QR-код. Отсканируй его в совместимом приложении. Открывать панель для первого подключения не придётся.</p>
+<p>Создай первого клиента прямо при установке. Открой ссылку на подписку в совместимом приложении или отсканируй QR-код, если он поместится в терминале.</p>
 <p>Управляй пользователями, меняй домены, выбирай маршрутизацию через Cloudflare WARP и проверяй скорость и маршрут соединения.</p>
 <details>
 <summary>Дополнительные подключения</summary>
 <p>При установке можно добавить Hysteria2, AmneziaWG 3.1, пару VLESS WebSocket и Trojan gRPC, а также XHTTP для CDN. Для AmneziaWG создай отдельного клиента. Настрой и включи CDN в панели. Пропущенные типы через VPM позже не добавить.</p>
 </details>
+<button type="button" class="link try" data-demo="1">Открыть в демо ↗</button>
 </div>
 <div class="show" hidden>
 </div>
@@ -68,6 +76,7 @@ hide:
 <summary>Управление через терминал</summary>
 <p>Добавляй и отключай пользователей, получай индивидуальные ссылки и QR-коды, выдавай подписки в форматах Xray и Clash. Ядро и геоданные можно обновить с сохранением клиентов и подписок.</p>
 </details>
+<button type="button" class="link try" data-demo="2">Открыть в демо ↗</button>
 </div>
 <div class="show" hidden>
 </div>
@@ -82,6 +91,7 @@ hide:
 <summary>Как работает WEB</summary>
 <p>Веб-транспорт сохраняет штатное шифрование MTProto. Соединение похоже на посещение HTTPS-сайта. Доступны прямое подключение и работа через SOCKS5.</p>
 </details>
+<button type="button" class="link try" data-demo="3">Открыть в демо ↗</button>
 </div>
 <div class="show" hidden>
 </div>
@@ -96,6 +106,7 @@ hide:
 <summary>Фильтры и статистика</summary>
 <p>В панели можно выбирать DNS-серверы, добавлять списки фильтрации и просматривать журнал запросов. DNS-фильтрация блокирует домены и не удаляет всю встроенную в контент рекламу.</p>
 </details>
+<button type="button" class="link try" data-demo="4">Открыть в демо ↗</button>
 </div>
 <div class="show" hidden>
 </div>
@@ -137,11 +148,27 @@ hide:
 </div>
 </div>
 </div>
+<div class="box wide split" id="cascade">
+<div>
+<div class="label">Каскады</div>
+<h3>Два сервера, одно подключение</h3>
+<p>Подключись к VPS в России и выбери, куда направить трафик. Например, российские сайты можно открывать через первый сервер, а остальные через второй VPS за рубежом.</p>
+<p>Создай ключ на выходном сервере и добавь его на входном. В том же меню можно проверить связь, сменить маршрут или отключить каскад.</p>
+<button type="button" class="link try" data-demo="7">Подключить каскад в демо ↗</button>
+</div>
+<div class="route-map">
+<div class="route-node">01　Входной VPS · Россия</div>
+<div class="route-branch">↳　Российские сайты</div>
+<div class="route-node">02　Выходной VPS · Германия</div>
+<div class="route-branch">↳　Остальные сайты</div>
+</div>
+</div>
 <div class="box">
 <div class="label">Центр обновлений</div>
-<h3>Обновляй в удобное время</h3>
-<p>Сравни установленные и доступные версии в одном окне. Выбери приложение, посмотри, что изменится, и подтверди обновление.</p>
-<p>Обновление VPM не перезапускает работающие приложения. Самостоятельный XRAY обновляется вместе с геоданными, а для AdGuard Home менеджер проверяет последний стабильный выпуск и подпись программы.</p>
+<h3>Сразу видно, что пора обновить</h3>
+<p>Сравни версии панели, ядра Xray и других компонентов. Выбери, что обновить и когда. Сам менеджер обновляется отдельно, без перезапуска приложений.</p>
+<p>Если для твоего сервера появились новые настройки Nginx, VPM предложит применить их без переустановки.</p>
+<button type="button" class="link try" data-demo="5">Попробовать обновление ↗</button>
 </div>
 <div class="box">
 <div class="label">Надёжность</div>
@@ -155,6 +182,7 @@ hide:
 <h3>Весь проект в одном архиве</h3>
 <p>Сохрани сразу все установленные приложения, их версии, пользователей, подписки, настройки, сайты, ключи и сертификаты. Состав архива VPM определит сам.</p>
 <p>При смене хостинга можно сохранить привычные домены и подключения, даже если у нового VPS другой IP-адрес.</p>
+<button type="button" class="link try" data-demo="6">Создать копию в демо ↗</button>
 </div>
 <div>
 <div class="flow" id="transfer">
@@ -180,6 +208,7 @@ hide:
 <h3>Сервер проще обслуживать</h3>
 <p>Включи автоматические обновления безопасности Ubuntu и стабильной ветки NGINX. Выбери удобное время перезагрузки на случай, если она понадобится системе.</p>
 <p>Обновления приложений останутся под твоим контролем.</p>
+<button type="button" class="link try" data-demo="8">Посмотреть настройки ↗</button>
 </div>
 <div>
 <details open>
@@ -197,6 +226,20 @@ hide:
 </div>
 </div>
 </div>
+</div>
+</section>
+<section id="compare">
+<div class="wrap">
+<div class="label">3X-UI AUTO NGINX и Premium</div>
+<h2>Что даёт подписка?</h2>
+<div class="compare">
+<div><strong>3X-UI AUTO NGINX</strong><strong>VPS Premium Manager</strong></div>
+<div><span>Установка 3X-UI и Xray</span><span>Выбирай 3X-UI или XRAY. Добавляй Telegram Proxy и AdGuard Home на тот же VPS.</span></div>
+<div><span>Обновление через менеджер проекта</span><span>Проверяй все установленные приложения и настройки Nginx в одном Центре обновлений.</span></div>
+<div><span>Резервная копия 3X-UI AUTO NGINX</span><span>Переноси сразу все приложения VPM с пользователями, доменами и сертификатами.</span></div>
+</div>
+<p>В подписку входят поддержка в закрытой группе Telegram, авторские инструкции и участие в выборе новых функций.</p>
+<a class="btn" href="https://web.tribute.tg/s/1fBI">Оформить подписку ↗</a>
 </div>
 </section>
 <section id="join">
@@ -246,7 +289,7 @@ hide:
 <div>
 <div class="label">FAQ</div>
 <h2>Частые вопросы</h2>
-<p>В закрытой группе Telegram тебя ждут авторские инструкции, материалы по CDN, помощь с настройкой и обсуждение будущих обновлений. Предлагай свои идеи и голосуй за новые функции.</p>
+<p>В закрытой группе можно задать вопрос разработчику, обсудить настройку сервера и предложить новую функцию.</p>
 </div>
 <div>
 <details>
@@ -263,7 +306,7 @@ hide:
 </details>
 <details>
 <summary>Как перейти с VPM 1.x?</summary>
-<p>Для версии 2.0 нужна чистая Ubuntu. Обновление поверх 1.x и импорт старых архивов не поддерживаются. До переустановки сохрани необходимые данные вне VPS.</p>
+<p>Для версии 2.x нужна чистая Ubuntu. Обновление поверх 1.x и импорт старых архивов не поддерживаются. До переустановки сохрани необходимые данные вне VPS.</p>
 </details>
 <details>
 <summary>Что будет, если подписка закончится?</summary>
@@ -280,8 +323,8 @@ hide:
 <div class="wrap">
 <div class="logo" style="justify-content:center">
 <span class="v"></span>VPM</div>
-<h2>Одна подписка на весь Premium</h2>
-<p>Все четыре приложения, новые продукты по мере выхода, ранний доступ к крупным обновлениям и поддержка в закрытом сообществе. В период беты можно подключить любое количество своих VPS.</p>
+<h2>Одна подписка на все твои VPS</h2>
+<p>В период бета-тестирования подключай любое количество собственных серверов без доплаты. Получай все четыре приложения, ранний доступ к крупным обновлениям и новые продукты по мере выхода.</p>
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Оформить подписку ↗</a>
 <br>
 <br>

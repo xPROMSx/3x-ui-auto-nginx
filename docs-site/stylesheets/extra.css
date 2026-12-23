@@ -657,3 +657,47 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
 }
 
 .md-typeset .vpm2 .hero h1.label { margin:0; line-height:1.4; font-size:clamp(12px,1.1vw,16px); }
+
+/* Premium demo and comparison */
+.md-typeset .vpm2 .offer { color:var(--muted); margin-top:16px; font-size:14px }
+.md-typeset .vpm2 .profiles, .md-typeset .vpm2 .demo-tools { display:flex; align-items:center; gap:12px; font-size:13px }
+.md-typeset .vpm2 .profiles { gap:4px; padding:4px; background:var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:12px }
+.md-typeset .vpm2 .profiles button { padding:8px 0; flex:1; border-radius:8px; color:var(--muted) }
+.md-typeset .vpm2 .profiles button[aria-pressed=true] { background:#deaf5924; color:var(--gold); font-weight:650 }
+.md-typeset .vpm2 .demo-tools { margin-top:14px; color:var(--muted); flex-wrap:wrap }
+.md-typeset .vpm2 .demo-tools span { flex:1 1 155px }
+.md-typeset .vpm2 .demo-tools button { color:var(--gold); padding:6px 0 }
+.md-typeset .vpm2 #demo { scroll-margin-top:100px }
+.md-typeset .vpm2 #demoModal { width:min(96vw,740px); margin:auto; max-height:95dvh; padding:clamp(10px,3vw,32px); color:var(--text); overscroll-behavior:contain }
+.md-typeset .vpm2 #demo button { float:none }
+.md-typeset .vpm2 .screen { min-height:33em; line-height:1.65; overflow-wrap:anywhere }
+.md-typeset .vpm2 .screen .gold, .md-typeset .vpm2 .screen button.detail { color:#efd095 }
+.md-typeset .vpm2 .screen button.detail { margin-top:1em }
+.md-typeset .vpm2 .screen button { padding:0; color:#f3f3f4; min-height:2.1em }
+.md-typeset .vpm2 .screen button:hover { background:#ebc78417; color:#ffdb98 }
+.md-typeset .vpm2 .screen:focus-visible { outline:1px solid #ebc784; outline-offset:-3px }
+.md-typeset .vpm2 .box button.try { margin-top:18px; font-size:15px }
+.md-typeset .vpm2 .route-map { border-left:1px solid var(--gold); margin:15px; padding-left:24px }
+.md-typeset .vpm2 .route-node { font-weight:600; position:relative }
+.md-typeset .vpm2 .route-node:before { content:""; position:absolute; left:-30px; top:.45em; width:11px; height:11px; background:var(--gold); border-radius:50%; box-shadow:0 0 0 6px #dfae5424 }
+.md-typeset .vpm2 .route-branch { color:var(--muted); padding:8px 0 30px }
+.md-typeset .vpm2 .route-branch:last-child { padding-bottom:0 }
+.md-typeset .vpm2 .compare { background:var(--card); border:1px solid var(--line); border-radius:17px; margin:32px 0; overflow:hidden }
+.md-typeset .vpm2 .compare>div { display:grid; grid-template-columns:2fr 3fr }
+.md-typeset .vpm2 .compare>div+div { border-top:1px solid var(--line) }
+.md-typeset .vpm2 .compare>div>* { padding:clamp(12px,2vw,25px); overflow-wrap:anywhere }
+.md-typeset .vpm2 .compare>div>:last-child { background:#dba5590a }
+.md-typeset .vpm2 .compare strong:last-child { color:var(--gold) }
+.md-typeset .vpm2 #compare .btn { margin-top:22px }
+@media(max-width:600px) {
+  .md-typeset .vpm2 .compare { font-size:14px }
+  .md-typeset .vpm2 #demo .screen { font-size:clamp(11px,3.18vw,15px); padding:5% 4%; min-height:36em }
+  .md-typeset .vpm2 .screen button { min-height:2.45em }
+  .md-typeset .vpm2 .demo-tools span { flex-basis:100% }
+  .md-typeset .vpm2 .demo-tools { justify-content:space-between; gap:3px }
+}
+.md-typeset .vpm2 #demoModal .screen { min-height:0 }
+.md-typeset .vpm2 #demoModal .term { min-height:min(55vh,460px) }
+.md-typeset .vpm2 #demoModal .profiles button { padding:8px 0 }
+.md-typeset .vpm2 #demoModal .demo-tools button { padding:6px 0 }
+.md-typeset .vpm2 #demoModal .screen button { padding:0 }
