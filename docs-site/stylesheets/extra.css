@@ -701,3 +701,37 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
 .md-typeset .vpm2 #demoModal .profiles button { padding:8px 0 }
 .md-typeset .vpm2 #demoModal .demo-tools button { padding:6px 0 }
 .md-typeset .vpm2 #demoModal .screen button { padding:0 }
+
+/* Premium user guide */
+.md-typeset:has(> .vpm-guide) {
+  --vpm-guide-gold: #785019;
+  --vpm-guide-border: #b7874d66;
+  --vpm-guide-panel: #b7874d0d;
+  max-width: 76ch;
+  overflow-wrap: anywhere;
+}
+[data-md-color-scheme="slate"] .md-typeset:has(> .vpm-guide) {
+  --vpm-guide-gold: #f0c17d;
+  --vpm-guide-border: #eac18a66;
+  --vpm-guide-panel: #f0c17d12;
+}
+.md-typeset .vpm-guide {
+  border-bottom: 1px solid var(--vpm-guide-border);
+  padding-bottom: .4em;
+}
+.md-typeset .vpm-question {
+  scroll-margin-top: 5rem;
+  border: 1px solid var(--vpm-guide-border);
+  background-color: var(--vpm-guide-panel);
+}
+.md-typeset .vpm-question > summary {
+  color: var(--vpm-guide-gold);
+  background-color: transparent;
+}
+.md-typeset .vpm-question > summary::before {
+  background-color: currentColor;
+}
+.md-typeset .vpm-question :is(summary, a):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
