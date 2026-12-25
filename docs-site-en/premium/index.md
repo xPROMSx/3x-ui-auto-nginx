@@ -18,7 +18,7 @@ hide:
 <div class="slogan">Your server.<br>Your rules.<br>
 <em>One menu.</em>
 </div>
-<p class="lead">Run your own VPN, Telegram proxy, and ad-blocking DNS on one VPS. Pick your apps and VPM sets them up to work together, including Nginx and HTTPS.</p>
+<p class="lead">Run your own proxy server, a dedicated Telegram proxy, and ad-blocking DNS on one VPS. Pick your apps and VPM sets them up to work together, including Nginx and HTTPS.</p>
 <p>Update your apps from one menu. Switching hosts? Move your apps, users, and settings in a single archive.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
@@ -48,13 +48,13 @@ hide:
 <div class="wrap">
 <div class="label">Premium apps</div>
 <h2>What will you run on your VPS?</h2>
-<p>For a VPN, choose the 3X-UI web panel or manage XRAY in the terminal. Add Telegram Proxy and AdGuard Home to either setup or run them on their own.</p>
+<p>For your proxy, choose the 3X-UI web panel or manage XRAY in the terminal. Add Telegram Proxy and AdGuard Home to either setup or run them on their own.</p>
 <div class="tabs" id="tabs">
 </div>
 <div class="box split app-panel">
 <div>
 <div class="label">3X-UI</div>
-<h3>Your own VPN for family and friends</h3>
+<h3>Your own proxy for family and friends</h3>
 <p>Create two subdomains under one domain and choose your connections. VPM sets up the panel, Xray, websites, NGINX and HTTPS. VLESS REALITY Vision and VLESS XHTTP are included.</p>
 <p>Create your first client during setup. Open the subscription link in a compatible app or scan the QR code if your terminal has room to display it.</p>
 <p>Manage users, change domains, route traffic via Cloudflare WARP and check speed and network paths.</p>
@@ -87,7 +87,7 @@ hide:
 <div class="label">Telegram Proxy</div>
 <h3>Your own Telegram WEB proxy</h3>
 <p>Visitors see a working website in their browser. Telegram uses a personal link to send traffic over a real HTTPS connection to the same domain.</p>
-<p>VPM installs Telemt, deploys the website, configures NGINX and TLS, checks WEB and generates a link. Open it in Telegram and add the proxy. No separate VPN app is required.</p>
+<p>VPM installs Telemt, deploys the website, configures NGINX and TLS, checks WEB and generates a link. Open it in Telegram and add the proxy. No separate app is required.</p>
 <details>
 <summary>How WEB works</summary>
 <p>The web transport preserves MTProto encryption. The connection resembles a visit to an HTTPS site. Choose a direct connection or SOCKS5.</p>
@@ -255,9 +255,10 @@ hide:
 <div class="label">Getting started</div>
 <h2>How to start using Premium</h2>
 <p class="lead">Use a clean Ubuntu 24.04 or 26.04 LTS VPS with amd64 architecture, a public IPv4 address, and root access over SSH.</p>
-<p>One domain with subdomains is enough. Point your A records to the server’s public IPv4 address. For Telegram Proxy and AdGuard Home, use one A record and no AAAA record for each name.</p>
+<p>One domain with subdomains is enough. Point your A records to the server’s public IPv4 address. If you use IPv6, point AAAA records to the VPS's working IPv6 address.</p>
 <br>
 <a class="link" href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/vps-domain/">Prepare your VPS and domain ↗</a>
+<p class="test-note"><strong>Not sure about a new VPS?</strong> Test the proxy connection for free with VPM TEST. <a class="link" href="guide/setup.md#test">How to test ↗</a></p>
 </div>
 <div class="steps">
 <div class="step">
@@ -266,7 +267,7 @@ hide:
 </div>
 <div class="step">
 <h3>Open VPM Assistant</h3>
-<p>Start <a class="link" href="https://t.me/VPManagerApp">@VPManagerApp</a>, select a language and choose "Install on VPS" → "Copy command".</p>
+<p>Start <a class="link" href="https://t.me/VPManagerApp">@VPManagerApp</a>, select a language and choose "🚀 Install or update" → "📋 Copy command".</p>
 </div>
 <div class="step">
 <h3>Install VPM</h3>
@@ -274,7 +275,7 @@ hide:
 </div>
 <div class="step">
 <h3>Activate Premium</h3>
-<p>When prompted in the terminal, choose "Get activation code" → "Copy code" in the bot. Paste the code and press Enter. Your input is hidden. Each code works once and expires after 10 minutes.</p>
+<p>When prompted in the terminal, choose "🔑 Get activation code" → "📋 Copy code" in the bot. Paste the code and press Enter. Your input is hidden. Each code works once and expires after 5 minutes.</p>
 </div>
 <div class="step">
 <h3>Open the main menu</h3>

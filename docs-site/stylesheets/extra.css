@@ -344,6 +344,25 @@ body:has(.landing-hero) .md-grid { max-width: 77rem; }
   font-weight: 700;
 }
 .md-typeset .vpm-action:is(:hover,:focus-visible) { background: #ffedc3; color: #111; }
+.md-typeset .vpm-feature a.vpm-test-mini {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .45rem .8rem;
+  margin-top: .8rem;
+  padding: .55rem .7rem;
+  border: 1px solid #ffda9240;
+  border-radius: .5rem;
+  text-decoration: none;
+  color: #f9f7f2;
+}
+.md-typeset .vpm-test-mini span { flex: 1 1 11rem; min-width: 0; }
+.md-typeset .vpm-test-mini strong { display: block; font-size: .69rem; line-height: 1.4; }
+.md-typeset .vpm-test-mini small { display: block; margin-top: .15rem; font-size: .62rem; color: #d3d3da; line-height: 1.4; }
+.md-typeset .vpm-test-mini b { color: #ffda92; font-size: .66rem; white-space: nowrap; }
+.md-typeset .vpm-feature a.vpm-test-mini:is(:hover,:focus-visible) { border-color: #ffda92; background: #ffda920b; }
+.md-typeset .vpm-feature a.vpm-test-mini:focus-visible { outline: 2px solid #ffda92; outline-offset: 2px; }
 .md-typeset .vpm-sample {
   min-width: 0;
   padding: .25rem .8rem;
@@ -535,6 +554,8 @@ body:has(.landing-hero) .md-grid { max-width: 77rem; }
 .md-typeset .vpm2 li { padding:3px 0 }
 .md-typeset .vpm2 li::marker { color:var(--gold) }
 .md-typeset .vpm2 .link { color:var(--gold); font-weight:600 }
+.md-typeset .vpm2 .test-note { margin-top:22px; padding:12px 0 0; border-top:1px solid var(--line); font-size:14px; color:var(--muted) }
+.md-typeset .vpm2 .test-note strong { color:var(--text) }
 .md-typeset .vpm2 .gallery { margin-top:64px }
 .md-typeset .vpm2 .gallery img,
 .md-typeset .vpm2 dialog img { display:block; width:100% }

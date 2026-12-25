@@ -1,6 +1,6 @@
 ---
 title: "Cascade across two VPS instances"
-description: "User guide for VPS Premium Manager 2.4."
+description: "User guide for VPS Premium Manager 2.5."
 ---
 
 # Cascade across two VPS instances {.vpm-guide}
@@ -15,12 +15,12 @@ Device → entry VPS → exit VPS → internet
 
 ## Connect a cascade {#connect}
 
-Use two activated VPM installations with working VPN apps. Each VPS can use either [3X-UI](3x-ui.md#install) or [XRAY](xray.md#install). The exit VPS must run REALITY Vision. An XHTTP-only exit cannot create a key. Check that a device can already connect normally to the entry VPS. In this example, the entry VPS serves the device and the exit VPS carries traffic to the internet.
+Use two activated VPM installations with working proxies. Each VPS can use either [3X-UI](3x-ui.md#install) or [XRAY](xray.md#install). The exit VPS must run REALITY Vision. An XHTTP-only exit cannot create a key. Check that a device can already connect normally to the entry VPS. In this example, the entry VPS serves the device and the exit VPS carries traffic to the internet.
 
 ### On the exit VPS
 
 1. Sign in as root over SSH. Run `vpm` → **[7] Cascades** → **[1] Create cascade key**. If asked, enter the 3X-UI credentials for this server.
-2. Name the client, for example `entry-home`. Select the public IPv4 address or use IPv6 if you have verified connectivity between the servers.
+2. Name the client, for example `entry-home`. Select the public IPv4 address or use IPv6 if you have verified connectivity between the servers. The entry VPS only needs working outbound IPv6 for this.
 3. On standalone XRAY, connections can drop briefly. Check the summary and select **Create key**.
 4. Copy the **Cascade link**. Keep it private. You will paste it on the entry VPS.
 

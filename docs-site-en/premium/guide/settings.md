@@ -1,6 +1,6 @@
 ---
 title: "VPS settings"
-description: "VPS Premium Manager 2.4."
+description: "VPS Premium Manager 2.5."
 ---
 
 # VPS settings {.vpm-guide}
@@ -37,7 +37,17 @@ Swap uses disk space when memory is under pressure. In **[8] → [4] Swap file**
 
 When installing network apps, VPM checks Nginx limits. With the default CUBIC policy and kernel support, VPM may enable BBR for new TCP connections. Explicit administrator settings are preserved. Installing AdGuard Home alone leaves the TCP algorithm unchanged. The VPS menu has no switches for these optimizations.
 
-A public IPv4 address is enough to get started. For AAAA records with 3X-UI or standalone XRAY, use a working public IPv6 address on the same VPS and an IPv6-capable shared base. Keep a single A record without AAAA for Telegram Proxy and AdGuard Home. For a cascade, select IPv6 only if the entry VPS can reach the exit at that address.
+A public IPv4 address is enough to get started. Each domain name needs a single A record pointing to that address. You can add AAAA records for any of the four apps if all those records point to a working public IPv6 address on the same VPS. During app installation or a 3X-UI domain change, VPM automatically enables inbound IPv6 if it finds a suitable AAAA record. You do not need to enable it manually first.
+
+### Inbound IPv6 {#inbound-ipv6}
+
+1. In `vpm`, open **[8] VPS settings → [5] Inbound IPv6**. Check IPv6 availability on the VPS and the current inbound mode.
+2. If an installed app needs IPv6, choose to enable it and confirm. VPM configures Nginx and the required UFW rules. IPv4 keeps working. If DoT is enabled, this also applies to TCP/853.
+3. Check that the mode shows IPv4 + IPv6. Make sure the names point to the correct addresses and connections work over both address families.
+
+Before disabling inbound IPv6, check the AAAA records of all VPM domains. Remove the records if those addresses should no longer accept connections. Otherwise devices may try to use unreachable IPv6 addresses. Disabling inbound IPv6 does not disable IPv6 in Ubuntu or change outbound connections from the VPS. Removing AAAA records does not disable the mode automatically.
+
+For a cascade, you can select IPv6 if the entry VPS can reach the exit over IPv6. The entry VPS does not need inbound IPv6 for that.
 
 !!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**

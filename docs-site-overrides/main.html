@@ -234,7 +234,7 @@ function setupPremium(root) {
       button(servers, label, () => { profile = i; render() }, profile === i))
     actions.clear()
     screen.lang = en ? 'en' : 'ru'
-    screen.innerHTML = summary('<strong>' + title + '</strong>', page ? 'VPM' : 'v2.4')
+    screen.innerHTML = summary('<strong>' + title + '</strong>', page ? 'VPM' : 'v2.5')
     rule()
     if (!page) {
       note(tr('Обновление менеджера','Manager update'), current, 'ok')
@@ -282,7 +282,7 @@ function setupPremium(root) {
       }
       more('tabs', i)
     } else if (page === 5) {
-      note('VPM v2.4', current, 'ok')
+      note('VPM v2.5', current, 'ok')
       installed.forEach(name => note(name, current, 'ok'))
       if (state.update) {
         rule()
@@ -334,8 +334,11 @@ function setupPremium(root) {
     } else if (page === 8) {
       note('UFW', tr('Включён','Enabled'), 'ok')
       note('Swap', state.swap ? '1 GiB' : '—')
-      option(1, state.swap ? tr('Удалить Swap','Remove swap') : tr('Создать Swap · 1 ГиБ','Create swap · 1 GiB'),
+      option(4, state.swap ? tr('Удалить Swap','Remove swap') : tr('Создать Swap · 1 ГиБ','Create swap · 1 GiB'),
         () => { state.swap = !state.swap; render(8) })
+      option(5, tr('Входящий IPv6','Inbound IPv6'),
+        () => { state.ipv6 = !state.ipv6; render(8) }, state.ipv6 ? 'IPv4 + IPv6' : 'IPv4', state.ipv6 ? 'ok' : 'dim')
+      note(tr('Пример: VPS поддерживает IPv6','Sample: VPS supports IPv6'))
       more('settings')
     }
     if (page && page !== 10) { rule(); option(0, back, () => render()) }

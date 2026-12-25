@@ -1,15 +1,17 @@
 ---
 title: "VPM guide"
-description: "Step-by-step instructions for VPS Premium Manager 2.4. If this is your first server, start by preparing your VPS and activating VPM. If VPM is already installed, pick what you want to do."
+description: "Step-by-step instructions for VPS Premium Manager 2.5. If this is your first server, start by preparing your VPS and activating VPM. If VPM is already installed, pick what you want to do."
 ---
 
 # VPM guide {.vpm-guide}
 
 [Premium overview](../index.md)
 
-Step-by-step instructions for VPS Premium Manager 2.4. If this is your first server, start by preparing your VPS and activating VPM. If VPM is already installed, pick what you want to do.
+Step-by-step instructions for VPS Premium Manager 2.5. If this is your first server, start by preparing your VPS and activating VPM. If VPM is already installed, pick what you want to do.
 
 - [Install VPM for the first time](setup.md#activate)
+- [Test a new VPS before installation (optional)](setup.md#test)
+- [Manage my VPS](setup.md#my-vps)
 - [Install an app](setup.md#choose-apps)
 - [Update my server](updates.md)
 - [Set up a cascade](cascade.md#connect)

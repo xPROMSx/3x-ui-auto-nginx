@@ -25,7 +25,7 @@ description: "Открой нужный вопрос, чтобы увидеть 
 <details class="vpm-question" id="compatible" markdown="1">
 <summary>Какие приложения можно использовать вместе?</summary>
 
-Telegram Proxy и AdGuard Home работают самостоятельно, друг с другом и с любым одним вариантом VPN. 3X-UI и самостоятельный XRAY одновременно на одном VPS не устанавливаются. [Подобрать комплект](setup.md#choose-apps).
+Telegram Proxy и AdGuard Home работают самостоятельно, друг с другом и с любым из двух прокси-приложений. 3X-UI и самостоятельный XRAY одновременно на одном VPS не устанавливаются. [Подобрать комплект](setup.md#choose-apps).
 
 [Ссылка на вопрос](#compatible)
 
@@ -79,9 +79,36 @@ VPM проверяет членство при подтверждении дос
 <details class="vpm-question" id="private-code" markdown="1">
 <summary>Когда нужно запрашивать код активации?</summary>
 
-Когда терминал запросит код. Он одноразовый, ввод скрыт, срок действия 10 минут. [Установка и активация](setup.md#activate).
+Когда терминал запросит код. Он одноразовый, ввод скрыт, срок действия 5 минут. [Установка и активация](setup.md#activate).
 
 [Ссылка на вопрос](#private-code)
+
+</details>
+
+<details class="vpm-question" id="test-vps" markdown="1">
+<summary>Можно ли проверить новый VPS до установки?</summary>
+
+Да. VPM TEST бесплатно создаёт временное прокси-подключение VLESS REALITY Vision без подписки и домена. Ты сам проверяешь нужные сайты и скорость. [Порядок проверки](setup.md#test).
+
+[Ссылка на вопрос](#test-vps)
+
+</details>
+
+<details class="vpm-question" id="reinstall" markdown="1">
+<summary>Что делать после переустановки Ubuntu или смены IPv4?</summary>
+
+Заново установи VPM на чистой системе и получи новый код. На том же активном IPv4 прежняя привязка заменяется. При смене IPv4 нужна новая активация. [Установка и активация](setup.md#activate).
+
+[Ссылка на вопрос](#reinstall)
+
+</details>
+
+<details class="vpm-question" id="my-vps" markdown="1">
+<summary>Где посмотреть или отвязать зарегистрированные VPS?</summary>
+
+Открой «🖥 Мои VPS» в VPM Assistant. Выбери сервер, чтобы посмотреть данные, изменить название или отвязать его. [Управление VPS](setup.md#my-vps).
+
+[Ссылка на вопрос](#my-vps)
 
 </details>
 

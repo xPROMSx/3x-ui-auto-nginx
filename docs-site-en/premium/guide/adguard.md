@@ -11,7 +11,7 @@ AdGuard Home filters the DNS queries apps use to look up website addresses. Filt
 
 ## Install {#install}
 
-Use an [activated VPM](setup.md#activate) and a [dedicated domain name](setup.md#choose-apps), such as `dns.example.com`, with one A record pointing to your public IPv4 address and no AAAA record. Keep TCP/80 reachable for certificate issuance and renewal and TCP/443 for the dashboard and DoH.
+Use an [activated VPM](setup.md#activate) and a [dedicated domain name](setup.md#choose-apps), such as `dns.example.com`, with one A record pointing to your public IPv4 address. If IPv6 works, you can add an [AAAA record](settings.md#network). Keep TCP/80 reachable for certificate issuance and renewal and TCP/443 for the dashboard and DoH.
 
 1. **VPS terminal, root.** In `vpm`, open **[4] AdGuard Home** → **[1] Install AdGuard Home**. Enter the domain name and check the IPv4 address.
 2. At **Enable DoT?**, leave it disabled if you only need DoH. Enable it for [Android Private DNS](#dot). This opens TCP/853 to anyone who can reach the server. DoT does not have individual ClientID authorization.

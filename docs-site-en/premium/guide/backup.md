@@ -1,6 +1,6 @@
 ---
 title: "Backup, restore, and migration"
-description: "User guide for VPS Premium Manager 2.4."
+description: "User guide for VPS Premium Manager 2.5."
 ---
 
 # Backup, restore, and migration {.vpm-guide}
@@ -11,7 +11,7 @@ description: "User guide for VPS Premium Manager 2.4."
 - [Restore apps on the same VPS](#restore)
 - [Move apps to a new VPS with a different IP](#migrate)
 
-A single VPM 2.x archive contains the installed apps, settings, clients, data, and certificates. It covers the apps rather than the full operating system. **The archive is unencrypted and contains secrets.** Keep it off the VPS in secure storage only you can access. Use your own VPM 2.x archives. VPM 1.x backups and backups from standalone free projects are incompatible.
+A single VPM 2.x archive contains the installed apps, settings, clients, data, and certificates. It covers the apps rather than the full operating system. New VPM backups also save the inbound IPv6 mode. **The archive is unencrypted and contains secrets.** Keep it off the VPS in secure storage only you can access. Use your own VPM 2.x archives. VPM 1.x backups and backups from standalone free projects are incompatible.
 
 ## Create and download a backup {#create}
 
@@ -58,7 +58,7 @@ rm -- "$HOME/${archive:?}"
 You need your own VPM 2.x archive and an activated VPM on the same Ubuntu version and amd64 architecture used for the backup. The original domain names must still point to this VPS. If your archive is only on your computer, [upload it with SCP](#upload) using this VPS's address.
 
 1. **This VPS, SSH as root.** Run `vpm` → **[6] Backup** → **[3] Restore from backup**. Select the archive by filename and UTC time.
-2. Review the app and removal lists. **Confirmation replaces apps and their data with the backup. Apps absent from the backup are removed.** Save any current data you need before confirming. The target's registration, Manager version, and SSH access remain in place. Confirm and avoid dashboard changes until restoration finishes.
+2. Review the app and removal lists. **Confirmation replaces apps and their data with the backup. Apps absent from the backup are removed.** Save any current data you need before confirming. The target's registration, Manager version, and SSH access remain in place. Restoring over an existing installation preserves its current inbound IPv6 mode. Confirm and avoid dashboard changes until restoration finishes.
 3. After the success message, check the app list and statuses, sign in to dashboards, and try existing client connections. Services stopped at backup time remain stopped. If SSH drops, [return through VPM](troubleshooting.md#recovery).
 
 ## Move apps to a new VPS {#migrate}
@@ -67,10 +67,10 @@ You need a source backup, a clean new VPS with the **same Ubuntu release** on **
 
 1. **Source VPS and your computer.** [Create and download a fresh backup](#create). Where possible, avoid data changes between the backup and switchover.
 2. **New VPS and your computer.** [Upload the archive with SCP](#upload). Verify the name, size, and permissions in the new VPS's backup folder.
-3. **DNS dashboard.** Point the A records for all original names to the new IPv4 address. Remove obsolete AAAA records or replace them with confirmed IPv6 addresses where the app supports IPv6. VPM leaves DNS records to you. Wait until [the DNS check](troubleshooting.md#dns) shows the new address. Switching DNS may interrupt service briefly. If the saved certificate has expired, the new VPS needs reachable TCP/80 for issuance.
+3. **DNS dashboard.** Point the A records for all original names to the new IPv4 address. Remove obsolete AAAA records or replace them with working IPv6 addresses on the new VPS. On a clean VPS, VPM restores the enabled IPv6 mode from the backup when supported. Otherwise it restores over IPv4 and warns about AAAA records. If the mode was disabled, it remains disabled. VPM stays compatible with older archives that do not store the mode. VPM leaves DNS records to you. Wait until [the DNS check](troubleshooting.md#dns) shows the new address. Switching DNS may interrupt service briefly. If the saved certificate has expired, the new VPS needs reachable TCP/80 for issuance.
 4. **New VPS, SSH as root.** Open `vpm` → **[6] Backup** → **[3] Restore from backup** and pick the uploaded archive. If it contains Telegram Proxy and VPM asks for IPv4, use the new VPS's public address from your provider's dashboard.
 5. Review the app list. **Confirmation replaces the target's apps and data. Apps absent from the archive are removed.** Save any target data you need before confirming. Registration, SSH, and the Manager version stay with the new VPS. Confirm and wait for the result.
-6. **Browser and client devices.** Sign in to the dashboards using the old names, refresh subscriptions, and test existing connections, Telegram, and DNS as applicable. If a profile used the old IP directly, update its address. Check services and VPS settings in VPM and create a new backup. Retire the old VPS only after these checks.
+6. **Browser and client devices.** Sign in to the dashboards using the old names, refresh subscriptions, and test existing connections, Telegram, and DNS as applicable. If a profile used the old IP directly, update its address. Check services and the [inbound IPv6 mode](settings.md#network) in VPM. Then create a new backup. Retire the old VPS only after these checks.
 
 ## Upload the archive to a VPS {#upload}
 
