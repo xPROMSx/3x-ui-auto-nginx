@@ -1,6 +1,6 @@
 ---
 title: "Troubleshooting"
-description: "VPS Premium Manager 2.4."
+description: "VPS Premium Manager 2.5."
 ---
 
 # Troubleshooting {.vpm-guide}
@@ -11,9 +11,15 @@ Write down what you saw and at which step. If SSH dropped or VPM offered recover
 
 ## Activation code rejected {#activation}
 
-1. **Telegram.** Check that you're signed in with the subscriber account and are still in the private group. In VPM Assistant, select **Check access**. If the check is temporarily unavailable, wait and retry.
-2. When the terminal is ready for a code again, select **Get a new code** in the bot. In the terminal, select **[1] Retry** and paste the new code in full. Input is hidden. Used and expired codes are rejected.
+1. **Telegram.** Check that you're signed in with the subscriber account and are still in the private group. In VPM Assistant, select **🔄 Check access** if access is restricted. If the check is temporarily unavailable, wait and select **🔄 Check again**.
+2. When the terminal is ready for a code again, select **🔄 Get a new code** in the bot. In the terminal, select **[1] Retry** and paste the new code in full. Input is hidden. Each code works once and expires after 5 minutes. A new code replaces the previous one.
 3. Open `vpm` and check that **Access** shows **Verified**. If a fresh code is rejected even with verified access, send [support](#support) the error text with the code removed.
+
+### Access check fails after an update or IP change
+
+If an older VPM 2.x version displays an access verification error, use the [fresh install and update command from the bot](updates.md#manager). Your apps stay in place. You do not need to disable IPv6 or unlink the VPS.
+
+VPM verifies the link to your public IPv4 address at sign-in. If the address changes or you reinstall Ubuntu, you may need a new code. [Manage linked VPS](setup.md#my-vps). If the error persists on the current version, send support the VPM version, step, and error text without the code.
 
 ## Domain check or certificate issuance fails {#dns}
 
@@ -24,7 +30,7 @@ Write down what you saw and at which step. If SSH dropped or VPM offered recover
     nslookup -type=AAAA panel.example.com
     ```
 
-2. **DNS dashboard.** Correct the name, A record, or obsolete AAAA record. Telegram Proxy and AdGuard Home require one A record and no AAAA record. Choose **DNS only** for direct records in Cloudflare. Check your provider's firewall rules. HTTP-01 validation requires inbound TCP/80. Regular HTTPS uses TCP/443.
+2. **DNS dashboard.** Correct the name, A record, or obsolete AAAA record. Each name needs one A record pointing to this VPS's public IPv4 address. All AAAA records must point to its working IPv6 address. [Check inbound IPv6 settings](settings.md#network). Choose **DNS only** for direct records in Cloudflare. Check your provider's firewall rules. HTTP-01 validation requires inbound TCP/80. Regular HTTPS uses TCP/443.
 3. Once DNS shows the expected address, retry the action in VPM. Check that installation or restoration finishes and the HTTPS address opens. If the name and port are correct but certificate issuance still fails, send [support](#support) the step and a redacted error.
 
 ## Dashboard or website will not open, or a connection fails {#panel}

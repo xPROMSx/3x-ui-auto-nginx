@@ -1,6 +1,6 @@
 ---
 title: "Standalone XRAY"
-description: "VPS Premium Manager 2.4."
+description: "VPS Premium Manager 2.5."
 ---
 
 # Standalone XRAY {.vpm-guide}
@@ -11,7 +11,7 @@ XRAY handles connections without a web dashboard. VPM manages clients, subscript
 
 ## Install and make your first connection {#install}
 
-Use an [activated VPM](setup.md#activate) with no 3X-UI installation. [Prepare your names](setup.md#choose-apps) on the public IPv4 address. Certificates require TCP/80 to be reachable. Clients connect on TCP/443.
+Use an [activated VPM](setup.md#activate) with no 3X-UI installation. [Prepare your names](setup.md#choose-apps) on the public IPv4 address. If you need IPv6, add [AAAA records](settings.md#network). Certificates require TCP/80 to be reachable. Clients connect on TCP/443.
 
 1. **VPS terminal, root.** Run `vpm`, open **[2] XRAY**, and select **[1] Install XRAY**.
 2. On **Connection type**, select **VLESS REALITY Vision** or **VLESS XHTTP TLS H2** if you have one name. With two names, you can select **Both** and enter a separate name for each. Choose a type your [client](../../guides/clients.md) supports.

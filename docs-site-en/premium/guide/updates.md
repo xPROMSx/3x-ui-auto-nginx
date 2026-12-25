@@ -1,6 +1,6 @@
 ---
 title: "Update center"
-description: "VPS Premium Manager 2.4."
+description: "VPS Premium Manager 2.5."
 ---
 
 # Update center {.vpm-guide}
@@ -16,6 +16,8 @@ An arrow marks an app with a confirmed update. The banner at the top shows a Man
 1. In the center, select **[1] VPS Premium Manager**, compare versions, and confirm the update.
 2. Wait for the menu and check the version in the header. If the session ended, run `vpm` again. The apps keep running with their current versions. A Manager update requires no VPS reboot.
 3. For app maintenance, reopen **[5] Update center** and select the component you need.
+
+If an older VPM 2.x version cannot verify access, open [VPM Assistant](https://t.me/VPManagerApp) and select **🚀 Install or update → 📋 Copy command**. Run the fresh command in the VPS terminal as root. If VPM requests a code, [get a new one](setup.md#activate) and confirm the offered update. You do not need to reinstall Ubuntu or the apps.
 
 ## 3X-UI and its built-in Xray core {#panel}
 

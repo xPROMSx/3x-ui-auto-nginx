@@ -132,12 +132,16 @@ Both projects are free. [Compare their features and choose the right one for you
     <p>Install what you need today and add more services without reinstalling Ubuntu.</p>
     <p>Your subscription includes updates, original guides and support in a private Telegram group.</p>
     <a href="premium/" class="vpm-action">Explore Premium →</a>
+    <a class="vpm-test-mini" href="https://t.me/VPManagerApp">
+      <span><strong>Check a new VPS for connection blocks</strong><small>Test your proxy connection for free before installation.</small></span>
+      <b>Test VPS ↗</b>
+    </a>
   </div>
   <div class="vpm-sample">
     <div><b>› vpm</b><span>Choose a section</span></div>
     <details name="vpm-tour" open>
       <summary>Apps</summary>
-      <p>Choose 3X-UI or Xray. Add Telegram Proxy and AdGuard Home in either order.</p>
+      <p>Choose 3X-UI or XRAY. Add Telegram Proxy and AdGuard Home in either order.</p>
     </details>
     <details name="vpm-tour">
       <summary>Update center</summary>

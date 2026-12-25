@@ -25,7 +25,7 @@ Choose 3X-UI for a web dashboard and more connection types, or XRAY for terminal
 <details class="vpm-question" id="compatible" markdown="1">
 <summary>Which apps can I use together?</summary>
 
-Telegram Proxy and AdGuard Home run individually, together, or with either VPN option. 3X-UI and standalone XRAY cannot share a single VPS. [Choose your apps](setup.md#choose-apps).
+Telegram Proxy and AdGuard Home run individually, together, or with either proxy app. 3X-UI and standalone XRAY cannot share a single VPS. [Choose your apps](setup.md#choose-apps).
 
 [Link to this question](#compatible)
 
@@ -79,9 +79,36 @@ All four apps, VPM updates, guides, and support in the private Telegram group. Y
 <details class="vpm-question" id="private-code" markdown="1">
 <summary>When should I request an activation code?</summary>
 
-Request it when the terminal prompts for it. It works once, input is hidden, and it expires after 10 minutes. [Install and activate](setup.md#activate).
+Request it when the terminal prompts for it. It works once, input is hidden, and it expires after 5 minutes. [Install and activate](setup.md#activate).
 
 [Link to this question](#private-code)
+
+</details>
+
+<details class="vpm-question" id="test-vps" markdown="1">
+<summary>Can I test a new VPS before installation?</summary>
+
+Yes. VPM TEST creates a temporary VLESS REALITY Vision proxy connection for free, with no subscription or domain required. You test your own sites and connection speed. [Test instructions](setup.md#test).
+
+[Link to this question](#test-vps)
+
+</details>
+
+<details class="vpm-question" id="reinstall" markdown="1">
+<summary>What should I do after reinstalling Ubuntu or changing the IPv4 address?</summary>
+
+Reinstall VPM on a clean system and request a new code. On the same active IPv4 address, the previous link is replaced. A different IPv4 address requires a new activation. [Install and activate](setup.md#activate).
+
+[Link to this question](#reinstall)
+
+</details>
+
+<details class="vpm-question" id="my-vps" markdown="1">
+<summary>Where can I view or unlink registered VPS?</summary>
+
+Open "🖥 My VPS" in VPM Assistant. Select a server to view its details, rename it, or unlink it. [Manage VPS](setup.md#my-vps).
+
+[Link to this question](#my-vps)
 
 </details>
 

@@ -132,12 +132,16 @@ hide:
     <p>Установи то, что нужно сейчас. Когда захочешь добавить ещё один сервис, переустанавливать Ubuntu не придётся.</p>
     <p>В подписку входят обновления, авторские гайды и поддержка в закрытой группе Telegram.</p>
     <a href="premium/" class="vpm-action">Посмотреть возможности →</a>
+    <a class="vpm-test-mini" href="https://t.me/VPManagerApp">
+      <span><strong>Проверь новый VPS на блокировки</strong><small>Бесплатная проверка прокси-подключения до установки.</small></span>
+      <b>Проверить VPS ↗</b>
+    </a>
   </div>
   <div class="vpm-sample">
     <div><b>› vpm</b><span>Выбери раздел</span></div>
     <details name="vpm-tour" open>
       <summary>Приложения</summary>
-      <p>Выбери 3X-UI или Xray. Telegram Proxy и AdGuard Home можно добавить в любом порядке.</p>
+      <p>Выбери 3X-UI или XRAY. Telegram Proxy и AdGuard Home можно добавить в любом порядке.</p>
     </details>
     <details name="vpm-tour">
       <summary>Центр обновлений</summary>

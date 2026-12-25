@@ -11,7 +11,7 @@ The web proxy gives Telegram a dedicated HTTPS connection through your VPS. Open
 
 ## Install and connect Telegram {#install}
 
-Use an [activated VPM](setup.md#activate) and a dedicated name such as `tg.example.com`. In your [DNS dashboard](setup.md#choose-apps), give it one A record with the VPS's public IPv4 address and no AAAA record. Check that TCP/80 and TCP/443 are reachable for the website and certificate setup.
+Use an [activated VPM](setup.md#activate) and a dedicated name such as `tg.example.com`. In your [DNS dashboard](setup.md#choose-apps), give it one A record with the VPS's public IPv4 address. If IPv6 works, you can add an [AAAA record](settings.md#network). Check that TCP/80 and TCP/443 are reachable for the website and certificate setup.
 
 1. **VPS terminal, root.** Run `vpm`, open **[3] Telegram Proxy**, and select **[1] Install Telegram Proxy**. Enter the name you prepared. If VPM cannot detect your public IPv4 address, look it up in your provider's dashboard and enter it manually.
 2. On **Connection to Telegram**, press Enter for a direct connection. If you have your own SOCKS5 proxy for the VPS to reach Telegram, enter it as `host:port`. VPM checks connectivity through it before installing.

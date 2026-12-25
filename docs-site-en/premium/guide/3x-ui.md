@@ -1,6 +1,6 @@
 ---
 title: "3X-UI"
-description: "VPS Premium Manager 2.4."
+description: "VPS Premium Manager 2.5."
 ---
 
 # 3X-UI {.vpm-guide}
@@ -11,7 +11,7 @@ Install the web dashboard with its built-in Xray core, create your first client,
 
 ## Install and make your first connection {#install}
 
-Use an [activated VPM](setup.md#activate) with no standalone XRAY installation. [Prepare two different names](setup.md#choose-apps) with A records pointing to your VPS's IPv4 address. The defaults are enough for your first connection. If you need additional connection types, select them now. VPM cannot add skipped types after installation.
+Use an [activated VPM](setup.md#activate) with no standalone XRAY installation. [Prepare two different names](setup.md#choose-apps) with A records pointing to your VPS's IPv4 address. If you need IPv6, add [AAAA records](settings.md#network). The defaults are enough for your first connection. If you need additional connection types, select them now. VPM cannot add skipped types after installation.
 
 1. **VPS terminal, root.** Run `vpm`, open **[1] 3X-UI**, and select **[1] Install 3X-UI**.
 2. Enter the dashboard and subscription name, such as `panel.example.com`, then the REALITY name, such as `edge.example.com`. Enter names without `https://` or a path.
@@ -46,7 +46,7 @@ Use an [activated VPM](setup.md#activate) with no standalone XRAY installation. 
 
 1. In 3X-UI, open the AmneziaWG inbound and add a separate client for your device. Save it.
 2. Restarting Xray briefly interrupts active connections. When convenient, restart Xray in the panel to apply the changes.
-3. Import that client's configuration into an AmneziaWG app. Turn off the previous VPN, connect with the new profile, and check that traffic flows.
+3. Import that client's configuration into an AmneziaWG app. Disconnect your previous proxy, connect with the new profile, and check that traffic flows.
 
 ### XHTTP through a CDN {#cdn}
 
@@ -82,7 +82,7 @@ You can rename, enable, or disable connections and edit client quotas and routes
 
 ## Change domains {#domains}
 
-1. **DNS dashboard.** Prepare A records for the new names. Keep the old records until verification is complete. Tell your users their links will change and [save a backup](backup.md#create).
+1. **DNS dashboard.** Prepare A records for the new names. If you use IPv6, also prepare [AAAA records](settings.md#network). Keep the old records until verification is complete. Tell your users their links will change and [save a backup](backup.md#create).
 2. **VPS terminal, root.** In `vpm` → **[1] 3X-UI**, select **Change domains**. Choose **Panel and subscription domain**, **REALITY domain**, or **Both domains**. Enter your unused names as prompted and review the summary. Avoid saving dashboard changes during the switch. Connections may briefly drop.
 3. **Browser and client apps.** Open the new full dashboard URL from the server details. Give clients their current subscription links and updated settings for manual connections, including AmneziaWG. Verify at least one connection with the new address before removing old DNS records.
 
