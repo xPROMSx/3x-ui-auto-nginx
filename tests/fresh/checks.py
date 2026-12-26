@@ -978,7 +978,7 @@ def manager_backup():
     assert len(created)==1
     archive=next(iter(created));assert archive.is_file() and archive.stat().st_mode&0o777==0o600
     assert 'BACKUP CREATED' in text and archive.name in text and re.search(r'(KiB|MiB|GiB)',text)
-    assert text.count('1. Installation')==3, 'Details did not return to menu or Create/List escaped their submenu'
+    assert text.count('[1] Installation')==3, 'Details did not return to menu or Create/List escaped their submenu'
     identity=json.loads(Path('/etc/x-ui/initial-client.json').read_text())['identity']
     assert re.search(r'^    Active:\s+1\r?$', text, re.M), 'Details did not count the live x-ui subscription'
     assert identity['subId'] not in text, 'Details printed a private subscription identifier'

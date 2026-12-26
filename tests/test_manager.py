@@ -16,8 +16,11 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def tty_run(script, answers, timeout=8, env=None):
+def tty_run(script, answers, timeout=8, env=None, size=None):
     master, slave = pty.openpty()
+    if size:
+        import termios
+        termios.tcsetwinsize(slave, size)
     process = subprocess.Popen(['bash', str(script)], stdin=slave, stdout=slave, stderr=slave,
                                env={k:v for k,v in {**os.environ, 'TERM':'dumb', 'NO_COLOR':'1', **(env or {})}.items() if v is not None})
     os.close(slave)
@@ -53,6 +56,108 @@ AUTHOR_CREDIT = '© xPROMSx · github.com/xPROMSx/3x-ui-auto-nginx'
 
 
 class Manager(unittest.TestCase):
+    def test_vpm_navigation_is_offline_and_iterative(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / 'menu.sh'
+            script.write_text(f'source "{ROOT}/x-ui-latest.sh"\n' + '''
+FUNCNEST=18
+curl() { echo MUTATED; return 99; }
+wget() { echo MUTATED; return 99; }
+systemctl() { echo MUTATED; return 99; }
+systemd-run() { echo MUTATED; return 99; }
+acquire_stack_lock() { echo MUTATED; return 99; }
+backup_action() { echo MUTATED; return 99; }
+run_installation() { echo MUTATED; return 99; }
+declare -F update_action && exit 98
+entrypoint
+''')
+            for language, path, errors, guide in (
+                    ('1', 'en/', 'Invalid selection.', 'TRANSFER CLIENTS'),
+                    ('2', '', 'Неверный выбор.', 'ПЕРЕНОС КЛИЕНТОВ')):
+                answers = language + '\n7\n\n9\n2\n1\n0\n' + '1\n2\n1\n0\n' * 6 + '0\n7\n0\n0\n'
+                code, text = tty_run(script, answers.encode())
+                self.assertEqual(code, 0)
+                self.assertNotIn('MUTATED', text)
+                self.assertNotIn('Project Update', text)
+                self.assertEqual(text.count(errors), 2)
+                self.assertEqual(text.count(guide), 6)
+                for suffix in ('#demo', '#compare', 'guide/transfer/#auto'):
+                    self.assertIn('https://xpromsx.github.io/3x-ui-auto-nginx/'+path+'premium/'+suffix, text)
+                for value in ('https://web.tribute.tg/s/1fBI', 'https://t.me/VPManagerApp',
+                              'Backup v3', '3.1.0', '24.04', '26.04', '/var/backups/vpm/', 'AdGuard Home'):
+                    self.assertIn(value, text)
+                self.assertNotIn('\x1b', text)
+            for path in ('7', '7\n1', '7\n2', '7\n1\n2'):
+                code, text = tty_run(script, ('1\n'+path+'\n\x04').encode())
+                self.assertEqual(code, 0)
+                self.assertNotIn('MUTATED', text)
+
+    def test_vpm_backup_errors_stop_before_transfer(self):
+        for failure, status in (('acquire_stack_lock', 75), ('recover_domain_operation', 1),
+                                ('prepare_backup_helper', 1), ('bash', 42)):
+            script = '''
+source "$1"
+acquire_stack_lock() { :; }
+recover_domain_operation() { :; }
+prepare_backup_helper() { :; }
+''' + failure + '() { echo diagnostic >&2; return '+str(status)+'; }\nUI_INTERACTIVE=1; vpm_menu'
+            result = subprocess.run(['bash','-c',script,'fixture',ROOT/'x-ui-latest.sh'],
+                                    input='1\n1\n0\n', capture_output=True, text=True)
+            self.assertEqual(result.returncode, status)
+            self.assertIn('diagnostic', result.stderr)
+            self.assertNotIn('Archive created', result.stdout)
+            self.assertNotIn('/var/backups/vpm/', result.stdout)
+
+    def test_vpm_actual_pty_geometry_palette_and_locale(self):
+        for language, locale in (('ru', 'C'), ('en', 'C.UTF-8')):
+            for rows, cols in ((30,120),(24,80),(24,40)):
+                for term, no_color in (('dumb', None), ('xterm-256color', ''), ('xterm-256color', None)):
+                    with self.subTest(language=language, size=cols, term=term, no_color=no_color):
+                        script = f'source "{ROOT}/x-ui-latest.sh"; UI_LANG={language}; manager_home; echo; width=$(ui_columns); vpm_screen info'
+                        with tempfile.TemporaryDirectory() as directory:
+                            path = Path(directory)/'menu.sh'
+                            path.write_text(script)
+                            code, text = tty_run(path, b'', env={'TERM':term,'NO_COLOR':no_color,'LC_ALL':locale},
+                                                 size=(rows,cols))
+                        self.assertEqual(code, 0)
+                        color = term != 'dumb' and no_color is None
+                        self.assertEqual('\x1b[1;38;5;172m' in text, color)
+                        self.assertEqual('\x1b' in text, color)
+                        plain = re.sub(r'\x1b\[[0-9;]+m', '', text)
+                        home = plain.split('██', 1)[0]
+                        self.assertIn(AUTHOR_CREDIT, home)
+                        self.assertIn('3X-UI AUTO NGINX (dev)', home)
+                        self.assertEqual(re.findall(r'\[([0-7])\]',home), list('12345670'))
+                        self.assertLessEqual(sum(max(1,(len(line)+cols-1)//cols) for line in home.splitlines()),rows)
+                        self.assertEqual('⣤⣀⣀' in plain, cols >= 80)
+                        self.assertRegex(plain, r'https://xpromsx.github.io/3x-ui-auto-nginx/(en/)?premium/#demo')
+
+    def test_vpm_only_after_successful_interactive_install(self):
+        # Exercise the actual post-install branch without running installation.
+        source = (ROOT/'x-ui-latest.sh').read_text()
+        tail = source[source.index('    show_results "$install_result"'):].split('\n}', 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'finish.sh'
+            path.write_text(f'source "{ROOT}/x-ui-latest.sh"\n' + '''
+show_results() { echo "CREDENTIAL NOTICE $1"; }
+finish_initial_reboot() { echo REBOOT; return "$REBOOT_STATUS"; }
+finish() {
+''' + tail + '''
+}
+UI_LANG=$LANGUAGE UI_INTERACTIVE=$INTERACTIVE
+finish
+''')
+            for lang in ('ru', 'en'):
+                for result, interactive, reboot in ((0,1,0),(0,0,0),(1,1,0),(0,1,1)):
+                    code, text = tty_run(path,b'',env=dict(LANGUAGE=lang, INTERACTIVE=str(interactive),
+                                                         install_result=str(result), REBOOT_STATUS=str(reboot)))
+                    self.assertEqual(code, result or reboot)
+                    self.assertIn('CREDENTIAL NOTICE '+str(result)+'\r\nREBOOT',text)
+                    self.assertNotIn('Project Update', text)
+                    self.assertNotIn('Обновление проекта', text)
+                    for suffix in ('#demo', '#compare', 'by xPROMSx'):
+                        self.assertEqual(suffix in text, bool(interactive and not code))
+
     def test_installer_wrap_keeps_words_whole(self):
         words = ('сервера ' * 8 + 'обратите путь-с-дефисами ' + '/' + 'x' * 80).split()
         result = subprocess.run(
@@ -133,11 +238,11 @@ main "$2"
         for answers in (b'1\n0\n',b'1\n9\n3\n0\n0\n'):
             code,text=tty_run(ROOT/'x-ui-latest.sh',answers)
             self.assertEqual(code,0,text)
-            self.assertIn('1. Installation',text)
-            self.assertIn('3. Backups',text)
-            self.assertIn('4. Telegram Web Proxy Manager',text)
+            self.assertIn('[1] Installation',text)
+            self.assertIn('[3] Backups',text)
+            self.assertIn('[4] Telegram Web Proxy Manager',text)
             self.assertNotIn('\x1b',text)
-            self.assertIn('2. Change Domains',text)
+            self.assertIn('[2] Change Domains',text)
         result=subprocess.run(['bash',str(ROOT/'x-ui-latest.sh')],input='1\n',text=True,capture_output=True)
         self.assertNotEqual(result.returncode,0)
         self.assertIn('TTY',result.stdout+result.stderr)
@@ -159,22 +264,22 @@ entrypoint
                     self.assertEqual(code,0,text)
                     self.assertIn('SELECT LANGUAGE / ВЫБЕРИТЕ ЯЗЫК',text)
                     if invalid:self.assertIn('Invalid selection / Неверный выбор',text)
-                    self.assertNotIn('1. Installation',text);self.assertNotIn('1. Установка',text)
+                    self.assertNotIn('[1] Installation',text);self.assertNotIn('[1] Установка',text)
                     self.assertFalse((root/'mutated').exists())
             code,text=tty_run(ROOT/'x-ui-latest.sh',b'3\n',env={'PATH':str(binary),'XUI_AUTO_REF':'invalid/ref'})
             self.assertEqual(code,0,text);self.assertNotIn('Invalid XUI_AUTO_REF',text)
             self.assertIn(PROJECT_FRAME_START,text.replace('\r\n','\n'))
 
     def test_bilingual_main_backup_navigation_and_single_language_choice(self):
-        for language,menu,backups in (('1','1. Installation','BACKUPS'),('2','1. Установка','РЕЗЕРВНЫЕ КОПИИ')):
+        for language,menu,backups in (('1','[1] Installation','BACKUPS'),('2','[1] Установка','РЕЗЕРВНЫЕ КОПИИ')):
             code,text=tty_run(ROOT/'x-ui-latest.sh',(language+'\n9\n3\n0\n0\n').encode())
             self.assertEqual(code,0,text);self.assertIn(menu,text);self.assertIn(backups,text)
             self.assertEqual(text.count('SELECT LANGUAGE / ВЫБЕРИТЕ ЯЗЫК'),1)
             screen_text=text.replace('\r\n','\n')
             for heading in ('SELECT LANGUAGE / ВЫБЕРИТЕ ЯЗЫК','MAIN MENU' if language=='1' else 'ГЛАВНОЕ МЕНЮ'):
                 self.assertIn(f'{PROJECT_FRAME_START}      {AUTHOR_CREDIT}\n{FRAME}\n\n  {heading}\n',screen_text)
-            for item in (('2. Change Domains','1. Create backup','2. List backups','3. Restore backup','0. Back','0. Exit') if language=='1' else
-                         ('2. Смена доменов','1. Создать резервную копию','2. Список резервных копий','3. Восстановить резервную копию','0. Назад','0. Выход')):
+            for item in (('[2] Change Domains','1. Create backup','2. List backups','3. Restore backup','0. Back','[0] Exit') if language=='1' else
+                         ('[2] Смена доменов','1. Создать резервную копию','2. Список резервных копий','3. Восстановить резервную копию','0. Назад','[0] Выход')):
                 self.assertIn(item,text)
         code,text=tty_run(ROOT/'x-ui-latest.sh',b'2\n1\n')
         self.assertEqual(code,1,text)
@@ -331,7 +436,7 @@ recover_domain_operation() { :; }
 run_installation() { printf 'CREDENTIALS_END\\n'; }
 entrypoint
 ''')
-            for language,menu in (('1','1. Installation'),('2','1. Установка')):
+            for language,menu in (('1','[1] Installation'),('2','[1] Установка')):
                 code,text=tty_run(script,(language+'\n1\n0\n').encode())
                 self.assertEqual(code,0,text)
                 self.assertEqual(text.count(menu),1,text)
@@ -353,7 +458,7 @@ change_domains_action() { fixture_action; }
 backup_action() { fixture_action; }
 entrypoint
 ''')
-            for language,menu,backups in (('1','1. Installation','BACKUPS'),('2','1. Установка','РЕЗЕРВНЫЕ КОПИИ')):
+            for language,menu,backups in (('1','[1] Installation','BACKUPS'),('2','[1] Установка','РЕЗЕРВНЫЕ КОПИИ')):
                 for action in ('2\n','3\n3\n'):
                     for status,complete in ((0,'y'),(0,'n'),(10,'n'),(42,'n'),(75,'n')):
                         with self.subTest(language=language,action=action,status=status,complete=complete):
@@ -429,8 +534,8 @@ ui_back '0. Back'
 
             menu = Path(temporary)/'menu.sh'
             for language, label, entries in (
-                    ('en', 'MAIN MENU', ('1. Installation', '7. Update', '0. Exit')),
-                    ('ru', 'ГЛАВНОЕ МЕНЮ', ('1. Установка', '7. Обновление', '0. Выход'))):
+                    ('en', 'MAIN MENU', ('[1] Installation', '[7] How can I', '[0] Exit')),
+                    ('ru', 'ГЛАВНОЕ МЕНЮ', ('[1] Установка', '[7] Как сменить', '[0] Выход'))):
                 menu.write_text('source "'+str(ROOT/'x-ui-latest.sh')+'"\n'
                                 'recover_domain_operation() { :; }\n'
                                 f'UI_LANG={language}; manager_menu\n')
@@ -569,6 +674,8 @@ show_results "$RESULT_FIXTURE"
                 for title in (('PANEL ACCESS','CONNECTIONS','COMPONENTS','SECURITY','OTHER INFORMATION') if language=='en' else
                               ('ДОСТУП К ПАНЕЛИ','ПОДКЛЮЧЕНИЯ','КОМПОНЕНТЫ','БЕЗОПАСНОСТЬ','ПРОЧАЯ ИНФОРМАЦИЯ')):
                     self.assertIn(title,result.stdout)
+                self.assertNotIn('Project Update',result.stdout)
+                self.assertNotIn('Обновление проекта',result.stdout)
                 self.assertNotIn('\\n AmneziaWG:',result.stdout)
                 self.assertEqual(result.stdout.count('fixture%25\\n$(literal)'),1)
                 notice='Save these credentials before closing the terminal.' if language=='en' else 'Сохраните эти учётные данные перед закрытием терминала.'
@@ -622,9 +729,9 @@ entrypoint
             self.assertEqual(code,42,text);self.assertIn('FAILED (exit 42)',text)
             self.assertIn('проверьте указанное состояние восстановления',text)
             self.assertLess(text.index('ВЫБЕРИТЕ ЯЗЫК'),text.index('RECOVERY_REQUIRED'))
-            self.assertLess(text.index('RECOVERY_REQUIRED'),text.index('1. Установка'))
+            self.assertLess(text.index('RECOVERY_REQUIRED'),text.index('[1] Установка'))
             code,text=tty_run(script,b'2\n1\n',env={'RECOVERY_CODE':'75'})
-            self.assertEqual(code,75,text);self.assertNotIn('1. Установка',text)
+            self.assertEqual(code,75,text);self.assertNotIn('[1] Установка',text)
             code,text=tty_run(script,b'3\n',env={'RECOVERY_CODE':'75'})
             self.assertEqual(code,0,text);self.assertNotIn('RECOVERY_REQUIRED',text)
 
@@ -673,7 +780,7 @@ entrypoint
                 self.assertIn('YES',text)
                 if answer=='YES':
                     self.assertIn('SWITCH|'+panel+'|'+reality+'|deploy.example|cover.example',text)
-                    self.assertEqual(text.count('1. Installation' if language=='en' else '1. Установка'),1,text)
+                    self.assertEqual(text.count('[1] Installation' if language=='en' else '[1] Установка'),1,text)
                     result=text.split('DOMAINS CHANGED SUCCESSFULLY' if language=='en' else 'СМЕНА ДОМЕНОВ УСПЕШНО ЗАВЕРШЕНА')[1]
                     self.assertEqual('  REALITY:' in result,choice in ('2','3'))
                     self.assertEqual(('  Panel:' if language=='en' else '  Панель:') in result,choice in ('1','3'))
@@ -690,9 +797,9 @@ entrypoint
 ''')
             for language in ('1','2'):
                 code,text=tty_run(script,(language+'\n4\n0\n').encode())
-                self.assertEqual(code,0,text);self.assertIn('4. Telegram Web Proxy Manager',text)
+                self.assertEqual(code,0,text);self.assertIn('[4] Telegram Web Proxy Manager',text)
                 self.assertEqual(text.count('COMPANION'),1)
-                self.assertEqual(text.count('1. Installation' if language=='1' else '1. Установка'),1)
+                self.assertEqual(text.count('[1] Installation' if language=='1' else '[1] Установка'),1)
             code,text=tty_run(script,b'1\n4\n',env={'COMPANION_EXIT':'42'})
             self.assertEqual(code,42,text)
 
@@ -701,6 +808,50 @@ class ManagerBackup(unittest.TestCase):
     def setUp(self):
         from test_personal_backup import PersonalBackup
         self.f=PersonalBackup('runTest');self.f.setUp();self.addCleanup(self.f.doCleanups)
+
+    def test_vpm_backup_uses_one_verified_archive(self):
+        from test_personal_backup import relocated
+        root = self.f.root
+        helper = self.f.path('/usr/local/bin/x-ui-backup')
+        helper.parent.mkdir(parents=True, exist_ok=True)
+        helper.write_bytes(self.f.script.read_bytes())
+        helper.chmod(0o755)
+        library = relocated((ROOT/'x-ui-latest.sh').read_text(), root)
+        library = library.replace(str(root)+'/proc/','/proc/').replace('/run/3x-ui-auto-nginx',str(root)+'/run/3x-ui-auto-nginx')
+        library = library.replace(' /usr ', ' '+str(root/'usr')+' ')
+        manager = root/'manager.sh'
+        manager.write_text(library[:library.rindex('if [[ ${BASH_SOURCE[0]}')] + '''
+pin_project_source() { return 69; }
+entrypoint
+''')
+        store = self.f.path('/var/backups/x-ui')
+        store.mkdir(parents=True,exist_ok=True,mode=0o700)
+        other = store/'other.tar.gz'
+        other.write_bytes(b'foreign')
+        os.utime(other,(2100000000,2100000000))
+        for count in (1, 0, None):
+            if count != 1:
+                with sqlite3.connect(self.f.path('/etc/x-ui/x-ui.db')) as db:
+                    db.execute('DELETE FROM clients' if count == 0 else 'DROP TABLE clients')
+            before = set(store.glob('*.tar.gz'))
+            code, text = tty_run(manager,b'1\n7\n1\n1\n1\n0\n0\n0\n',env=self.f.env,timeout=30)
+            self.assertEqual(code,0,text)
+            archive, = set(store.glob('*.tar.gz')) - before
+            self.assertEqual(archive.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(self.f.run_tool('inspect',archive).returncode,0)
+            self.assertIn('Archive created and verified',text)
+            self.assertIn('File: '+archive.name,text)
+            self.assertIn('Directory: '+str(store),text)
+            size = subprocess.check_output(['bash','-c','source "$1"; ui_size "$2"', 'fixture',
+                                            ROOT/'x-ui-latest.sh', str(archive.stat().st_size)],text=True)
+            self.assertIn('Size: '+size,text)
+            if count is None:
+                self.assertNotIn('Clients in archive:', text)
+            else:
+                self.assertIn('Clients in archive: '+str(count), text)
+            self.assertIn('TRANSFER CLIENTS', text)
+            self.assertNotIn('fixture-secret-not-for-output',text)
+            self.assertEqual(other.read_bytes(), b'foreign')
 
     def server_details_fixture(self):
         root = self.f.root/'details'
@@ -843,7 +994,7 @@ include /etc/nginx/snippets/x-ui-auto-optional/*.conf;
             code, text = tty_run(script, b'1\n6\n0\n')
             self.assertEqual(code, 0)
             self.assertIn('Could not read a consistent view', text)
-            self.assertEqual(text.count('6. My server details'), 2)
+            self.assertEqual(text.count('[6] My server details'), 2)
             self.assertNotIn('https://', text)
 
     def test_server_details_adguard_legacy_and_random_paths(self):
@@ -990,8 +1141,8 @@ telegram_manager_action
             self.assertEqual(result,code,text)
             return text
         for language, menu_label, prompt in (
-            ('1','1. Installation','Would you like to proceed with installing Telegram Web Proxy Manager? [Y/n]:'),
-            ('2','1. Установка','Хотите перейти к установке Telegram Web Proxy Manager? [Y/n]:'),
+            ('1','[1] Installation','Would you like to proceed with installing Telegram Web Proxy Manager? [Y/n]:'),
+            ('2','[1] Установка','Хотите перейти к установке Telegram Web Proxy Manager? [Y/n]:'),
         ):
             for answer in ('\n','y\n','Y\n','n\n','N\n','unexpected\n','\x04'):
                 with self.subTest(language=language,answer=answer):
@@ -1013,7 +1164,7 @@ telegram_manager_action
         self.assertEqual(run(EXTERNAL_EXIT='43').returncode,43)
         for language in ('1','2'):
             text=menu((language+'\n4\n').encode())
-            self.assertEqual(text.count('1. Installation' if language=='1' else '1. Установка'),1)
+            self.assertEqual(text.count('[1] Installation' if language=='1' else '[1] Установка'),1)
             self.assertNotIn('Telegram Web Proxy Manager? [Y/n]',text)
             self.assertTrue(network.exists())
             self.assertEqual(marker.read_text(),'bootstrap')
@@ -1050,7 +1201,7 @@ fi
 entrypoint
 ''')
         code,text=tty_run(script,b'2\n3\n1\n0\n0\n',env=self.f.env)
-        self.assertEqual(code,0,text);self.assertIn('РЕЗЕРВНАЯ КОПИЯ СОЗДАНА',text);self.assertIn('Архив создан и проверен',text);self.assertEqual(text.count('1. Установка'),2)
+        self.assertEqual(code,0,text);self.assertIn('РЕЗЕРВНАЯ КОПИЯ СОЗДАНА',text);self.assertIn('Архив создан и проверен',text);self.assertEqual(text.count('[1] Установка'),2)
         original=self.f.path('/etc/x-ui/x-ui.db').read_bytes()
         for answers,flags,expected,restored in (
                 ('y\ny\nyes\n',{},0,False),('n\nn\nДА\n',{},0,False),
@@ -1079,7 +1230,7 @@ entrypoint
                 elif restored:
                     self.assertIn('Restore: SUCCESS',text)
                     self.assertIn('Overall: PARTIAL' if expected else 'Overall: SUCCESS',text)
-                    self.assertEqual(text.count('1. Установка'),1,text)
+                    self.assertEqual(text.count('[1] Установка'),1,text)
                     if expected:self.assertIn('данные сохранены, но настройка Security не завершена',text)
 
         # TWPM found (helper exit 10): translated refusal before any question; nothing is restored.
@@ -1268,7 +1419,7 @@ manager_menu
                 code,text=tty_run(script,b'1\n3\n3\n'+str(archive).encode()+b'\nn\nn\nYES\n1\n',timeout=90,env={**self.f.env,**flags})
                 self.assertNotEqual(code,0,text)
                 self.assertIn('Restore: FAILED (exit ',text);self.assertNotIn('SUCCESS',text)
-                self.assertEqual(text.count('1. Installation'),1)
+                self.assertEqual(text.count('[1] Installation'),1)
                 self.assertEqual(text.count('BACKUPS'),1)
                 self.assertEqual(self.f.path('/etc/x-ui/target-marker').read_text(),'previous target')
                 self.assertEqual(json.loads((self.f.root/'services.json').read_text()),before)
@@ -1354,13 +1505,13 @@ check_os() { echo MUTATED; }
 pin_project_source() { echo MUTATED; return 1; }
 case "$2" in
     backup|restore|list) backup_action "$2" ;;
-    update) update_action ;;
+    vpm) vpm_menu <<< $'1\n1' ;;
     domains) change_domains_action ;;
     install) run_installation -install y ;;
     agh) enable_agh_updates ;;
 esac
 """
-        for command in ('backup', 'restore', 'update', 'domains', 'install', 'agh', 'list'):
+        for command in ('backup', 'restore', 'vpm', 'domains', 'install', 'agh', 'list'):
             with self.subTest(command=command):
                 result = subprocess.run(['bash', '-c', shell, 'fixture', str(manager), command],
                                         env=self.f.env, text=True, capture_output=True, timeout=15)

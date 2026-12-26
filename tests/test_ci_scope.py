@@ -875,14 +875,14 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                 return subprocess.CompletedProcess([], int('dns-diagnostics' in command), body, b'')
 
             with self.subTest(ready=ready, body=body):
-                env = self.acceptance('project-update', ssh)
+                env = self.acceptance('legacy-installation', ssh)
                 if expected:
                     env['invoke']('checks.installed()', 'installed')
-                    self.assertEqual(env['report']['project-update'], 'PASS')
+                    self.assertEqual(env['report']['legacy-installation'], 'PASS')
                 else:
                     with self.assertRaises((AssertionError, ValueError)):
                         env['invoke']('checks.installed()', 'installed')
-                    self.assertNotIn('project-update', env['report'])
+                    self.assertNotIn('legacy-installation', env['report'])
                 if not ready:
                     self.assertEqual(reads, [])
 
@@ -911,7 +911,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         def ssh_timeout(*args, **kwargs):
             raise subprocess.TimeoutExpired('fixture', 5)
 
-        env = self.acceptance('project-update', ssh_timeout)
+        env = self.acceptance('legacy-installation', ssh_timeout)
         try:
             env['invoke']('checks.installed()', 'installed')
         except subprocess.TimeoutExpired as error:
@@ -1025,12 +1025,12 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                   'installed-renewal-hooks','cold-boot','cold-transport-consumers','change-domains','restore-before-domains','native-agh-update']
         agh=['install-update-base','prepare-update-base-cdn','backup-previous-release','update-failure-and-recovery',
              'interrupted-file-switch','blocked-cold-recovery','update-after-cold-recovery',
-             'project-update','project-update','project-update','mtr-start-intent-recovery',
+             'legacy-installation','legacy-installation','legacy-installation','mtr-start-intent-recovery',
              'mtr-start-intent-recovery','post-start-failure-without-user-write',
              'restore-after-native-xray-failure','external-write-before-commit','external-write-before-commit',
-             'restore-previous-release','update-self-upgraded-panel']
+             'restore-previous-release','native-panel-upgrade']
         negative=['mandatory-dependency-negative','DoT-outage-partial-install','DoT-outage-core-consumers',
-                  'DoT-outage-in-place-update','DoT-outage-updated-consumers']
+                  'DoT-outage-vpm-backup','DoT-outage-backup-consumers']
         with tempfile.TemporaryDirectory() as directory:
             for group,disks in (('all',6),('positive',3),('agh',1),('negative',2),('debian',2)):
                 events=[];calls=[];group_root=Path(directory)/group;group_root.mkdir()
@@ -1080,16 +1080,16 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     '__import__("update").save_previous_release_backup()',
                     '__import__("update").rollback_cases()','__import__("update").interrupt_switch()',
                     '__import__("update").failed_boot()','__import__("update").verify_cold_recovery()',
-                    '__import__("update").project_update()','checks.installed()',
+                    '__import__("update").prepare_legacy_installation()','checks.installed()',
                     'checks.transports(positive_only=True, edge_profiles="pre-update-edge-profiles.json")',
                     '__import__("update").verify_mtr_recovery()',
                     '__import__("update").remove_customer_fixture()',
                     '__import__("update").retained_without_user_write()',
                     '__import__("update").restore_previous_release(native=True)',
                     '__import__("update").await_external()','__import__("update").retained()',
-                    '__import__("update").restore_previous_release()','__import__("update").update_self_upgraded_panel()']
+                    '__import__("update").restore_previous_release()','__import__("update").native_panel_upgrade()']
                 negative_calls=['dependency','dot-outage','checks.transports(vision=False, ws_grpc=False)',
-                    '__import__("update").dot_outage_update()','checks.transports(vision=False, ws_grpc=False)']
+                    '__import__("update").dot_outage_backup()','checks.transports(vision=False, ws_grpc=False)']
                 debian_calls=['debian','checks.debian_stack()','checks.restore_source(dot=True, debian=True)',
                     'checks.debian_stack(cold=True)','checks.restore_dot_target(debian=True)',
                     'checks.debian_stack(restored=True)','checks.debian_stack(cold=True, restored=True)']
@@ -1106,7 +1106,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                 if group in ('all', 'negative'):
                     start = events.index(('phase', 'DoT-outage-partial-install'))
                     self.assertEqual(events[start:], [('phase', phase) for phase in negative[1:]] +
-                                     [('off', 'DoT-outage-updated-consumers')])
+                                     [('off', 'DoT-outage-backup-consumers')])
                 if group == 'debian':
                     self.assertEqual(installs,[('debian',('a'*40,),{})])
                     self.assertEqual([event for event in events if event[0] in ('disk','boot','off')],
@@ -1127,7 +1127,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     self.assertEqual(events[restore-1:restore+2],[
                         ('off','external-write-before-commit'), ('boot','restore-previous-release'),
                         ('phase','restore-previous-release')])
-                    self.assertEqual(events[-1],('off','update-self-upgraded-panel'))
+                    self.assertEqual(events[-1],('off','native-panel-upgrade'))
                 if group in ('all','negative'):
                     for phase in negative[:2]:
                         boot_index=events.index(('boot',phase))
@@ -1345,7 +1345,7 @@ exit 0
         self.assertIn('if: always()',workflow.split('  fresh:',1)[1])
         self.assertEqual(workflow.count('timeout-minutes: 60'),4)
         self.assertEqual(workflow.count("if: needs.scope.outputs.docs_only == 'false'"),4)
-        self.assertEqual(workflow.count('name: Fresh AGH update scenario (ubuntu-26.04)'),1)
+        self.assertEqual(workflow.count('name: Fresh legacy recovery (ubuntu-26.04)'),1)
         self.assertEqual(workflow.count('name: Fresh compatibility (debian-13)'),1)
         for group in ('positive','agh','negative','debian'):
             block=re.split(r'\n  [a-z]+:',workflow.split('  '+group+':',1)[1])[0]

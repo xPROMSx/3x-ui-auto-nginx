@@ -138,7 +138,7 @@ def restore_previous_release(*, native=False):
     previous = set(Path('/var/backups/x-ui').glob('.previous-*'))
     with (ROOT / 'restore-previous-release.private.log').open('wb') as output:
         result = subprocess.run(
-            ['bash', '-c', 'source "$1"; backup_action restore', 'fixture', str(SOURCE / 'x-ui-latest.sh')],
+            ['bash', '-c', 'source "$1"; backup_action restore', 'fixture', str(ROOT / 'x-ui-latest.sh')],
             input=(str(archive) + '\nn\nn\nYES\n').encode(), stdout=output, stderr=subprocess.STDOUT,
             env={**os.environ, **ENV}, timeout=900,
         )
@@ -161,7 +161,7 @@ def restore_previous_release(*, native=False):
                 replaced_stack_and_late_writes_preserved=True)
 
 
-def update_self_upgraded_panel():
+def native_panel_upgrade():
     old_running()
     with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
         link_columns = ','.join(row[1] for row in db.execute('PRAGMA table_info(client_inbounds)'))
@@ -193,18 +193,17 @@ def update_self_upgraded_panel():
     assert checks.run(PANEL, '-v').strip() == baseline['version'].removeprefix('v')
     assert json.loads(STATE.read_bytes())['source_ref'] != SHA
     # 3.13 backfills a native membership incarnation. All pre-existing link
-    # columns must survive migration, and the new identities must survive Update.
+    # columns must survive migration, and the new identities must survive manager access.
     assert consumers(link_columns) == before
     with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
         assert db.execute("SELECT count(*) FROM client_inbounds WHERE incarnation='' OR incarnation IS NULL").fetchone() == (0,)
     migrated = consumers('*')
     panel = file_identity(PANEL)
-    output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'self-upgraded-update.private.log', 600)
-    assert b'Result: SUCCESS' in output and b'  Updating Xray' in output
-    assert b'  Updating 3x-ui' not in output and file_identity(PANEL) == panel
-    assert json.loads(STATE.read_bytes())['source_ref'] == SHA
+    output = checks.manager_tty(b'1\n7\n1\n2\n0\n0\n0\n', ROOT / 'self-upgraded.private.log', 600)
+    assert b'TRANSFER CLIENTS' in output and file_identity(PANEL) == panel
+    assert json.loads(STATE.read_bytes())['source_ref'] == (ROOT/'update-base-ref').read_text().strip()
     assert consumers('*') == migrated
-    return dict(independently_upgraded_panel_preserved=True, managed_update_succeeded=True)
+    return dict(independently_upgraded_panel_preserved=True)
 
 
 def invoke_fault(fault, *, background=False):
@@ -257,7 +256,7 @@ def update_worker():
 def worker(fault):
     worker = update_worker()
 
-    sys.argv = [str(worker.__file__), 'worker', SHA]
+    sys.argv = [str(worker.__file__), 'worker', (ROOT/'legacy-update-ref').read_text().strip()]
     original = worker.publish
     touched = ROOT / ('hit-' + fault)
     previous_invocation = previous_cert = None
@@ -413,23 +412,9 @@ def rollback_cases():
     WORK.parent.mkdir(mode=0o700, exist_ok=True)
     original = STATE.read_bytes()
     backups = set(Path('/var/backups/x-ui').glob('*.tar.gz'))
-    try:
-        legacy = json.loads(original)
-        legacy.pop('update_contract')
-        STATE.write_text(json.dumps(legacy))
-        log = ROOT / 'legacy.private.log'
-        try:
-            checks.manager_tty(b'2\n7\n', log, 45)
-        except AssertionError:
-            refused = log.read_text()
-            assert 'update_contract=1' in refused and 'Результат: FAILED' in refused
-            assert 'Восстановить клиентов и подписки' in refused and '2.x' not in refused
-            assert 'ROLLBACK' not in refused and refused.count('FAILED') == 1
-        else:
-            raise AssertionError('Legacy manager operation accepted')
-        assert set(Path('/var/backups/x-ui').glob('*.tar.gz')) == backups
-    finally:
-        STATE.write_bytes(original)
+    output = checks.manager_tty(b'2\n7\n1\n2\n0\n0\n0\n', ROOT / 'legacy.private.log', 45)
+    assert b'/premium/guide/transfer/#auto' in output and b'Update' not in output
+    assert STATE.read_bytes() == original and set(Path('/var/backups/x-ui').glob('*.tar.gz')) == backups
     LIMIT.write_bytes(LIMIT.read_bytes().replace(b'burst=80 ', b'burst=79 '))
     old = LIMIT.read_bytes()
     faults = ('candidate', 'nginx', 'start', 'kill')
@@ -598,9 +583,28 @@ def close_retained_update(journal, *, interrupted=False):
               for name in ('x-ui', 'certbot.timer', 'nginx', 'ssh')}
     panel, xray = digest(PANEL), digest(XRAY)
     if interrupted:
-        # Resume from the service states left by termination after the stops.
-        checks.run('systemctl', 'stop', 'certbot.timer', 'x-ui')
-    output = checks.manager_tty(b'1\n7\nYES\n3\n2\n0\n0\n', ROOT / 'close-retained.private.log', 300)
+        # Interrupt the shipped close after publishing its first database image.
+        result = subprocess.run(
+            ['bash', '-c', 'source ./update-source/x-ui-latest.sh; acquire_stack_lock || exit $?; '
+             'exec python3 -'], cwd=ROOT, capture_output=True, timeout=180, input=b'''
+import os, update
+legacy = update.update_worker()
+publish = legacy.publish
+def interrupt(source, target):
+    publish(source, target)
+    if target.name == "target.db":
+        os._exit(73)
+legacy.publish = interrupt
+legacy.close_retained(legacy.record())
+''')
+        assert result.returncode == 73
+        partial, = WORK.parent.glob('.closing-*/target.db')
+        assert digest(partial) == digest(DB)
+        assert digest(WORK/'before.db') == journal['before_sha']
+    cancelled = checks.manager_tty(b'1\nno\n7\n0\n0\n', ROOT / 'cancel-close.private.log', 45)
+    assert b'Type YES' in cancelled and b'/premium/#demo' in cancelled
+    assert json.loads(JOURNAL.read_bytes()) == journal and set(WORK.parent.glob('retained-*')) == before
+    output = checks.manager_tty(b'1\nYES\n3\n2\n0\n0\n', ROOT / 'close-retained.private.log', 300)
     assert b'Failed Update closed.' in output and b'Result: FAILED' in output
     assert b'Result: SUCCESS' not in output
     assert f"Backup before Update: {journal['backup']}".encode() in output
@@ -620,6 +624,11 @@ def close_retained_update(journal, *, interrupted=False):
         loaded = subprocess.run(['systemctl', 'show', gate, '-p', 'LoadState', '--value'],
                                 capture_output=True, timeout=10)
         assert loaded.stdout.strip() == b'not-found'
+    assert Path(journal['backup']).is_file()
+    # A real Backup must work after the failed operation, even with a broken core.
+    check_vpm_backup()
+    if interrupted:
+        assert partial.is_file() and digest(partial) == digest(saved/'target.db')
     assert Path(journal['backup']).is_file()
     return saved / 'target.db'
 
@@ -921,31 +930,19 @@ def retry_with_current_panel(previous_ref, retained_xray, backups):
         )
 
 
-def update_older_core(previous_xray, retained_xray):
-    panel = file_identity(PANEL)
-    baseline = json.loads((ROOT / 'baseline.json').read_text())
-    # The preceding migration, rollback and renewal share this guest.
-    checks.run('systemctl', 'is-active', '--quiet', 'x-ui')
-    checks.run('systemctl', 'reset-failed', 'x-ui')
-    checks.run('systemctl', 'stop', 'x-ui')
-    shutil.copy2(previous_xray, XRAY)
-    checks.run('systemctl', 'start', 'x-ui')
-    old = tuple(map(int, re.search(r'[0-9]+\.[0-9]+\.[0-9]+', checks.run(XRAY, 'version'))[0].split('.')))
-    assert old < tuple(map(int, baseline['xray'].split('.')))
-    checks.run('systemctl', 'stop', 'certbot.timer')
-    try:
-        output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'older-xray.private.log', 600)
-        assert b'  Updating Xray' in output and b'Result: SUCCESS' in output
-        assert checks.run('systemctl', 'show', 'certbot.timer', '-p', 'ActiveState', '--value').strip() == 'inactive'
-    finally:
-        checks.run('systemctl', 'start', 'certbot.timer')
-    assert baseline['xray'] in checks.run(XRAY, 'version')
-    assert file_identity(PANEL) == panel
-    assert all(file_identity(path) == retained_xray[path] for path in GEO)
+def check_vpm_backup():
+    store = Path('/var/backups/x-ui')
+    existing = set(store.glob('*.tar.gz'))
+    output = checks.manager_tty(b'1\n7\n1\n1\n1\n0\n0\n0\n', ROOT / 'transfer.private.log', 300)
+    archive, = set(store.glob('*.tar.gz')) - existing
+    assert archive.name.encode() in output and str(store).encode() in output
+    assert b'Archive created and verified' in output and b'TRANSFER CLIENTS' in output
+    assert b'Clients in archive: 1' in output and archive.stat().st_mode & 0o777 == 0o600
+    assert json.loads(checks.run('bash', '/usr/local/bin/x-ui-backup', 'inspect', archive))['format_version'] == 3
 
 
-def dot_outage_update():
-    """Apply a managed nginx change using ordinary Update on the partial install."""
+def dot_outage_backup():
+    """Exercise Backup on the partial install without disturbing the recovered DNS."""
     before = json.loads(STATE.read_bytes())
     assert before['source_ref'] == SHA and before['update_contract'] == 1
     initial_client = STATE.with_name('initial-client.json')
@@ -969,13 +966,7 @@ def dot_outage_update():
 
     original = LIMIT.read_bytes()
     assert original.count(b'burst=80 ') == 1
-    LIMIT.write_bytes(original.replace(b'burst=80 ', b'burst=79 '))
-    backup_dir = Path('/var/backups/x-ui')
-    backups = set(backup_dir.glob('*.tar.gz'))
-    output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'partial-update.private.log', 600)
-    assert b'Result: SUCCESS' in output and b'UP TO DATE' not in output
-    created = set(backup_dir.glob('*.tar.gz')) - backups
-    assert len(created) == 1 and str(next(iter(created))).encode() in output
+    check_vpm_backup()
     assert LIMIT.read_bytes() == original and not JOURNAL.exists()
     assert json.loads(STATE.read_bytes()) == before
     assert initial_client.read_bytes() == client_identity
@@ -997,10 +988,11 @@ def dot_outage_update():
     checks.run('fail2ban-client', 'status', 'sshd')
     for unit in ('apt-daily.timer', 'apt-daily-upgrade.timer'):
         checks.run('systemctl', 'is-active', '--quiet', unit)
-    return dict(applied=True, backup=True, client_data=True, dns_preserved=True)
+    return dict(backup=True, client_data=True, dns_preserved=True)
 
 
-def project_update():
+def prepare_legacy_installation():
+    """Build a populated v3.3.0 installation with its historical migration."""
     old_running()
     agh = Path('/opt/AdGuardHome')
     agh_files = ('AdGuardHome', 'AdGuardHome.sig', 'managed.json')
@@ -1084,7 +1076,7 @@ def project_update():
     checks.run('systemctl', 'restart', 'x-ui')
     checks.run('nginx', '-t')
     checks.run('systemctl', 'reload', 'nginx')
-    checks.manager_tty(b'1\n7\nn\n0\n', ROOT / 'cancel.private.log', 90)
+    checks.manager_tty(b'1\n7\n0\n0\n', ROOT / 'cancel.private.log', 90)
     assert json.loads(STATE.read_bytes()) == before
     save_transport_profiles(keys)
     with closing(sqlite3.connect(DB)) as db:
@@ -1095,46 +1087,13 @@ def project_update():
     stages = set(WORK.parent.glob('source.*'))
     backups = Path('/var/backups/x-ui')
     existing = set(backups.glob('*.tar.gz'))
-    rendered = checks.manager_tty(
-        b'2\n7\ny\n0\n', ROOT / 'update.private.log', 600, term='xterm-256color', color=True,
-    ).decode()
-    headings = (
-        '[1/5] ПРОВЕРКА СОВМЕСТИМОСТИ',
-        '[2/5] ПОДГОТОВКА ОБНОВЛЕНИЯ',
-        '[3/5] СОЗДАНИЕ РЕЗЕРВНОЙ КОПИИ',
-        '[4/5] ПРИМЕНЕНИЕ ОБНОВЛЕНИЯ',
-        '[5/5] ФИНАЛЬНАЯ ПРОВЕРКА',
-        'ОБНОВЛЕНИЕ ЗАВЕРШЕНО',
-    )
-    for heading in headings:
-        assert f'\x1b[1;38;5;167m  {heading}\x1b[0m' in rendered
-    assert '\x1b[38;5;167m' in rendered
-    checks_rendered = [line for line in rendered.splitlines() if '[✓]' in line]
-    assert checks_rendered and all(
-        line.startswith('\x1b[1;32m  [✓]') and line.endswith('\x1b[0m') for line in checks_rendered
-    )
-    assert '\x1b[38;5;208m  Может потребоваться обновить подписки или клиентские профили.\x1b[0m' in rendered
-    output = re.sub(r'\x1b\[[0-9;]*m', '', rendered)
-    steps = [
-        *headings[:2],
-        'Подготовка обновления 3x-ui',
-        *headings[2:4],
-        'Обновление 3x-ui\r',
-        *headings[4:],
-        'Результат: SUCCESS',
-    ]
-    positions = [output.index(step) for step in steps]
-    assert positions == sorted(positions) and '\x1b[' not in output
-    assert 'upstream/bootstrap' not in output and 'DNS Ready' not in output
+    assert invoke_fault('migration') == 0
     assert {name:(agh/name).read_bytes() for name in agh_before} == agh_before
     assert checks.adguard_state() == agh_user and marker.read_bytes() == b'preserved AGH data'
     assert (agh/'AdGuardHome.yaml').read_bytes() == agh_yaml
     assert Path('/etc/systemd/system/AdGuardHome.service').read_bytes() == agh_unit
     assert {key:checks.run('systemctl','show','AdGuardHome','-p',key,'--value') for key in agh_service} == agh_service
-    assert 'Сохраняется установленный Xray' not in output
-    assert 'Обновление 3x-ui и Xray' not in output
-    created = set(backups.glob('*.tar.gz')) - existing
-    assert len(created) == 1 and str(next(iter(created))) in output
+    assert len(set(backups.glob('*.tar.gz')) - existing) == 1
     assert set(WORK.parent.glob('source.*')) == stages
     after = json.loads(STATE.read_bytes())
     xray_config = json.loads(XRAY.with_name('config.json').read_bytes())
@@ -1151,7 +1110,7 @@ def project_update():
     for key in before.keys() - {'source_ref', 'xhttp_cdn'}:
         assert after[key] == before[key]
     assert (
-        after['source_ref'] == SHA and after['xhttp_cdn']['host']['id'] == before['xhttp_cdn']['host']['id']
+        after['source_ref'] == (ROOT/'legacy-update-ref').read_text().strip() and after['xhttp_cdn']['host']['id'] == before['xhttp_cdn']['host']['id']
     )
     assert DB.with_name('cover-sites.json').read_bytes() == covers and COVER.read_bytes() == public
     assert FOREIGN.read_text() == 'private customer content' and BACKEND.read_bytes() == old_backend
@@ -1187,19 +1146,14 @@ def project_update():
 
     previous = starts()
     existing = set(backups.glob('*.tar.gz'))
-    output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'repeat.private.log', 300, term='xterm-256color')
-    assert b'UPDATE NOT REQUIRED' in output and b'Result: UP TO DATE' in output
-    assert b'[5/5] FINAL VERIFICATION' in output
-    assert b'Keeping installed Xray' not in output
-    for absent in (b'[3/5]', b'[4/5]', b'Updating 3x-ui and Xray', b'\x1b['):
-        assert absent not in output
+    output = checks.manager_tty(b'1\n7\n2\n0\n0\n0\n', ROOT / 'repeat.private.log', 300, term='xterm-256color')
+    assert b'VPM Assistant' in output and b'\x1b[' not in output
     assert starts() == previous and set(backups.glob('*.tar.gz')) == existing
     assert json.loads(STATE.read_bytes()) == after
     retry_with_current_panel(before['source_ref'], retained_xray, backups)
-    update_older_core(previous_xray, retained_xray)
-    return dict(pinned_update=True, user_data=True, individual_cover=True, no_op=True, migration=True,
+    return dict(historical_installation=True, user_data=True, individual_cover=True, no_op=True, migration=True,
                 vless_encryption_preserved=True, source_stage_cleaned=True, equal_xray_preserved=True,
-                incompatible_xray_rollback=True, older_xray_updated=True, certbot_completed_before_switch=True)
+                incompatible_xray_rollback=True, certbot_completed_before_switch=True)
 
 
 def remove_customer_fixture():
@@ -1221,9 +1175,7 @@ def remove_customer_fixture():
     FOREIGN.unlink()
     checks.run('systemctl', 'start', 'x-ui')
     # Reconcile the original public paths before resuming recovery tests.
-    output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'restore-transport.private.log', 300)
-    assert b'UPDATE COMPLETE' in output and b'Result: SUCCESS' in output
-    assert b'/var/backups/x-ui/' in output and b'Updating 3x-ui and Xray' not in output
+    assert invoke_fault('restore-transport') == 0
     return dict(customer_fixture_removed=True)
 
 
