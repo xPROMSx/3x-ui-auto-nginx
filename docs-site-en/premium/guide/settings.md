@@ -1,6 +1,6 @@
 ---
 title: "VPS settings"
-description: "VPS Premium Manager 2.5."
+description: "Manage inbound IPv6, firewall settings, automatic Ubuntu updates, and swap in VPM."
 ---
 
 # VPS settings {.vpm-guide}

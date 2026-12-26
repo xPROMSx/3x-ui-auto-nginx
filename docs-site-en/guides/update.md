@@ -5,37 +5,28 @@ description: "Update a compatible 3X-UI AUTO NGINX installation through the mana
 
 # Update the project or migrate to a new version
 
-!!! warning "Before updating"
-    - **Download the latest manager before using Update.** The command `bash x-ui-latest.sh` runs a previously saved file and does not download the new release. [Download command](#update-start).
-    - **On a working VPS, choose 7. Update, not 1. Installation.** Installation deletes managed data after confirmation.
-    - Do not delete and recreate preconfigured connections or their associated managed Host records. Simply disable connections you do not need.
-    - Update the 3x-ui panel through the project. If the panel is newer than the verified version supported by the downloaded manager, Update will stop. If the latest manager already supports your installed panel, no downgrade is necessary.
-    - Manual Xray core updates are supported, but compatibility with every panel feature is not guaranteed.
+!!! warning "Already running AUTO NGINX?"
+    Download the [latest manager](#update-start). On a compatible VPS, choose **7. Update**. After confirmation, **1. Installation** deletes the existing managed data.
 
-    **[More about manual changes](#manual-changes)**
+    Disable unused connections. Keep preconfigured connections and their Host records intact. [Check what you can change manually](#manual-changes).
 
 <a id="содержание-выбери-свой-сценарий"></a>
 
 ## Which update method should you choose?
 
-1. **[Update without reinstalling](#why-no-update)** - for compatible installations from v3.0.0 onward. Retains clients, subscriptions, keys, panel settings, Cascade and routing.
-    - [Manual changes](#manual-changes) · [Download the manager](#update-start) · [Update the project](#update-run) · [Test your connection](#update-verify) · [If an error occurs](#update-error).
-2. **[Fresh installation while keeping clients](#client-reinstall)** - migrate from 2.x to 3.0+, reinstall with a clean configuration, or migrate an installation whose Update compatibility is not confirmed. Requires a compatible Backup v3. A new configuration is created, and clients and previous subscription paths are restored from the archive.
-    - [Save a Backup](#prepare) · [Install the project](#install) · [Restore clients](#restore-clients) · [Restore your settings](#manual-settings) · [Verify the result](#verify).
-    - Installation options: [same VPS](#same-vps), [same VPS with a fresh OS](#clean-os) or [a new VPS](#new-vps).
-3. **[Full Backup / Restore](backup.md#full-restore)** - restore a previous configuration after a failure or move the entire stack to a compatible VPS. This is a separate operation, not an update.
+- **[Update without reinstalling](#why-no-update)** for compatible installations running v3.0.0 or later. Keep your clients, subscriptions, keys, panel settings, cascade, and routing.
+- **[Reinstall and keep your clients](#client-reinstall)** if you use 2.x, want a fresh configuration, or the manager cannot confirm compatibility. You need a compatible Backup v3. You can use the [same VPS](#same-vps), [reinstall the OS](#clean-os), or [move to a new VPS](#new-vps).
+- **[Restore the entire project](backup.md#full-restore)** to recover from a failure or move to a compatible VPS with the previous settings and versions.
 
-[When to update](#when-update) · [How to return to the previous installation after reinstalling](#rollback)
+[When to update](#when-update) · [Troubleshoot an update](#update-error) · [Roll back a reinstall](#rollback)
 
-## Part 1. Update the entire project {#why-no-update}
+## Part 1. Update without reinstalling {#why-no-update}
 
-The current manager retains **7. Update**. The planned v3.3.0 will be the last release with Project Update. After it becomes available, users of v3.2.0 can apply the nginx login fix with option 7 even if the panel and Xray versions stay the same.
+With **7. Update**, the manager checks compatibility, creates and verifies a Backup v3, and updates the project configuration. It updates 3x-ui and Xray only when needed.
 
-This method is for existing installations from v3.0.0 onward that support Update. The manager checks compatibility, creates and verifies a Backup v3 before making changes, updates the managed configuration and updates 3x-ui and Xray when necessary.
+If the installation report shows **Project Update → Available**, you can use option 7 even if installation produced warnings. The manager checks compatibility again before making changes.
 
-If Installation finished with warnings, check the **Project Update** row in its report. **Available** means that the compatibility contract has been recorded. When you run Update, the manager checks the current state of the installation again.
-
-Clients, subscriptions, keys, panel settings, outbounds and routing are retained. You do not need to choose domains again, transfer clients or reconfigure your cascade.
+**For v3.2.0 users.** Once v3.3.0 is released, use option 7 on a compatible installation to get the nginx sign-in fix even if the panel and Xray versions stay the same. The plan is for v3.3.0 to be the last release with this option.
 
 **Quick path:** [download the latest manager](#update-start) → [choose 7 and confirm Update](#update-run) → [verify the result](#update-verify). If you have manually changed managed settings, read the [compatibility rules](#manual-changes) first.
 
@@ -57,7 +48,7 @@ When upgrading to 3x-ui v3.13.0, the panel automatically converts stored outboun
 
 Before updating manually or changing managed settings, create a [Backup v3](backup.md#create-backup) and save it outside the VPS. After the change, check the panel, subscriptions and actual connections. If you see `ROLLBACK UNVERIFIED`, do not delete the recovery journal: follow the [error recovery instructions](#update-error).
 
-For the verified 3x-ui version with local SQLite and the standard paths, Change Domains recognizes the systemd sandbox created by the official updater. Backup v3 includes that sandbox. Keep separate copies of your own service overrides. Future panel versions and custom storage paths require separate compatibility checks.
+Starting with v3.3.0, Change Domains recognizes the standard systemd restrictions added by an official 3x-ui update, and Backup v3 saves them. This applies to the tested panel version using local SQLite and standard paths. Save your own service overrides separately. Check compatibility before using a different panel version or storage path.
 
 ### Step 1. Download the latest manager {#update-start}
 
@@ -77,7 +68,7 @@ If AdGuard Home is enabled and running, Update checks its service and confirms t
 
 On success, you will see **Result: SUCCESS** and the path to the archive. If you see **Result: UP TO DATE**, your project is already up to date and nothing was changed.
 
-Update retains Xray if its version is equal to or newer than the verified version. For a newer core, the manager displays both versions and checks the stack with the installed Xray. If the 3x-ui panel is newer than the version verified for the latest manager, Update will stop. Wait for a compatible project release. If the manager reports that Update support is not confirmed (the `update_contract=1` contract), follow the [fresh installation and client recovery procedure](#prepare).
+Update retains Xray if its version is equal to or newer than the verified version. For a newer core, the manager displays both versions and checks the stack with the installed Xray. If the 3x-ui panel is newer than the version verified for the latest manager, Update will stop. Wait for a compatible project release. If the manager cannot confirm compatibility, follow the [fresh installation and client recovery procedure](#prepare).
 
 ### Step 3. Test your connection {#update-verify}
 
@@ -104,6 +95,8 @@ If closing the Update does not finish, launch the manager again via SSH. Until r
 If certificate renewal has already started after Backup creation, Update waits up to 120 seconds for Certbot to finish. If that time expires, the manager keeps the backup and stops Update before switching files. Retry Update after renewal finishes.
 
 ## Part 2. Fresh installation and client recovery {#client-reinstall}
+
+[Save a backup](#prepare) → [Install](#install) → [Restore clients](#restore-clients) → [Restore settings](#manual-settings) → [Test connections](#verify)
 
 Use this method when moving from 2.x (including v2.9.1) to v3.0.0 or a newer release, or when reinstalling an already compatible v3.0.0+ version with a clean configuration. You can stay on your current VPS or move to a new one. Client transfer requires a Backup v3 archive, available since project v2.4.0; older formats are not supported. This is the archive format version, not the project version.
 

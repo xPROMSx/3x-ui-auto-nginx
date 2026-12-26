@@ -1,6 +1,6 @@
 ---
 title: "Update center"
-description: "VPS Premium Manager 2.5."
+description: "Update VPM, apps, the Xray core, or Nginx settings separately and verify the result."
 ---
 
 # Update center {.vpm-guide}

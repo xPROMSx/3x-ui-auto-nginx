@@ -1,6 +1,6 @@
 ---
 title: "Frequently asked questions"
-description: "Pick a question to see the answer and a link to the relevant instructions."
+description: "Quick answers about VPM activation, choosing apps, moving 3X-UI clients, updates, and backups."
 ---
 
 # Frequently asked questions {.vpm-guide}
@@ -40,10 +40,19 @@ Yes. Register one domain and create separate names for the roles you need. The 3
 
 </details>
 
+<details class="vpm-question" id="transfer-clients" markdown="1">
+<summary>Will my subscription links still work after switching from AUTO NGINX?</summary>
+
+Yes, if you keep the panel domain and point it to the new VPS. Users refresh their subscriptions. A new panel domain requires new links. [Check the archive first](transfer.md#check).
+
+[Link to this question](#transfer-clients)
+
+</details>
+
 <details class="vpm-question" id="existing-panel" markdown="1">
 <summary>Can I install VPM over an existing panel?</summary>
 
-VPM 2.x needs a clean VPS. Installation over another panel and imports from free projects or VPM 1.x are unsupported. [Migration requirements](setup.md#migration).
+No. Install VPM on a clean system. With 3X-UI AUTO NGINX 3.1.0 or later, [back up your clients](transfer.md#auto) first. VPM 1.x backups are unsupported.
 
 [Link to this question](#existing-panel)
 
@@ -117,7 +126,7 @@ Open "🖥 My VPS" in VPM Assistant. Select a server to view its details, rename
 <details class="vpm-question" id="connection-types" markdown="1">
 <summary>Can I change the connection types after installation?</summary>
 
-You can enable or disable prepared connections. VPM cannot add types skipped during 3X-UI setup. [Choose connection types](3x-ui.md#extra).
+You can enable or disable connections you set up. To add a type you skipped, [reinstall just 3X-UI and transfer clients](transfer.md#reinstall). Review individual assignments afterward.
 
 [Link to this question](#connection-types)
 
@@ -211,7 +220,7 @@ Within VPM 2.x, use the version offered in the center. For Nginx, apply the curr
 <details class="vpm-question" id="keep-connections" markdown="1">
 <summary>Can I keep connections when moving servers?</summary>
 
-Yes, for apps in a VPM 2.x archive when you use the same Ubuntu release on amd64 and keep the original domain names. Check profiles that use the old IP directly. [Move to a new VPS](backup.md#migrate).
+For a [full VPM move](backup.md#migrate), keep the Ubuntu version, amd64 architecture, and domain names. Check profiles using the old IP. If you [transfer only clients](transfer.md#verify), keep the panel domain and refresh subscriptions to load the new connections.
 
 [Link to this question](#keep-connections)
 

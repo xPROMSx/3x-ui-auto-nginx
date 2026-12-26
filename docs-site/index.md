@@ -2,6 +2,7 @@
 title: "Установка 3x-ui и Xray на VPS"
 description: "Бесплатный установщик собственного прокси-сервера на Ubuntu и Debian: панель 3x-ui, Xray, nginx, HTTPS, VLESS REALITY, XHTTP и Hysteria2."
 hide:
+  - navigation
   - toc
 ---
 
@@ -9,17 +10,15 @@ hide:
 
 <section class="landing-intro" markdown>
 
-<p class="landing-eyebrow">Бесплатно · Открытый код · Твой собственный VPS</p>
+<p class="landing-eyebrow">3X-UI AUTO NGINX · Открытый код</p>
 
-# Свой прокси-сервер. О сложном мы уже подумали.
+# Свой прокси *на VPS*
 
-**3X-UI AUTO NGINX** помогает развернуть собственный прокси-сервер, даже если ты только начинаешь разбираться в Linux. Установщик готовит панель 3x-ui, Xray, nginx, HTTPS-сертификаты и основные подключения. А ещё помогает позаботиться о защите VPS, личном DNS и сохранности настроек.
+Бесплатный установщик настроит панель 3x-ui, Xray, Nginx и HTTPS. Выбери подключения и выдай каждому пользователю свою ссылку на подписку.
 
-**Ты управляешь своим сервером.** Мы автоматизируем то, на что обычно уходят часы настройки и поиска инструкций.
-
-[Установить на новый VPS](start.md){ .md-button .md-button--primary }
-[Обновить проект](guides/update.md){ .md-button }
-[Все инструкции](guides/index.md){ .md-button }
+[Установить](start.md){ .md-button .md-button--primary }
+[Обновить](guides/update.md){ .md-button }
+[Инструкции](guides/index.md){ .md-button }
 
 <p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS и Debian 13 · Одного домена достаточно.</p>
 
@@ -29,26 +28,25 @@ hide:
 
 <aside markdown class="landing-hub" aria-label="Сообщество, хостинг и поддержка">
   <div class="landing-hub-heading">
-    <span class="landing-eyebrow">Рядом с проектом</span>
     <strong>Сообщество и полезные ссылки</strong>
   </div>
   <div class="landing-hub-items" markdown="span">
     <a class="landing-hub-card landing-hub-card--premium" href="premium/">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span>
-      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>3X-UI, Xray, Telegram Proxy и AdGuard Home в одном меню.</small><small>Возможности VPM →</small></span>
+      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>Переходи в Premium со своими клиентами. Сохрани домен панели и ссылки на подписки.</small><small>Сравнить и попробовать демо →</small></span>
     </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
-      <span class="landing-hub-mark" aria-hidden="true">TG</span>
+      <span class="landing-hub-mark" aria-hidden="true">:lucide-send:</span>
       <span class="landing-hub-copy"><strong>Telegram проекта</strong><small>Новости, релизы и обсуждения</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">↗</span>
     </a>
     <a class="landing-hub-card" href="beget/">
-      <span class="landing-hub-mark" aria-hidden="true">VPS</span>
+      <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
       <span class="landing-hub-copy"><strong>Качественный VPS в России</strong><small>AMD EPYC · до 1 Гбит/с</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
     <a class="landing-hub-card" href="support/">
-      <span class="landing-hub-mark" aria-hidden="true">♥</span>
+      <span class="landing-hub-mark" aria-hidden="true">:lucide-heart:</span>
       <span class="landing-hub-copy"><strong>Поддержать разработку</strong><small>Проект бесплатный. Поддержка добровольная</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
@@ -57,9 +55,7 @@ hide:
 
 </div>
 
-## Что уже сделано за тебя {#capabilities}
-
-Тебе не нужно по отдельности искать, как связать панель, подключения, сертификаты, резервные копии и безопасность системы. Эти задачи мы предусмотрели в одном проекте, а рядом с каждой возможностью есть объяснение, для чего она нужна.
+## Возможности AUTO NGINX {#capabilities}
 
 <div class="grid cards landing-capabilities" markdown>
 
@@ -128,10 +124,11 @@ hide:
 <section class="vpm-feature" id="premium-manager">
   <div>
     <strong class="vpm-wordmark">VPS PREMIUM MANAGER</strong>
-    <h2>Все приложения в одном меню</h2>
-    <p>Установи то, что нужно сейчас. Когда захочешь добавить ещё один сервис, переустанавливать Ubuntu не придётся.</p>
-    <p>В подписку входят обновления, авторские гайды и поддержка в закрытой группе Telegram.</p>
-    <a href="premium/" class="vpm-action">Посмотреть возможности →</a>
+    <h2>Переходи в Premium со своими клиентами</h2>
+    <p>При установке 3X-UI в VPM выбери копию AUTO NGINX. Сохрани домен панели и направь его на новый VPS. Пользователям останется обновить подписки.</p>
+    <p>Настрой каскад без второй панели, обновляй компоненты по отдельности и сохраняй все приложения VPM в одном архиве.</p>
+    <a href="premium/" class="vpm-action">Возможности Premium →</a>
+    <a href="premium/guide/transfer.md" class="vpm-move">Как перенести клиентов →</a>
     <a class="vpm-test-mini" href="https://t.me/VPManagerApp">
       <span><strong>Проверь новый VPS на блокировки</strong><small>Бесплатная проверка прокси-подключения до установки.</small></span>
       <b>Проверить VPS ↗</b>
@@ -139,6 +136,10 @@ hide:
   </div>
   <div class="vpm-sample">
     <div><b>› vpm</b><span>Выбери раздел</span></div>
+    <details name="vpm-tour">
+      <summary>Каскады</summary>
+      <p>Замени выходной сервер для всех пользователей. Менять настройки на каждом устройстве не придётся.</p>
+    </details>
     <details name="vpm-tour" open>
       <summary>Приложения</summary>
       <p>Выбери 3X-UI или XRAY. Telegram Proxy и AdGuard Home можно добавить в любом порядке.</p>
@@ -205,15 +206,11 @@ hide:
 
 ## Полный Backup и сохранение клиентов {#client-transfer}
 
-<small class="landing-section-note">Backup / Restore v3 · Перенос клиентов и подписок в v2.8.0</small>
+**Перенести весь проект AUTO NGINX.** Восстанови Backup v3 на VPS с той же версией ОС и архитектурой. Направь домены на новый IP. В архиве сохраняются настройки проекта, клиенты и сертификаты.
 
-**Твой сервер можно восстановить целиком на другом VPS.** Полная резервная копия сохраняет управляемые данные 3x-ui, Xray, nginx, сертификаты, настройки подключений, клиентов и дополнительные компоненты проекта, включая AdGuard Home и каскад. Если прежний хостер перестал устраивать или сервер вышел из строя, возьми новый VPS на той же версии ОС и архитектуре, восстанови Backup и направь домены на новый IP. Ты получишь обратно работающий прокси-стек со своими настройками, а не пустую панель.
+**Сохранить только клиентов.** В новой установке AUTO NGINX выбери **«Восстановить клиентов и подписки»**. Вернутся прежние пути RAW и JSON. Сохрани домен панели и обнови DNS, чтобы пользователям было достаточно обновить подписки. При смене домена выдай новые ссылки.
 
-**А если хочется установить новую версию проекта с нуля?** Для этого в v2.8.0 мы добавили пункт **«Восстановить клиентов и подписки»**. Свежая установка генерирует новые случайные пути подписок, но при импорте функция **полностью восстанавливает прежние общие пути RAW и JSON из Backup v3**. Клиенты получают подходящие подключения нового сервера, а их идентификаторы и учётные данные сохраняются.
-
-**Пользователям не нужно заново выдавать ссылки подписок:** сохрани прежний домен панели и направь его DNS-запись на новый VPS. Путь ссылки останется прежним, а подписка будет содержать подключения новой установки. Если ты меняешь сам домен, пользователям понадобится новый адрес подписки.
-
-Мы подробно разобрали **оба сценария**: как сохранить полный архив, восстановить сервер у другого хостера и как перенести клиентов в новую установку, не заменяя свежие настройки.
+Если [переходишь в Premium](premium/guide/transfer.md), выбери архив во время установки 3X-UI в VPM.
 
 [Полный Backup и Restore на другом VPS](guides/backup.md){ .md-button }
 [Перенос клиентов и подписок](guides/backup.md#import-clients){ .md-button }

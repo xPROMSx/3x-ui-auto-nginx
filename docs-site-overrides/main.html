@@ -234,7 +234,7 @@ function setupPremium(root) {
       button(servers, label, () => { profile = i; render() }, profile === i))
     actions.clear()
     screen.lang = en ? 'en' : 'ru'
-    screen.innerHTML = summary('<strong>' + title + '</strong>', page ? 'VPM' : 'v2.5')
+    screen.innerHTML = summary('<strong>' + title + '</strong>', page ? 'VPM' : 'v2.6')
     rule()
     if (!page) {
       note(tr('Обновление менеджера','Manager update'), current, 'ok')
@@ -282,7 +282,7 @@ function setupPremium(root) {
       }
       more('tabs', i)
     } else if (page === 5) {
-      note('VPM v2.5', current, 'ok')
+      note('VPM v2.6', current, 'ok')
       installed.forEach(name => note(name, current, 'ok'))
       if (state.update) {
         rule()
@@ -294,22 +294,41 @@ function setupPremium(root) {
       else note(tr('Обновлений нет','No updates available'))
       more('benefits')
     } else if (page === 6) {
-      if (!installed.length) note(tr('Сначала установи приложение.','Install an app first.'))
-      else {
-        note(installed.join(' · '))
-        note(tr('Пользователи, настройки, сайты, ключи и сертификаты','Users, settings, sites, keys, and certificates'))
-        if (!state.archive) option(1, tr('Создать копию в демо','Create demo backup'), () => {
-          state.archive = installed.join(' · '); render(6)
-        })
+      if (state.checked) {
+        note(tr('Пример загруженного архива','Sample uploaded backup'), '3X-UI AUTO NGINX')
+        note(tr('Клиентов можно перенести','Clients can be transferred'), '✓', 'ok')
+        note(tr('Всего клиентов','Total clients'), '30')
+        note(tr('Активных','Active'), '28')
+        note(tr('Отключённых','Disabled'), '2')
+        note(tr('Если оставить домен панели и направить его на новый VPS, ссылки сохранятся.',
+          'Keep the panel domain and point it to the new VPS to preserve links.'))
+        note(tr('При установке 3X-UI выбери [2] «Перенести клиентов из резервной копии».',
+          'During 3X-UI setup, select [2] Transfer clients from backup.'))
+        more('compare')
+      } else {
+        if (!installed.length) note(tr('До установки приложений можно проверить загруженную копию.',
+          'Check an uploaded backup before installing apps.'))
         else {
-          rule()
-          note(tr('Архив создан','Archive created'), '✓', 'ok')
-          note(state.archive)
-          note(tr('На реальном VPS скачай архив и храни его в защищённом месте.',
-            'On a real VPS, download the archive and store it securely.'))
+          note(installed.join(' · '))
+          note(tr('Пользователи, настройки, сайты, ключи и сертификаты','Users, settings, sites, keys, and certificates'))
+          if (!state.archive) option(1, tr('Создать копию в демо','Create demo backup'), () => {
+            state.archive = installed.join(' · '); render(6)
+          })
+          else {
+            rule()
+            note(tr('Архив создан','Archive created'), '✓', 'ok')
+            note(state.archive)
+            note(tr('На реальном VPS скачай архив и храни его в защищённом месте.',
+              'On a real VPS, download the archive and store it securely.'))
+          }
         }
+        rule()
+        option(4, tr('Проверить возможность переноса клиентов','Check client transfer compatibility'), () => {
+          state.checked = true
+          render(6)
+        })
+        more('backup')
       }
-      more('backup')
     } else if (page === 7) {
       if (!apps[0] && !apps[1]) note(tr('Сначала установи 3X-UI или XRAY.','Install 3X-UI or XRAY first.'))
       else if (!state.connected) {
@@ -322,12 +341,19 @@ function setupPremium(root) {
           option(2, tr('Подключить каскад','Connect cascade'), () => { state.connected = true; render(7) })
         }
       } else {
-        note('entry.example.com → exit.example.com', '✓', 'ok')
+        note('entry.example.com → ' + (state.replaced ? 'new-exit.example.com' : 'exit.example.com'), '✓', 'ok')
         note(tr('Российский трафик','Russian traffic'), tr('Напрямую','Direct'))
         option(1, tr('Проверить соединение','Check connection'), () => { state.tested = true; render(7) })
         if (state.tested) note(tr('Связь есть · пример','Connected · sample'), tr('42 мс','42 ms'), 'ok')
+        option(3, tr('Заменить выходной сервер','Replace exit server'), () => {
+          state.replaced = !state.replaced
+          state.tested = false
+          render(7)
+        })
+        if (state.replaced) note(tr('Пример замены по новому ключу. Профили устройств сохранены.',
+          'Sample switch with a new key. Device profiles stay the same.'))
         option(4, tr('Отключить каскад','Disconnect cascade'), () => {
-          state.connected = state.tested = state.key = false; render(7)
+          state.connected = state.tested = state.replaced = state.key = false; render(7)
         })
       }
       more('cascade')
@@ -341,7 +367,15 @@ function setupPremium(root) {
       note(tr('Пример: VPS поддерживает IPv6','Sample: VPS supports IPv6'))
       more('settings')
     }
-    if (page && page !== 10) { rule(); option(0, back, () => render()) }
+    if (page && page !== 10) {
+      rule()
+      option(0, back, () => {
+        if (page === 6 && state.checked) {
+          state.checked = false
+          render(6)
+        } else render()
+      })
+    }
     if (focus) screen.focus({preventScroll:true})
   }
 
@@ -377,6 +411,8 @@ function setupPremium(root) {
       const page = Number(link.dataset.demo)
       if (page === 2) profile = 2
       else if (page === 1 || (page && !profile)) profile = 1
+      if (link.hasAttribute('data-check')) profile = 0
+      if (page === 6) profiles[profile].checked = link.hasAttribute('data-check')
       render(page, false)
       openDemo()
     }
@@ -392,8 +428,12 @@ function setupPremium(root) {
 {% block content %}
 <nav class="language-switch" aria-label="Language">
 {% if page and page.url in config.extra.pairs %}
-<a href="{{ config.extra.links[page.url].ru }}" hreflang="ru" target="_self">RU</a> / <a href="{{ config.extra.links[page.url].en }}" hreflang="en" target="_self">EN</a>
+<a href="{{ config.extra.links[page.url].ru }}" hreflang="ru" target="_self"{% if config.theme.language == "ru" %} aria-current="page"{% endif %}>RU</a>
+<a href="{{ config.extra.links[page.url].en }}" hreflang="en" target="_self"{% if config.theme.language == "en" %} aria-current="page"{% endif %}>EN</a>
 {% else %}{{ config.theme.language | upper }}{% endif %}
 </nav>
+{% if page and "premium/guide/" in page.url %}
+<div class="vpm-signature"><span aria-hidden="true"></span>VPS Premium Manager</div>
+{% endif %}
 {{ super() }}
 {% endblock %}

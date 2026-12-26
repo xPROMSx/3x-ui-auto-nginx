@@ -1,17 +1,20 @@
 ---
 title: "Backup, restore, and migration"
-description: "User guide for VPS Premium Manager 2.5."
+description: "Save a VPM backup, restore apps, or move them to another VPS. Learn when to transfer just your 3X-UI clients."
 ---
 
 # Backup, restore, and migration {.vpm-guide}
 
 [VPM guide](index.md) · [Premium overview](../index.md)
 
+- [Transfer just 3X-UI clients from AUTO NGINX or VPM](transfer.md)
 - [Create and download a backup](#create)
 - [Restore apps on the same VPS](#restore)
 - [Move apps to a new VPS with a different IP](#migrate)
 
-A single VPM 2.x archive contains the installed apps, settings, clients, data, and certificates. It covers the apps rather than the full operating system. New VPM backups also save the inbound IPv6 mode. **The archive is unencrypted and contains secrets.** Keep it off the VPS in secure storage only you can access. Use your own VPM 2.x archives. VPM 1.x backups and backups from standalone free projects are incompatible.
+**Full restore requires your own VPM 2.x backup.** It contains the installed apps, settings, clients, data, and certificates. Recent backups also include the inbound IPv6 mode. This is an app backup, not an OS image. VPM 1.x and free project archives cannot restore the full setup.
+
+**The archive is unencrypted and contains secrets.** Store a copy off the VPS where only you can access it.
 
 ## Create and download a backup {#create}
 
@@ -74,9 +77,10 @@ You need a source backup, a clean new VPS with the **same Ubuntu release** on **
 
 ## Upload the archive to a VPS {#upload}
 
-**On the target VPS**, run `vpm` as root and select **[6] Backup → [3] Restore from backup** to prepare the folder. Do not start a restore yet. Exit VPM and check the file list.
+**Target VPS, SSH as root.** Prepare the backup directory if it does not exist, then check its contents. For a client transfer, use the exact AUTO NGINX filename in place of the sample VPM filename throughout.
 
 ```bash
+test -d /var/backups/vpm || mkdir -m 700 /var/backups/vpm
 ls -l /var/backups/vpm/
 ```
 
@@ -96,7 +100,7 @@ scp -p vpm-20261216-153000.tar.gz root@192.0.2.20:/var/backups/vpm/
 
 ```bash
 archive=/var/backups/vpm/vpm-20261216-153000.tar.gz
-chmod 600 "$archive" && ls -l "$archive"
+chown root:root "$archive" && chmod 600 "$archive" && ls -l "$archive"
 ```
 
 [Check the upload](#verify-upload).
@@ -136,7 +140,7 @@ rm -- "${transfer_dir:?}/${archive:?}" && rmdir -- "$transfer_dir"
 sudo -i
 ```
 
-Now [restore on the same VPS](#restore) or [resume the move at step 3](#migrate).
+**Moving clients?** [Check the archive in VPM](transfer.md#check). For a full VPM restore, [restore on this VPS](#restore) or [continue at step 3 on the new VPS](#migrate).
 
 !!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**

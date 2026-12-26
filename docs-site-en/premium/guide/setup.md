@@ -1,13 +1,13 @@
 ---
 title: "Install and activate VPM"
-description: "VPS Premium Manager 2.5."
+description: "Prepare your VPS, get the install command from VPM Assistant, activate the manager, and choose apps."
 ---
 
 # Install and activate VPM {.vpm-guide}
 
 [VPM guide](index.md) · [Premium overview](../index.md)
 
-A subscription includes all four apps, VPM updates, and access to the private Telegram group. The VPS and domain are purchased separately. If VPM is already active, [choose an app](#choose-apps). If you have an existing installation, read [the migration requirements](#migration) first.
+A Premium subscription includes all four apps, updates, and the private Telegram group. Hosting and domain registration are separate. Already using [AUTO NGINX](transfer.md#auto) or [VPM 1.x](#migration)? Check the migration steps first. If VPM is active, [choose your apps](#choose-apps).
 
 <details id="test" markdown="1">
 <summary>Optional: test a new VPS before installation</summary>
@@ -71,7 +71,9 @@ In your DNS dashboard, [create A records](../../guides/vps-domain.md#create-a-re
 
 ## Move from VPM 1.x or a free project {#migration}
 
-Prepare a clean Ubuntu installation for VPM 2.x. Upgrading in place from VPM 1.x or an existing free installation and importing their archives are unsupported. Save the data you need off the old VPS and set up new apps and clients on the clean system. If you need your old connections during the changeover, you can keep the old VPS running while testing the new one on different names.
+**3X-UI AUTO NGINX 3.1.0 or later.** [Save your clients and subscription links](transfer.md#auto) before reinstalling the OS. Install VPM on a clean system. Choose client transfer during 3X-UI setup.
+
+**VPM 1.x or another project.** Save the data you need off the server and start with a clean Ubuntu installation. VPM cannot upgrade those installations in place or restore their backups.
 
 !!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**

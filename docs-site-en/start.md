@@ -5,15 +5,12 @@ description: "Step-by-step installation of 3X-UI AUTO NGINX on a fresh VPS: prep
 
 # Getting started: from a fresh VPS to your first connection
 
-This is a self-contained guide for beginners. You will prepare your server and domains, install 3X-UI AUTO NGINX, work through the seven installer prompts and test your connection. No previous experience configuring nginx or Xray is required.
+Set up 3X-UI AUTO NGINX on a fresh VPS and connect your phone or computer. Need a server or a domain? [Start with VPS and domain setup](guides/vps-domain.md).
 
-If you want your own Xray server without a web panel, see [XRAY AUTO LITE and the project comparison](guides/xray-auto-lite.md). The guide below covers 3X-UI AUTO NGINX specifically.
+!!! danger "Already running AUTO NGINX?"
+    To keep your clients and settings, [check how to update](guides/update.md). After confirmation, **1. Installation** replaces the panel database and nginx configuration. Before reinstalling, save a backup off the VPS.
 
-!!! tip "VPS or domain not ready yet?"
-    Start with our [VPS and domain preparation guide](guides/vps-domain.md). It explains what to choose when ordering a server and how to point subdomains to it.
-
-!!! danger "Installation is for a new VPS or a deliberate reinstallation only"
-    On an existing server, download the latest manager and use the [project update](guides/update.md). The **1. Installation** option deletes existing managed data after confirmation. Save a Backup outside the VPS before reinstalling.
+If you prefer Xray without a web panel, [compare AUTO NGINX and XRAY AUTO LITE](guides/xray-auto-lite.md).
 
 **Contents:** [What you need](#start-requirements) · [Connect via SSH](#start-ssh) · [Download the manager](#start-download) · [Answer the prompts](#start-questions) · [Verify the result](#start-check) · [Manage an existing VPS](#manage-vps).
 
@@ -36,7 +33,7 @@ Suppose you own `example.com`:
 | Purpose | Subdomain | DNS record |
 | --- | --- | --- |
 | Panel, subscriptions and HTTPS | `panel.example.com` | A → your VPS's IPv4 address |
-| Second connection | `connect.example.com` | A → the same IPv4 address |
+| REALITY connection | `reality.example.com` | A → the same IPv4 address |
 
 These are fictional names; replace them with your own. An **A record** maps a domain to an IPv4 address. If your domain has **AAAA records** for IPv6, they must point to a working IPv6 address on the same VPS. Otherwise, some devices will reach the wrong address.
 
@@ -109,7 +106,7 @@ The installer asks seven main questions. For a typical first server, we recommen
 | **6. Install and configure AdGuard Home?** | **N** unless you need personal DNS | Not required for the proxy to work |
 | **7. Create a client and display a subscription link?** | **Y** | Get a link to connect your phone or computer immediately |
 
-### 3. Why we recommend enhanced VPS security
+### VPS security {#3-why-we-recommend-enhanced-vps-security}
 
 **Recommendation: Y.** Extra security is particularly useful if this is your first server.
 
@@ -123,13 +120,13 @@ The system receives security fixes for nginx, the Linux kernel and other package
 
 The installer may also create a 1 GiB swap file (additional disk-backed memory) if needed. This is independent of your Security choice.
 
-### 4. Which additional connections should you choose?
+### Optional connections {#4-which-additional-connections-should-you-choose}
 
 **Recommendation: N** for your first installation. REALITY, XHTTP and Hysteria2 are already created by default.
 
 Answering `Y` opens separate prompts for WebSocket/Trojan gRPC, XTLS Vision, AmneziaWG and additional CDN-compatible XHTTP. For example, **XTLS Vision requires a third domain**, and the CDN profile requires further configuration with your CDN provider. There is no need to enable everything at once.
 
-### 5. Cloudflare WARP: when to choose Y or N
+### When to enable Cloudflare WARP {#5-cloudflare-warp-when-to-choose-y-or-n}
 
 **Ordinary standalone VPS:** the English-language menu defaults to `N` (the Russian menu defaults to `Y`). If enabled and successfully configured, Russian websites and services selected by Xray routing rules will see Cloudflare's IP instead of your VPS's IP. This avoids revealing your VPS's direct address to those destinations.
 
@@ -138,7 +135,7 @@ WARP **does not hide your address from every website**, is not a system-wide VPN
 !!! warning "Special case: cascade entry server"
     If this VPS will be the **entry** server in a two-VPS cascade, **choose N**. WARP on that server is incompatible with Cascade because of the Xray routing rules. WARP is allowed on the **exit** server. [Detailed cascade guide](guides/cascade.md).
 
-### 6. Do you need AdGuard Home?
+### Do you need AdGuard Home? {#6-do-you-need-adguard-home}
 
 **Recommendation: N** if you only need a proxy for now. AdGuard Home is an optional personal DNS server for ad filtering and managing your devices' DNS queries.
 
@@ -146,7 +143,7 @@ If you answer `Y`, you get the AdGuard Home panel and a personal DNS-over-HTTPS 
 
 Optional **DoT for devices** is suitable for Android's Private DNS feature, for example. It requires TCP 853 and does not send a ClientID, so access cannot be restricted in the same way as with DoH. Leave this option at `N` if you do not need it. [Detailed personal DNS and AdGuard Home guide](guides/dns.md).
 
-### 7. Why create a client immediately?
+### When to create your first client {#7-why-create-a-client-immediately}
 
 Choose **Y** if you want your first client and a ready-to-use subscription. Choose **N** if you will import clients from a Backup or create them manually.
 
@@ -156,10 +153,10 @@ Choose **Y** if you want your first client and a ready-to-use subscription. Choo
 
 When installation finishes, the installer displays the panel address, username, password, component status and project update availability. If the initial client's subscription passed verification, the installer also displays its link.
 
-The final check opens the panel and compares each HTTPS cover site with the site generated for that domain. If only a cover site fails, check that domain separately. Keep your credentials and test the working connections. You can leave the installation in place.
+!!! warning "If you see PARTIAL"
+    Check **Core stack** and **Project Update** in the report. If the core services are running and updates are available, keep the installation and check the specific warning. If the report cannot confirm that the services are running or that rollback succeeded, investigate the reported error before making changes.
 
-!!! warning "PARTIAL does not mean the entire server is broken"
-    If you see a warning or PARTIAL status, check the **Core stack** and **Project Update** rows. If the core stack is running and Update is available, do not reinstall. For example, if global DNS-over-TLS (DoT) setup fails, the original DNS configuration may be restored while Update remains available. If stack health or rollback is not verified, investigate the specific error first.
+Starting with v3.3.0, the installer checks the sign-in page and each cover site over HTTPS. If only one cover site fails verification, save your credentials, check the affected domain, and test your connections. You can keep the installation.
 
 1. Save your panel credentials and subscription somewhere secure. **Do not publish** passwords, links or screenshots containing them.
 2. Open the full HTTPS address shown by the installer. You can retrieve it from **6. My server details**. Include the entire path. The domain root opens the cover site. Sign in and check that Xray is running.
@@ -199,8 +196,7 @@ Other menu options are available for day-to-day tasks:
 - **6. My server details**: view available addresses and information about your server.
 - **7. Update**: [in-place project updates](guides/update.md#why-no-update) for compatible installations from v3.0.0 onward.
 
-!!! warning "Installation does not update an existing stack"
-    Choose the [appropriate update method](guides/update.md). In-place updates are available for compatible installations. If the required compatibility contract is not confirmed, you can transfer clients using a Backup v3 into a fresh installation.
+If the manager cannot confirm compatibility, [check how to migrate clients with Backup v3](guides/update.md#client-reinstall) before reinstalling.
 
 [Other guides](guides/index.md){ .md-button }
 [SSH keys for Ubuntu](guides/ssh-keys.md){ .md-button }

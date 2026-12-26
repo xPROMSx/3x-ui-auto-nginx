@@ -1,6 +1,6 @@
 ---
 title: "VPS Premium Manager (VPM)"
-description: "VPS Premium Manager (VPM) автоматизирует установку, обновление и резервное копирование 3X-UI, Xray, Telegram Proxy и AdGuard Home на Ubuntu."
+description: "Прокси, Telegram и DNS на одном VPS. Как перейти с 3X-UI AUTO NGINX, сохранить ссылки на подписки и управлять каскадами в VPM."
 hide:
   - navigation
   - toc
@@ -15,18 +15,21 @@ hide:
 <div>
 <h1 class="label">
 <span class="crown" aria-hidden="true"></span>VPS Premium Manager</h1>
-<div class="slogan">Твой сервер.<br>Твои правила.<br>
-<em>Одно меню.</em>
-</div>
-<p class="lead">Личный прокси-сервер, отдельное подключение для Telegram и DNS с фильтрацией рекламы на одном VPS. Выбери приложения, а VPM настроит их совместную работу, Nginx и HTTPS.</p>
-<p>Обновляй приложения из одного меню. Решишь сменить хостинг? Перенеси приложения, пользователей и настройки одним архивом.</p>
+<div class="slogan">Прокси и DNS<br><em>на одном VPS</em></div>
+<p class="lead">Одно меню для 3X-UI или XRAY, Telegram Proxy и AdGuard Home. VPM сам настроит Nginx и HTTPS.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Оформить подписку ↗</a>
-<button type="button" class="link try" data-demo="0">Попробовать демо ↗</button>
-<a href="#apps">Что внутри ↓</a>
-<a href="guide/index.md">Руководство VPM ↗</a>
+<button type="button" class="link try" data-demo="0">Открыть демо ↗</button>
 </div>
-<div class="offer">Месяц Premium по цене чашки кофе.
+<div class="highlights">
+<a href="guide/transfer.md"><span>Перенеси клиентов из AUTO NGINX<small>Сохрани домен панели, и пользователям не придётся менять ссылки.</small></span></a>
+<a href="#cascade"><span>Меняй страну выхода<small>Замени выходной VPS в каскаде сразу для всех устройств.</small></span></a>
+<a href="#updates"><span>Обновляй по частям<small>Установи новое ядро Xray или настройки Nginx отдельно от панели.</small></span></a>
+</div>
+<div class="jump">
+<a href="#apps">Приложения</a>
+<a href="#compare">Сравнение</a>
+<a href="guide/index.md">Руководство</a>
 </div>
 </div>
 <div class="fit">
@@ -56,11 +59,11 @@ hide:
 <div class="label">3X-UI</div>
 <h3>Свой прокси для семьи и друзей</h3>
 <p>Создай два поддомена на одном домене и выбери нужные подключения. VPM настроит панель, Xray, сайты, NGINX и HTTPS. Базовый набор включает VLESS REALITY Vision и VLESS XHTTP.</p>
-<p>Создай первого клиента прямо при установке. Открой ссылку на подписку в совместимом приложении или отсканируй QR-код, если он поместится в терминале.</p>
+<p>Создай первого клиента и выдай ему ссылку или QR-код. Уже есть пользователи? <a class="link" href="guide/transfer.md">Перенеси их из резервной копии ↗</a></p>
 <p>Управляй пользователями, меняй домены, выбирай маршрутизацию через Cloudflare WARP и проверяй скорость и маршрут соединения.</p>
 <details>
 <summary>Дополнительные подключения</summary>
-<p>При установке можно добавить Hysteria2, AmneziaWG 3.1, пару VLESS WebSocket и Trojan gRPC, а также XHTTP для CDN. Для AmneziaWG создай отдельного клиента. Настрой и включи CDN в панели. Пропущенные типы через VPM позже не добавить.</p>
+<p>При установке можно добавить Hysteria2, AmneziaWG 3.1, пару VLESS WebSocket и Trojan gRPC, а также XHTTP для CDN. Для AmneziaWG создай отдельного клиента. Настрой и включи CDN в панели. <a class="link" href="guide/transfer.md#reinstall">Как изменить набор при переустановке панели ↗</a></p>
 </details>
 <button type="button" class="link try" data-demo="1">Открыть в демо ↗</button>
 </div>
@@ -113,15 +116,14 @@ hide:
 </div>
 </div>
 <div class="gallery">
-<h2>Снаружи сайт. Внутри твой XRAY.</h2>
-<p class="lead">Открой домен в браузере, и ты увидишь полноценный сайт. По тому же адресу могут работать твои подключения.</p>
-<p>При установке 3X-UI и XRAY менеджер создаёт сайты с индивидуальным оформлением. Вот два примера из генератора проекта.</p>
+<h2>Сайт на домене прокси</h2>
+<p class="lead">При установке 3X-UI или XRAY менеджер создаёт сайт. Вот что увидит тот, кто откроет твой домен в браузере.</p>
 <div class="vpm-grid block">
 <button>
-<img alt="Signalbay Operations" src="../assets/vpm-signal.png">
+<img loading="lazy" alt="Signalbay Operations" src="../assets/vpm-signal.png">
 <span>Signalbay Operations　↗</span></button>
 <button>
-<img alt="Sundayline Studio" src="../assets/vpm-studio.png">
+<img loading="lazy" alt="Sundayline Studio" src="../assets/vpm-studio.png">
 <span>Sundayline Studio　↗</span></button>
 </div>
 </div>
@@ -135,7 +137,7 @@ hide:
 <div class="vpm-grid block">
 <div class="box wide split">
 <div>
-<h3>Проверь свою комбинацию</h3>
+<h3>Какие приложения совместимы?</h3>
 <p>VPM распределяет порты и настраивает общий NGINX. Telegram Proxy и AdGuard Home работают и по отдельности, и вместе с другими приложениями.</p>
 <p>В 3X-UI уже есть ядро Xray, поэтому на одном VPS нужно выбрать один из этих двух вариантов.</p>
 </div>
@@ -152,9 +154,9 @@ hide:
 <div class="box wide split" id="cascade">
 <div>
 <div class="label">Каскады</div>
-<h3>Два сервера, одно подключение</h3>
-<p>Подключись к VPS в России и выбери, куда направить трафик. Например, российские сайты можно открывать через первый сервер, а остальные через второй VPS за рубежом.</p>
-<p>Создай ключ на выходном сервере и добавь его на входном. В том же меню можно проверить связь, сменить маршрут или отключить каскад.</p>
+<h3>Два VPS, одна панель</h3>
+<p>Оставь 3X-UI на входном сервере, а на выходном установи XRAY с REALITY. Например, российские сайты можно открывать напрямую через VPS в России, остальные через VPS в Германии.</p>
+<p>Решил сменить страну? Создай ключ на новом выходном VPS и замени выход в меню «Каскады» на входном сервере. У пользователей останутся прежние профили.</p>
 <button type="button" class="link try" data-demo="7">Подключить каскад в демо ↗</button>
 </div>
 <div class="route-map">
@@ -164,11 +166,11 @@ hide:
 <div class="route-branch">↳　Остальные сайты</div>
 </div>
 </div>
-<div class="box">
+<div class="box" id="updates">
 <div class="label">Центр обновлений</div>
-<h3>Сразу видно, что пора обновить</h3>
-<p>Сравни версии панели, ядра Xray и других компонентов. Выбери, что обновить и когда. Сам менеджер обновляется отдельно, без перезапуска приложений.</p>
-<p>Если для твоего сервера появились новые настройки Nginx, VPM предложит применить их без переустановки.</p>
+<h3>Ядро, панель и Nginx</h3>
+<p>Если устарело только ядро Xray, VPM обновит его и оставит текущую версию панели. Новые правила Nginx для сайтов можно применить отдельно.</p>
+<p>Сам менеджер обновляется без перезапуска приложений.</p>
 <button type="button" class="link try" data-demo="5">Попробовать обновление ↗</button>
 </div>
 <div class="box">
@@ -200,13 +202,14 @@ hide:
 <summary>Как перенести проект</summary>
 <p>Создай копию в VPM и скачай её с сервера. На новом VPS с той же версией Ubuntu и архитектурой amd64 активируй VPM. Направь прежние домены на новый IP, загрузи архив и запусти восстановление.</p>
 <p>Восстановление полностью заменит состав приложений на целевом сервере. Архив не зашифрован и содержит закрытые ключи. Храни его в защищённом месте вне VPS.</p>
+<a class="link" href="guide/backup.md#migrate">Инструкция по переезду ↗</a>
 </details>
 </div>
 </div>
 <div class="box wide split" id="settings">
 <div>
 <div class="label">Настройки VPS</div>
-<h3>Сервер проще обслуживать</h3>
+<h3>Обновления безопасности</h3>
 <p>Включи автоматические обновления безопасности Ubuntu и стабильной ветки NGINX. Выбери удобное время перезагрузки на случай, если она понадобится системе.</p>
 <p>Обновления приложений останутся под твоим контролем.</p>
 <button type="button" class="link try" data-demo="8">Посмотреть настройки ↗</button>
@@ -231,19 +234,23 @@ hide:
 </section>
 <section id="compare">
 <div class="wrap">
-<div class="label">3X-UI AUTO NGINX и Premium</div>
-<h2>Что даёт подписка?</h2>
-<p class="lead">Когда меняются условия работы сети, важно быстро применить исправление. В VPM для этого не нужно обновлять весь сервер. Даже настройки Nginx для сайтов можно обновить отдельно, без перезапуска приложений.</p>
+<div class="label">3X-UI AUTO NGINX · VPS Premium Manager</div>
+<h2>Что даёт Premium</h2>
+<p class="lead">Уже пользуешься AUTO NGINX 3.1.0 или новее? Создай резервную копию, установи VPM на чистую Ubuntu и выбери архив при установке 3X-UI.</p>
+<div class="move-actions">
+<a class="link" href="guide/transfer.md">Как перейти и сохранить ссылки ↗</a>
+<button type="button" class="link try" data-demo="6" data-check>Проверить копию в демо ↗</button>
+</div>
 <div class="compare">
 <div><strong>3X-UI AUTO NGINX</strong><strong>VPS Premium Manager</strong></div>
-<div><span>Панель 3X-UI со встроенным Xray</span><span>Выбирай 3X-UI с веб-панелью или XRAY с управлением через терминал. На том же VPS можно запустить Telegram Proxy и AdGuard Home.</span></div>
-<div><span>Перед обновлением нужно скачать свежий менеджер</span><span>Открой <code>vpm</code> и зайди в Центр обновлений. Сразу видно, что установлено и какие обновления доступны.</span></div>
-<div><span>Обновление комплекта 3X-UI</span><span>Обновляй только то, что нужно. Например, если устарело только ядро Xray, VPM обновит его и сохранит текущую версию панели.</span></div>
-<div><span>Настройки сайтов меняются при обновлении проекта</span><span>Применяй новые правила Nginx для работающих сайтов, как только они появятся в VPM. Приложения, подключения и сертификаты сохранятся.</span></div>
-<div><span>Управление 3X-UI на каждом сервере</span><span>Объедини два VPS с 3X-UI или XRAY в каскад. Меняй выходной сервер в меню без перенастройки каждого устройства.</span></div>
-<div><span>Резервная копия 3X-UI AUTO NGINX</span><span>Перенеси все приложения VPM, пользователей, сайты и сертификаты одним архивом. Если сохранишь домены, пользователям не придётся менять ссылки на подписку.</span></div>
+<div><span>Панель 3X-UI со встроенным Xray</span><span>Выбирай 3X-UI с панелью или XRAY с управлением в терминале. Telegram Proxy и AdGuard Home можно установить отдельно.</span></div>
+<div><span>Каскад с 3X-UI на обоих серверах</span><span>Используй XRAY без панели на одном или обоих VPS. Меняй выходной сервер через меню входного.</span></div>
+<div><span>Загрузка менеджера для обновления проекта</span><span>Открой <code>vpm</code>, чтобы увидеть установленные версии и доступные обновления.</span></div>
+<div><span>Обновление комплекта 3X-UI</span><span>VPM проверяет панель и ядро Xray по отдельности. Новые настройки Nginx для сайтов можно применить сразу, как только они появятся в VPM.</span></div>
+<div><span>Резервная копия AUTO NGINX и его компонентов</span><span>Перенеси все приложения VPM, пользователей, сайты и сертификаты одним архивом.</span></div>
+<div><span>Восстановление клиентов в новой установке AUTO NGINX</span><span>Проверь архив до смены DNS. Перенеси клиентов при установке 3X-UI, даже если меняешь Ubuntu 24.04 на 26.04 или наоборот.</span></div>
 </div>
-<p>В подписку входят поддержка в закрытой группе Telegram, авторские инструкции и участие в выборе новых функций.</p>
+<p>В подписку входят помощь в закрытой группе Telegram, авторские инструкции и участие в выборе новых функций.</p>
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Оформить подписку ↗</a>
 </div>
 </section>
@@ -257,7 +264,7 @@ hide:
 <p class="lead">Подготовь чистый VPS с Ubuntu 24.04 или 26.04 LTS, архитектурой amd64, публичным IPv4 и доступом по SSH с правами root.</p>
 <p>Для нескольких приложений достаточно одного домена с поддоменами. Укажи в записях A публичный IPv4 сервера. Если используешь IPv6, укажи AAAA с действующим IPv6 этого VPS.</p>
 <br>
-<a class="link" href="https://xpromsx.github.io/3x-ui-auto-nginx/guides/vps-domain/">Как подготовить VPS и домен ↗</a>
+<a class="link" href="../guides/vps-domain.md">Как подготовить VPS и домен ↗</a>
 <p class="test-note"><strong>Сомневаешься в выборе нового VPS?</strong> Проверь прокси-подключение бесплатно с VPM TEST. <a class="link" href="guide/setup.md#test">Как проверить ↗</a></p>
 </div>
 <div class="steps">
@@ -300,8 +307,12 @@ hide:
 </div>
 <div>
 <details>
+<summary>Нужно ли заново выдавать ссылки после перехода с AUTO NGINX?</summary>
+<p>Если домен панели прежний и ведёт на новый VPS, достаточно обновить подписку на устройстве. При смене домена панели нужны новые ссылки. <a class="link" href="guide/transfer.md#verify">Как проверить результат ↗</a></p>
+</details>
+<details>
 <summary>Чем Premium отличается от бесплатных проектов?</summary>
-<p>Бесплатные проекты остаются доступны. Premium объединяет установку и обслуживание приложений, настройку VPS, обновления и резервное копирование в одном меню.</p>
+<p>В одном меню доступны четыре приложения, настройка каскадов, обновления по компонентам и общий архив. <a class="link" href="#compare">Сравнить возможности ↑</a></p>
 </details>
 <details>
 <summary>Что выбрать, 3X-UI или XRAY?</summary>

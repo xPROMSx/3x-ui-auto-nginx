@@ -1,6 +1,6 @@
 ---
 title: "AdGuard Home"
-description: "AdGuard Home filters the DNS queries apps use to look up website addresses. Filter lists can block ad and tracker domains. Ads served from the same domain as the site may still appear. DNS over HTTPS (DoH) encrypts queries over HTTPS. DNS over TLS (DoT) uses a separate TLS port."
+description: "Set up AdGuard Home and encrypted DNS on your VPS and verify device queries."
 ---
 
 # AdGuard Home {.vpm-guide}

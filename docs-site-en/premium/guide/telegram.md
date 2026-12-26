@@ -1,6 +1,6 @@
 ---
 title: "Telegram Proxy"
-description: "The web proxy gives Telegram a dedicated HTTPS connection through your VPS. Opening the same domain name in a browser loads a website. Telegram needs the private connection link. Availability depends on your network and the route to the server."
+description: "Install Telegram Proxy, add it in Telegram using the connection link, and verify the connection."
 ---
 
 # Telegram Proxy {.vpm-guide}

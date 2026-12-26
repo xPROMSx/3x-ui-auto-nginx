@@ -1,6 +1,6 @@
 ---
 title: "3X-UI"
-description: "VPS Premium Manager 2.5."
+description: "Install 3X-UI in VPM, select connections, create or transfer clients, and test a subscription on your device."
 ---
 
 # 3X-UI {.vpm-guide}
@@ -8,6 +8,8 @@ description: "VPS Premium Manager 2.5."
 [VPM guide](index.md) · [Premium overview](../index.md)
 
 Install the web dashboard with its built-in Xray core, create your first client, and connect a device. If 3X-UI is already installed, see [client management](#clients), [changing domains](#domains), or [updates](updates.md#panel).
+
+Already have clients? [Switch from AUTO NGINX](transfer.md#auto) or [reinstall 3X-UI in VPM](transfer.md#reinstall).
 
 ## Install and make your first connection {#install}
 
@@ -17,10 +19,10 @@ Use an [activated VPM](setup.md#activate) with no standalone XRAY installation. 
 2. Enter the dashboard and subscription name, such as `panel.example.com`, then the REALITY name, such as `edge.example.com`. Enter names without `https://` or a path.
 3. At **Add more connections?**, press Enter for the default VLESS REALITY Vision and VLESS XHTTP. Select **Yes, choose connections** to pick extras. See the [options and requirements](#extra).
 4. On the **Routing** screen, select **Keep default settings** for a first connection. This choice concerns Russian IP addresses and domains. You can block them or route them through Cloudflare WARP. Choosing WARP registers it and accepts Cloudflare's terms.
-5. Choose **Yes** when asked to create the first client and subscription.
+5. Under **Clients and subscriptions**, select **[1] Create the first client and subscription** to connect a device now. **[2]** [transfers clients from backup](transfer.md#install). **[3]** installs without clients. In that case, [add a user](#clients) before connecting.
 6. Compare the IPv4 address with the one in your hosting account. Check the domains, connections, and client on **Setup summary**, then confirm.
 7. If prompted, choose your [Ubuntu update settings](settings.md#automatic).
-8. On **Save credentials**, store the full dashboard URL, login, password, and subscription link somewhere secure. VPM displays the password during installation. Press Enter to page through the details. Select **[1]** for the subscription QR code. If it will not fit in your terminal, copy the link.
+8. On **Save credentials**, store the full dashboard URL, login, password, and any subscription link shown somewhere secure. VPM displays the password during installation. Press Enter to page through the details. If you created a client, select **[1]** for the subscription QR code. If it will not fit in your terminal, copy the link.
 
 **In a browser**, open the full dashboard URL and sign in with the credentials you saved.
 

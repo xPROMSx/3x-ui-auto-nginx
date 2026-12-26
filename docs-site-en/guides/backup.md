@@ -3,23 +3,20 @@ title: "3x-ui Backup: move to another VPS and restore clients"
 description: "Create a Backup v3, restore the managed 3X-UI AUTO NGINX stack or transfer only clients and their existing subscription links."
 ---
 
-# Backup, full restore and client transfer
+# Backups, recovery, and client transfer {#backup-full-restore-and-client-transfer}
 
-## Two ways to preserve your server
+## Which option do you need? {#two-ways-to-preserve-your-server}
 
-Choose the operation that matches your goal:
-
-3X-UI AUTO NGINX includes **Backup / Restore v3**: you can store a backup of the managed stack outside the VPS, move it to another hosting provider and restore working services. This helps if your server fails, you want to move to another data center or you need to deploy the same configuration again.
-
-Since v2.8.0, the menu has offered another mode: **restore only clients and subscriptions**. It serves a different purpose: create a fresh installation and transfer users into it without replacing the new server configuration with the old one. **A fresh installation generates random subscription paths, and import restores the previous RAW and JSON paths from Backup v3.** Users therefore do not need new links simply because you reinstalled the project.
+**Full restore** brings back the project settings and clients from your backup. **Client transfer** (available since v2.8.0) keeps the new server configuration and restores users and their RAW and JSON subscription paths. Keep the panel domain and point it to the destination VPS so existing links still work.
 
 | Your goal | Which operation to choose |
 | --- | --- |
-| Move to another hosting provider while preserving the managed stack, settings and clients | **[Full Backup v3 → Restore](#full-restore)** |
+| Move to another hosting provider while keeping your apps, settings, and clients | **[Full Backup v3 → Restore](#full-restore)** |
 | Return to the previous configuration on the same VPS | **[Full restore on the current VPS](#same-host-restore)** |
 | Install a new project version from scratch while keeping users | **[Fresh installation → Restore clients and subscriptions](#import-clients)** |
-| Update a compatible v3.0.0+ installation without reinstalling | **[Project Update](update.md#why-no-update)** - a Backup is created automatically before changes |
+| Update a compatible v3.0.0+ installation without reinstalling | **[Project Update](update.md#why-no-update)** with an automatic backup |
 | Keep a copy in case of failure | **[Create a Backup](#create-backup)** and download the archive from the VPS to your computer |
+| Switch to VPS Premium Manager from AUTO NGINX 3.1.0 or later | [Transfer clients and subscription links during 3X-UI setup in VPM](../premium/guide/transfer.md) |
 
 !!! warning "The archive format and project version are different"
     For full Restore and client transfer, the current manager requires **Backup v3**, created since project v2.4.0. Older formats are not supported. Full Restore returns the archived configuration; it does not update the project. Before any restore, keep a copy of the archive outside the VPS.
@@ -29,6 +26,7 @@ Since v2.8.0, the menu has offered another mode: **restore only clients and subs
 The backup preserves project-managed data required to restore the configuration:
 
 - **3x-ui and Xray:** the panel database, connection settings, clients, subscriptions, supported statistics and routing rules.
+- **3x-ui service restrictions.** Starting with v3.3.0, backups include standard systemd restrictions added by the official panel updater for supported installations. [Save custom overrides separately](update.md#manual-changes).
 - **nginx:** managed configurations and routes to the panel, subscriptions and proxy connections.
 - **HTTPS and certificates:** managed certificates and associated data required for recovery.
 - **AdGuard Home:** its settings and data, if installed.

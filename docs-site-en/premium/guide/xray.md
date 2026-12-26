@@ -1,6 +1,6 @@
 ---
 title: "Standalone XRAY"
-description: "VPS Premium Manager 2.5."
+description: "Install XRAY without a web panel, add a user, and connect a device using a link or QR code."
 ---
 
 # Standalone XRAY {.vpm-guide}
