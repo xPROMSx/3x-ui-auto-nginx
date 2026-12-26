@@ -374,7 +374,21 @@ def cover_rate_limits(domains):
         connection.close()
 
 
-def installed(cold=False, restored=False):
+def release_baseline(*, legacy=False):
+    if legacy:
+        # Read the exact tree exported by run.sh for the historical worker.
+        return json.loads(run('bash', '-c', 'source "$1"; verified_panel_release',
+                              'baseline', ROOT/'update-source/x-ui-latest.sh'))
+    return json.loads((ROOT/'baseline.json').read_text())
+
+
+def verify_versions(*, legacy=False):
+    expected = release_baseline(legacy=legacy)
+    assert run('/usr/local/x-ui/x-ui', '-v').strip() == expected['version'].removeprefix('v')
+    assert run('/usr/local/x-ui/bin/xray-linux-amd64', 'version').startswith('Xray ' + expected['xray'] + ' ')
+
+
+def installed(cold=False, restored=False, *, legacy=False):
     root=ROOT; checks={}
     boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip().replace('-','')
     if cold:
@@ -412,10 +426,7 @@ def installed(cold=False, restored=False):
         assert 0<fixture<agh,'External DNS fixture must be ready before AGH starts'
         checks['test_DNS_fixture_ready_before_AGH']=True
     run('/usr/sbin/sshd','-t');checks['ssh_configuration']=True
-    baseline=json.loads((root/'baseline.json').read_text())
-    xui_version=re.search(r'[0-9]+\.[0-9]+\.[0-9]+',run('/usr/local/x-ui/x-ui','-v'))[0]
-    xray_version=re.search(r'[0-9]+\.[0-9]+\.[0-9]+',run('/usr/local/x-ui/bin/xray-linux-amd64','version'))[0]
-    assert xui_version==baseline['version'][1:] and xray_version==baseline['xray']
+    verify_versions(legacy=legacy)
     checks['installed_verified_baseline']=True
     run('nginx','-t');checks['nginx_syntax']=True
     if restored:

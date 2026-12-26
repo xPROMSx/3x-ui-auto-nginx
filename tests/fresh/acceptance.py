@@ -581,7 +581,7 @@ def fresh_acceptance(ref, group='all'):
             invoke('__import__("update").prepare_legacy_installation()', 'update', 1200, tty=True)
         finally:
             (ROOT/'agh-dns-outage').unlink(missing_ok=True)
-        invoke('checks.installed()', 'installed')
+        invoke('checks.installed(legacy=True)', 'installed')
         invoke('checks.transports(positive_only=True, edge_profiles="pre-update-edge-profiles.json")',
                'updated-transports', 300)
         phase = 'mtr-start-intent-recovery'

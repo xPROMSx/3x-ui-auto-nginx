@@ -641,6 +641,59 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         self.assertIn('Update recovery kill: NOT RUN',output.getvalue())
         self.assertNotIn(secret,output.getvalue())
 
+    def test_fresh_legacy_and_current_versions_are_not_interchangeable(self):
+        import ast
+        import shutil
+        from types import SimpleNamespace
+
+        ref = (ROOT/'tests/fresh/legacy-update-ref').read_text().strip()
+        installer = 'update-source/x-ui-latest.sh'
+        self.write(installer, subprocess.check_output(['git', 'show', ref+':x-ui-latest.sh'], cwd=ROOT))
+        shipped = json.loads(subprocess.check_output(
+            ['bash', '-c', 'source "$1"; verified_panel_release', 'historical', self.repo/installer]))
+        current = {'version': 'v90.1.2', 'xray': '91.2.3'}
+        self.write('baseline.json', json.dumps(current))
+        binary = self.repo/'xray'
+        binary.write_text('previous')
+        panel = shipped['version'][1:]
+
+        def run(*args):
+            if args[0] == 'bash':
+                return subprocess.check_output(args, text=True)
+            if args[-1] == '-v':
+                return panel
+            if args[-1] == 'version':
+                return 'Xray ' + binary.read_text() + ' fixture'
+            self.assertEqual(args[0], 'systemctl')
+
+        def extract(version, digest, directory, names):
+            self.assertEqual(version, shipped['xray'])
+            self.assertRegex(digest, r'^[0-9a-f]{64}$')
+            (directory/'xray').write_text(version)
+
+        env = dict(ROOT=self.repo, run=run, json=json, re=re, Path=Path, shutil=shutil,
+                   XRAY=binary, GEO=(), extract_xray_release=extract, tempfile=tempfile, file_identity=lambda p: p.read_bytes())
+        for script, names in (('checks', ('release_baseline', 'verify_versions')),
+                              ('update', ('install_independent_xray',))):
+            tree = ast.parse((ROOT/f'tests/fresh/{script}.py').read_text())
+            functions = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name in names]
+            exec(compile(ast.Module(body=functions, type_ignores=[]), script+'.py', 'exec'), env)
+            if script == 'checks':
+                env['checks'] = SimpleNamespace(**env)
+        env['install_independent_xray'](self.repo/'previous')
+        check = env['verify_versions']
+        check(legacy=True)
+        with self.assertRaises(AssertionError):
+            check()
+        panel = current['version'][1:]
+        for legacy in (True, False):  # Mixed pair has the wrong panel or the wrong Xray.
+            with self.assertRaises(AssertionError):
+                check(legacy=legacy)
+        binary.write_text(current['xray'])
+        check()
+        with self.assertRaises(AssertionError):
+            check(legacy=True)
+
     def test_update_nginx_fault_only_fires_during_apply(self):
         import ast
         from types import SimpleNamespace
@@ -1100,7 +1153,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     '__import__("update").save_previous_release_backup()',
                     '__import__("update").rollback_cases()','__import__("update").interrupt_switch()',
                     '__import__("update").failed_boot()','__import__("update").verify_cold_recovery()',
-                    '__import__("update").prepare_legacy_installation()','checks.installed()',
+                    '__import__("update").prepare_legacy_installation()','checks.installed(legacy=True)',
                     'checks.transports(positive_only=True, edge_profiles="pre-update-edge-profiles.json")',
                     '__import__("update").verify_mtr_recovery()',
                     '__import__("update").remove_customer_fixture()',

@@ -97,6 +97,7 @@ def old_running():
         'bash', '-c', 'source "$1"; verified_panel_release', 'baseline', ROOT / 'base-installer',
     ))
     assert checks.run(PANEL, '-v').strip() == baseline['version'].removeprefix('v')
+    assert checks.run(XRAY, 'version').startswith('Xray ' + baseline['xray'] + ' ')
     assert not JOURNAL.exists()
     for unit in ('x-ui', 'nginx', 'mtr-backend', 'certbot.timer', 'ssh'):
         checks.run('systemctl', 'is-active', '--quiet', unit)
@@ -172,6 +173,8 @@ def native_panel_upgrade():
         with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
             return [db.execute(query).fetchall() for query in (
                 'SELECT * FROM users ORDER BY id',
+                "SELECT key,value FROM settings WHERE key IN ('webBasePath','webPort','webDomain',"
+                "'subEnable','subPath','subPort','subJsonPath','subJsonEnable','subDomain') ORDER BY key",
                 'SELECT id,email,sub_id,uuid,password,auth,wg_private_key,wg_public_key,'
                 'wg_pre_shared_key,secret FROM clients ORDER BY id',
                 'SELECT ' + attachment_columns + ' FROM client_inbounds ORDER BY rowid',
@@ -179,9 +182,13 @@ def native_panel_upgrade():
             )]
 
     before = consumers(link_columns)
+    old_xray = file_identity(XRAY)
     with tempfile.TemporaryDirectory(dir=ROOT) as directory:
         release = Path(directory)
-        subprocess.run(['bash', SOURCE / 'assets/update/driver.sh', 'release', release],
+        # Use the candidate's own pinned archive, sidecar and layout checks.
+        subprocess.run(['bash', '-ec', 'source "$1"; unset PANEL_VERSION; acquire_stack_lock; '
+                        'preflight_panel_release; prepare_panel_binaries "$PANEL_ARCHIVE" "$2"',
+                        'candidate', ROOT / 'x-ui-latest.sh', release],
                        env={**os.environ, **ENV}, check=True, capture_output=True, timeout=300)
         checks.run('systemctl', 'stop', 'x-ui')
         shutil.copy2(release / 'x-ui/x-ui', PANEL)
@@ -189,8 +196,12 @@ def native_panel_upgrade():
                                      capture_output=True, check=True, timeout=60)
         assert b'current panel settings as follows:' in initialized.stdout.splitlines()
         checks.run('systemctl', 'start', 'x-ui')
-    baseline = json.loads((ROOT / 'baseline.json').read_text())
+    baseline = checks.release_baseline()
     assert checks.run(PANEL, '-v').strip() == baseline['version'].removeprefix('v')
+    assert file_identity(XRAY) == old_xray
+    checks.run('systemctl', 'is-active', '--quiet', 'x-ui')
+    pid = checks.run('systemctl', 'show', 'x-ui', '-p', 'MainPID', '--value').strip()
+    assert Path('/proc', pid, 'exe').samefile(PANEL)
     assert json.loads(STATE.read_bytes())['source_ref'] != SHA
     # 3.13 backfills a native membership incarnation. All pre-existing link
     # columns must survive migration, and the new identities must survive manager access.
@@ -865,8 +876,8 @@ def extract_xray_release(version, sha256, directory, names):
 
 
 def install_independent_xray(previous_xray):
-    # This upstream archive is a test input independent of the project baseline.
-    version = json.loads((ROOT / 'baseline.json').read_text())['xray']
+    # This upstream ZIP digest belongs to the Xray at legacy-update-ref.
+    version = checks.release_baseline(legacy=True)['xray']
     sha256 = '70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e'
     shutil.copy2(XRAY, previous_xray)
     with tempfile.TemporaryDirectory() as temp:
@@ -877,7 +888,7 @@ def install_independent_xray(previous_xray):
         for path in GEO:
             shutil.copyfile(directory / path.name, path)
         checks.run('systemctl', 'start', 'x-ui')
-    assert json.loads((ROOT / 'baseline.json').read_text())['xray'] in checks.run(XRAY, 'version')
+    assert checks.run(XRAY, 'version').startswith('Xray ' + version + ' ')
     return {path: file_identity(path) for path in (XRAY, *GEO)}
 
 
@@ -929,7 +940,7 @@ def retry_with_current_panel(previous_ref, retained_xray, backups):
     assert json.loads(STATE.read_bytes()) == state and LIMIT.read_bytes() == desired
     assert file_identity(PANEL) == installed_panel
     assert {path: file_identity(path) for path in retained_xray} == retained_xray
-    assert json.loads((ROOT / 'baseline.json').read_text())['xray'] in checks.run(XRAY, 'version')
+    checks.verify_versions(legacy=True)
     assert certbot_property('ActiveState') == 'inactive'
     checks.run('systemctl', 'is-active', '--quiet', 'certbot.timer')
     # Like the other Full Fresh consumer phases, exit before another Update.
@@ -1117,9 +1128,7 @@ def prepare_legacy_installation():
         assert sniffing['routeOnly'] is True, role
         assert actual_sniffing[core_tags[role]]['routeOnly'] is True, role
     assert {path: file_identity(path) for path in retained_xray} == retained_xray
-    assert json.loads((ROOT / 'baseline.json').read_text())['xray'] in checks.run(XRAY, 'version')
-    baseline = json.loads((ROOT / 'baseline.json').read_text())
-    assert baseline['version'].lstrip('v') in checks.run(PANEL, '-v')
+    checks.verify_versions(legacy=True)
     for key in before.keys() - {'source_ref', 'xhttp_cdn'}:
         assert after[key] == before[key]
     assert (
