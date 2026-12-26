@@ -19,12 +19,12 @@ For example, if the panel and subscriptions use `panel.example.com` and REALITY 
 
 You can transfer clients **only when installing a new panel**. You cannot merge an archive into a running panel. For client transfers, you can switch between Ubuntu 24.04 and 26.04. Full VPM restores require the same Ubuntu version.
 
-!!! warning "Before you start"
-    Store a copy off the VPS. The archive contains passwords and private keys. Note who has access to specific connections only. Everyone gets the same set of connections after the transfer, which can expand access for some users. Schedule downtime and notify your users.
-
 ## Switch from 3X-UI AUTO NGINX {#auto}
 
 You need a Backup v3 archive from 3X-UI AUTO NGINX 3.1.0 or later, DNS access, and a clean installation of Ubuntu 24.04 or 26.04 LTS on amd64 with a public IPv4 address and root access over SSH.
+
+!!! warning "Before you start"
+    Store a copy off the VPS. The archive contains passwords and private keys. Note who has access to specific connections only. Everyone gets the same set of connections after the transfer, which can expand access for some users. Schedule downtime and notify your users.
 
 1. **Source VPS.** In AUTO NGINX, select **[3] Backups → [1] Create backup**. Wait for confirmation that the archive was created and verified. [Download the file](../../guides/backup.md#download-backup) from `/var/backups/x-ui/` to your computer. Check the name and size. Keep the archive intact.
 2. **Choose the destination.** On a new VPS you can check the archive before switching DNS. Keep the old server running until you verify the result. To reuse the same VPS, save everything you need elsewhere first. **Reinstalling Ubuntu erases the data on that VPS.** To check the archive in VPM before reinstalling Ubuntu, you need a separate VPS with VPM.
@@ -34,6 +34,9 @@ You need a Backup v3 archive from 3X-UI AUTO NGINX 3.1.0 or later, DNS access, a
 ## Reinstall 3X-UI in Premium {#reinstall}
 
 To add a connection type you skipped, reinstall only 3X-UI. Regular [panel or core updates](updates.md#panel) do not require reinstallation.
+
+!!! warning "Before removing 3X-UI"
+    Record each user's access restrictions. After the transfer, everyone gets the same set of connections until you restore individual permissions. Notify users of the downtime. Keep the backup private. It contains passwords and private keys.
 
 1. **VPS running VPM.** [Update the manager](updates.md#manager) to 2.6 or later. [Create a full VPM backup](backup.md#create) and download it to your computer. Use a VPM 2.x archive with 3X-UI clients. Leave the original in `/var/backups/vpm/`.
 2. [Check the backup](#check) before removing the panel. Confirm that the client count matches.

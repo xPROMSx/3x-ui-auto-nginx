@@ -7,12 +7,10 @@ description: "Change the panel domain, the REALITY domain or both using the 3X-U
 
 ## Why change a domain?
 
-The panel and REALITY domains give your server's connections recognizable names. Sometimes you need to change them: you could not renew a registration, your provider no longer lets you access the old domain, or you simply want to use a new one.
-
-3X-UI AUTO NGINX offers a dedicated **2. Change Domains** menu option. You can change the panel domain, the REALITY domain or both at once **while keeping clients, settings and statistics**, without reinstalling the server.
+Use **2. Change Domains** in 3X-UI AUTO NGINX to replace the panel domain, the REALITY domain, or both. You keep your clients, settings, and statistics.
 
 !!! warning "Before changing domains"
-    The new domains must point to this VPS, and TCP/80 must be open for certificate issuance. Save a Backup outside the VPS. Do not delete and recreate preconfigured inbounds or their associated Host records, or the operation may refuse to change the settings. The Vision domain is not changed. Do not run Installation again.
+    Point the new domains to this VPS, open TCP port 80 for certificates, and [save a backup](backup.md#create-backup) off the server. Keep the original connections and their Host records. Deleting or recreating them can prevent the manager from changing domains. You do not need to reinstall.
 
 [Prepare the domains](#domain-prepare) · [Run the manager and change domains](#domain-run) · [Verify the result](#domain-check) · [If an error occurs](#domain-error).
 
@@ -24,9 +22,10 @@ The panel and REALITY domains give your server's connections recognizable names.
 | **REALITY domain** | Primary REALITY connection and its associated configuration |
 | **Vision domain** | Optional, separate XTLS Vision connection with its own certificate |
 
-You can change the panel domain, the REALITY domain or both. **This operation does not change the Vision domain**; it is configured separately. All domain names in use must be distinct.
+Use a different name for each role. **The Vision domain stays the same.** Disabled connections stay disabled.
 
-Change Domains preserves disabled connections. The REALITY cover site on new installations remains accessible over HTTPS with REALITY disabled. The Vision site relies on its inbound for TLS and is offline while Vision is disabled. You can leave Vision disabled during a domain change. If Vision is enabled, its site must respond.
+- **REALITY.** On new installations the cover site remains available over HTTPS even when REALITY is off.
+- **Vision.** Its site is offline while Vision is off. Starting with v3.3.0, you can leave Vision off when changing domains. If Vision is on, its site must respond.
 
 | What you change | What you need to update afterwards |
 |---|---|

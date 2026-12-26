@@ -9,8 +9,8 @@ description: "Install VPM, move from AUTO NGINX, configure apps and cascades, up
 
 ## Get started
 
-- [:lucide-server: Install and activate VPM on a clean VPS](setup.md#activate)
-- [:lucide-users: Move clients from 3X-UI AUTO NGINX](transfer.md#auto)
+- [:lucide-server: Install and activate VPM on a clean VPS](setup.md)
+- [:lucide-users: Move clients from 3X-UI AUTO NGINX](transfer.md)
 - [:lucide-archive: Restore all VPM apps on a new VPS](backup.md#migrate)
 - [:lucide-activity: Test a new VPS before installing (optional)](setup.md#test)
 

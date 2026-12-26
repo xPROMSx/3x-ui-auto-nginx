@@ -7,20 +7,20 @@ hide:
 
 # Guides and tutorials
 
-Here you will find step-by-step guides to installing, securing and maintaining your own VPS. They are listed **in alphabetical order** for easy reference. All the main guides are available directly on this website.
+**New to AUTO NGINX?** [Prepare your VPS and domain](vps-domain.md), then follow the installation guide. Already have a server? Choose a task or browse the guides below.
 
-**New server?** Start with the dedicated guide, which takes you from preparing your VPS to your first working connection.
+[Install AUTO NGINX](../start.md){ .md-button .md-button--primary }
+[Update the project](update.md){ .md-button }
+[Back up or restore](backup.md){ .md-button }
 
-[Getting started: step-by-step installation](../start.md){ .md-button .md-button--primary }
-[Prepare your VPS and domain](vps-domain.md){ .md-button }
-[Update an existing VPS](update.md){ .md-button }
-
-<a class="vpm-guide" href="../premium/">
+<a class="vpm-guide" href="../premium/guide/transfer/">
   <i aria-hidden="true">:lucide-crown:</i>
-  <strong>VPS Premium Manager</strong>
-  <span>Move your apps and settings to a new VPS with a single backup.</span>
-  <b>Explore VPM →</b>
+  <strong>Move from AUTO NGINX to VPM</strong>
+  <span>Transfer clients from version 3.1.0 or later and keep their subscription links.</span>
+  <b>Transfer guide →</b>
 </a>
+
+[All VPM guides](../premium/guide/index.md) · [Explore Premium](../premium/index.md)
 
 ## All guides in alphabetical order
 

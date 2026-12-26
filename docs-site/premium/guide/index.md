@@ -9,8 +9,8 @@ description: "Установка VPM, переход с AUTO NGINX, прилож
 
 ## С чего начать
 
-- [:lucide-server: Установить и активировать VPM на чистом VPS](setup.md#activate)
-- [:lucide-users: Перенести клиентов из 3X-UI AUTO NGINX](transfer.md#auto)
+- [:lucide-server: Установить и активировать VPM на чистом VPS](setup.md)
+- [:lucide-users: Перенести клиентов из 3X-UI AUTO NGINX](transfer.md)
 - [:lucide-archive: Восстановить все приложения VPM на новом VPS](backup.md#migrate)
 - [:lucide-activity: Проверить новый VPS до установки (по желанию)](setup.md#test)
 
