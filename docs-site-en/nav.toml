@@ -6,6 +6,7 @@ nav = [
     { "Start here" = "premium/guide/index.md" },
     { "Install and activate" = "premium/guide/setup.md" },
     { "3X-UI" = "premium/guide/3x-ui.md" },
+    { "Transfer 3X-UI clients" = "premium/guide/transfer.md" },
     { "XRAY" = "premium/guide/xray.md" },
     { "Telegram Proxy" = "premium/guide/telegram.md" },
     { "AdGuard Home" = "premium/guide/adguard.md" },

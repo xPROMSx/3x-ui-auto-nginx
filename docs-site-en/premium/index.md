@@ -1,6 +1,6 @@
 ---
 title: "VPS Premium Manager (VPM)"
-description: "VPS Premium Manager (VPM) automates setup, updates and backups for 3X-UI, Xray, Telegram Proxy and AdGuard Home on Ubuntu."
+description: "Manage proxies, Telegram, and DNS on one VPS. Move from 3X-UI AUTO NGINX, keep your subscription links, and manage cascades in VPM."
 hide:
   - navigation
   - toc
@@ -15,18 +15,21 @@ hide:
 <div>
 <h1 class="label">
 <span class="crown" aria-hidden="true"></span>VPS Premium Manager</h1>
-<div class="slogan">Your server.<br>Your rules.<br>
-<em>One menu.</em>
+<div class="slogan">Proxy and DNS<br><em>on one VPS</em></div>
+<p class="lead">Choose 3X-UI or XRAY, then add Telegram Proxy and AdGuard Home. VPM sets up Nginx and HTTPS for your apps.</p>
+<div class="highlights">
+<a href="guide/transfer.md"><span>Bring your AUTO NGINX clients<small>Keep the panel domain to preserve subscription links.</small></span></a>
+<a href="#cascade"><span>Switch exit countries for everyone<small>Replace the exit VPS in a cascade without changing device settings.</small></span></a>
+<a href="#updates"><span>Update individual components<small>Update the Xray core or Nginx settings and keep your panel version.</small></span></a>
 </div>
-<p class="lead">Run your own proxy server, a dedicated Telegram proxy, and ad-blocking DNS on one VPS. Pick your apps and VPM sets them up to work together, including Nginx and HTTPS.</p>
-<p>Update your apps from one menu. Switching hosts? Move your apps, users, and settings in a single archive.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
 <button type="button" class="link try" data-demo="0">Try the demo ↗</button>
-<a href="#apps">Explore features ↓</a>
-<a href="guide/index.md">VPM guide ↗</a>
 </div>
-<div class="offer">A month of Premium for about the price of a cup of coffee.
+<div class="jump">
+<a href="#apps">Apps</a>
+<a href="#compare">Compare</a>
+<a href="guide/index.md">User guide</a>
 </div>
 </div>
 <div class="fit">
@@ -56,11 +59,11 @@ hide:
 <div class="label">3X-UI</div>
 <h3>Your own proxy for family and friends</h3>
 <p>Create two subdomains under one domain and choose your connections. VPM sets up the panel, Xray, websites, NGINX and HTTPS. VLESS REALITY Vision and VLESS XHTTP are included.</p>
-<p>Create your first client during setup. Open the subscription link in a compatible app or scan the QR code if your terminal has room to display it.</p>
+<p>Create your first client and share a link or QR code. Already have users? <a class="link" href="guide/transfer.md">Transfer them from a backup ↗</a></p>
 <p>Manage users, change domains, route traffic via Cloudflare WARP and check speed and network paths.</p>
 <details>
 <summary>Additional connections</summary>
-<p>During setup, choose Hysteria2, AmneziaWG 3.1, VLESS WebSocket paired with Trojan gRPC, or XHTTP for CDN. Create a separate AmneziaWG client. Configure and enable CDN in the panel. VPM cannot add skipped types later.</p>
+<p>During setup, choose Hysteria2, AmneziaWG 3.1, VLESS WebSocket paired with Trojan gRPC, or XHTTP for CDN. Create a separate AmneziaWG client. Configure and enable CDN in the panel. <a class="link" href="guide/transfer.md#reinstall">Change the selection by reinstalling the panel ↗</a></p>
 </details>
 <button type="button" class="link try" data-demo="1">Explore in demo ↗</button>
 </div>
@@ -71,7 +74,7 @@ hide:
 <div>
 <div class="label">XRAY</div>
 <h3>One domain and a budget VPS</h3>
-<p>Standalone Xray runs without a web panel or its database. It’s a good fit for a personal server with limited memory.</p>
+<p>Standalone Xray runs without a web panel or its database. It's a good fit for a personal server with limited memory.</p>
 <p>REALITY Vision or XHTTP needs just one address. For both, create two subdomains under the same domain. VPM creates the sites, sets up NGINX and obtains certificates.</p>
 <details>
 <summary>Terminal controls</summary>
@@ -113,15 +116,14 @@ hide:
 </div>
 </div>
 <div class="gallery">
-<h2>A website in your browser. XRAY on your server.</h2>
-<p class="lead">Visit your domain in a browser to see a working website. Use the same address for your connections.</p>
-<p>VPM creates individual sites when you install 3X-UI or XRAY. Here are two examples from the project’s site generator.</p>
+<h2>A website on your proxy domain</h2>
+<p class="lead">VPM creates a website when you install 3X-UI or XRAY. Here are two examples of what visitors see in a browser.</p>
 <div class="vpm-grid block">
 <button>
-<img alt="Signalbay Operations" src="../assets/vpm-signal.png">
+<img loading="lazy" alt="Signalbay Operations" src="../assets/vpm-signal.png">
 <span>Signalbay Operations　↗</span></button>
 <button>
-<img alt="Sundayline Studio" src="../assets/vpm-studio.png">
+<img loading="lazy" alt="Sundayline Studio" src="../assets/vpm-studio.png">
 <span>Sundayline Studio　↗</span></button>
 </div>
 </div>
@@ -141,7 +143,7 @@ hide:
 </div>
 <div>
 <h3>One domain is enough</h3>
-<p>Create subdomains in your DNS settings. You don’t need to buy a domain for each app.</p>
+<p>Create subdomains in your DNS settings. You don't need to buy a domain for each app.</p>
 <br>
 <div id="choices">
 </div>
@@ -152,9 +154,9 @@ hide:
 <div class="box wide split" id="cascade">
 <div>
 <div class="label">Cascades</div>
-<h3>Two servers, one connection</h3>
-<p>Connect to a VPS in Russia and choose how to route traffic. For example, reach Russian sites through the first server and use a second VPS abroad for other destinations.</p>
-<p>Create a key on the exit server and add it to the entry server. Check the connection, change routes, or disconnect the cascade from the same menu.</p>
+<h3>Two servers, one panel</h3>
+<p>Keep 3X-UI on the entry VPS and run XRAY with REALITY on the exit VPS. For example, send traffic to Russian sites directly through the entry VPS in Russia and other traffic through Germany.</p>
+<p>Moving the exit to another country? Create a key on the new exit VPS and replace the exit under Cascades on the entry VPS. Users keep their profiles.</p>
 <button type="button" class="link try" data-demo="7">Try a cascade ↗</button>
 </div>
 <div class="route-map">
@@ -164,11 +166,11 @@ hide:
 <div class="route-branch">↳　Other sites</div>
 </div>
 </div>
-<div class="box">
+<div class="box" id="updates">
 <div class="label">Update center</div>
-<h3>See what needs an update</h3>
-<p>Compare versions of the panel, Xray core, and other components. Choose what to update and when. Updating VPM itself leaves your apps running.</p>
-<p>When new Nginx settings apply to your setup, VPM offers to apply them without a reinstall.</p>
+<h3>Core, panel, and Nginx</h3>
+<p>If only the Xray core is out of date, VPM updates it and keeps the current panel version. Apply new Nginx rules for your sites separately.</p>
+<p>Updating the manager keeps your apps running.</p>
 <button type="button" class="link try" data-demo="5">Try an update ↗</button>
 </div>
 <div class="box">
@@ -200,6 +202,7 @@ hide:
 <summary>Move to another server</summary>
 <p>Create and download a backup. Activate VPM on the new amd64 VPS running the same Ubuntu version. Point your existing domains to the new IP, upload the archive, and start the restore.</p>
 <p>Restoring replaces the entire set of apps on the destination server. The archive contains private keys and is not encrypted. Store it securely off the VPS.</p>
+<a class="link" href="guide/backup.md#migrate">Full migration guide ↗</a>
 </details>
 </div>
 </div>
@@ -231,19 +234,23 @@ hide:
 </section>
 <section id="compare">
 <div class="wrap">
-<div class="label">3X-UI AUTO NGINX and Premium</div>
-<h2>What does Premium add?</h2>
-<p class="lead">When network conditions change, you can apply a fix as soon as it is available. For example, update site settings without reinstalling 3X-UI or restarting your apps.</p>
+<div class="label">3X-UI AUTO NGINX · VPS Premium Manager</div>
+<h2>What Premium adds</h2>
+<p class="lead">Already using AUTO NGINX 3.1.0 or later? Make a backup, install VPM on a clean Ubuntu system, and select the archive during 3X-UI setup.</p>
+<div class="move-actions">
+<a class="link" href="guide/transfer.md">Switch and keep your links ↗</a>
+<button type="button" class="link try" data-demo="6" data-check>Try a backup check in the demo ↗</button>
+</div>
 <div class="compare">
 <div><strong>3X-UI AUTO NGINX</strong><strong>VPS Premium Manager</strong></div>
-<div><span>3X-UI with Xray</span><span>Choose the 3X-UI web panel or standalone XRAY. Add Telegram Proxy and AdGuard Home on the same VPS.</span></div>
-<div><span>Download the latest manager before updating</span><span>Open the update center in <code>vpm</code>. See installed versions and available updates in one place.</span></div>
-<div><span>Update the 3X-UI stack</span><span>Update only what needs attention. If only Xray needs an update, VPM keeps the current panel version.</span></div>
-<div><span>Site settings change with a project update</span><span>Apply new Nginx rules to existing sites as soon as they appear in VPM. Keep your apps, connections, and certificates in place.</span></div>
-<div><span>Manage 3X-UI on each server</span><span>Link two servers running 3X-UI or standalone XRAY. Switch exit servers without setting up each device again.</span></div>
-<div><span>Back up 3X-UI AUTO NGINX</span><span>Move all VPM apps, users, sites, and certificates in one archive. Keep your domains so users can keep their subscription links.</span></div>
+<div><span>3X-UI with a built-in Xray core</span><span>Choose the 3X-UI web panel or manage standalone XRAY from the terminal. Add Telegram Proxy and AdGuard Home independently.</span></div>
+<div><span>A cascade with 3X-UI on both servers</span><span>Run standalone XRAY on either VPS or both. Replace the exit server from the entry VPS.</span></div>
+<div><span>Download the manager for a project update</span><span>Open <code>vpm</code> to see installed versions and available updates in one place.</span></div>
+<div><span>Update the 3X-UI package</span><span>VPM checks the panel and Xray core separately. Apply updated Nginx settings for your sites as soon as they are available.</span></div>
+<div><span>Back up AUTO NGINX and its components</span><span>Move all VPM apps, users, websites, and certificates together in a single archive.</span></div>
+<div><span>Restore clients in a fresh AUTO NGINX installation</span><span>Check the archive before switching DNS. Transfer clients while installing 3X-UI, even when switching between supported Ubuntu versions.</span></div>
 </div>
-<p>Your subscription includes support in a private Telegram group, guides from the developer, and a vote on upcoming features.</p>
+<p>Your subscription includes help in the private Telegram group, guides from the developer, and a say in future features.</p>
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
 </div>
 </section>
@@ -255,9 +262,9 @@ hide:
 <div class="label">Getting started</div>
 <h2>How to start using Premium</h2>
 <p class="lead">Use a clean Ubuntu 24.04 or 26.04 LTS VPS with amd64 architecture, a public IPv4 address, and root access over SSH.</p>
-<p>One domain with subdomains is enough. Point your A records to the server’s public IPv4 address. If you use IPv6, point AAAA records to the VPS's working IPv6 address.</p>
+<p>One domain with subdomains is enough. Point your A records to the server's public IPv4 address. If you use IPv6, point AAAA records to the VPS's working IPv6 address.</p>
 <br>
-<a class="link" href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/vps-domain/">Prepare your VPS and domain ↗</a>
+<a class="link" href="../guides/vps-domain.md">Prepare your VPS and domain ↗</a>
 <p class="test-note"><strong>Not sure about a new VPS?</strong> Test the proxy connection for free with VPM TEST. <a class="link" href="guide/setup.md#test">How to test ↗</a></p>
 </div>
 <div class="steps">
@@ -296,11 +303,16 @@ hide:
 <div class="label">FAQ</div>
 <h2>Frequently asked questions</h2>
 <p>Ask the developer a question, discuss your setup, or suggest a feature in the private group.</p>
+<p><a class="link" href="guide/faq.md">Browse the full FAQ ↗</a></p>
 </div>
 <div>
 <details>
+<summary>Will my users need new links after switching from AUTO NGINX?</summary>
+<p>If the same panel domain points to the new VPS, users just refresh their subscriptions. A new panel domain requires new links. <a class="link" href="guide/transfer.md#verify">Verify the transfer ↗</a></p>
+</details>
+<details>
 <summary>How does Premium differ from the free projects?</summary>
-<p>The free projects remain available. Premium brings app management, VPS settings, updates and backups together.</p>
+<p>One menu covers four apps, cascades, individual component updates, and a shared backup. <a class="link" href="#compare">Compare features ↑</a></p>
 </details>
 <details>
 <summary>Should I choose 3X-UI or XRAY?</summary>
@@ -317,7 +329,6 @@ hide:
 <details>
 <summary>Where can I get help?</summary>
 <p>Visit the technical support topic in the private Telegram group or explore the guides there.</p>
-<p><a class="link" href="guide/faq.md">Browse the full FAQ ↗</a></p>
 </details>
 </div>
 </div>

@@ -1,6 +1,6 @@
 ---
 title: "Troubleshooting"
-description: "VPS Premium Manager 2.5."
+description: "Troubleshoot activation, panel access, interrupted SSH sessions, and subscription issues after a move."
 ---
 
 # Troubleshooting {.vpm-guide}
@@ -53,7 +53,9 @@ VPM verifies the link to your public IPv4 address at sign-in. If the address cha
 
 ## Old connections fail after a move {#after-move}
 
-Check that all original names resolve to the new IPv4 address, look for stale AAAA records, and refresh the subscription in your client. Profiles that use the old IP directly may need a new address. In VPM, check that the required services are running. Open the dashboard in a browser, then test from a device. If the issue persists, keep the source VPS available and [contact support](#support) before shutting it down.
+**Transferred only 3X-UI clients?** Refresh the existing subscription. If the panel domain changed, get a new link from **Clients → Sub links**. Check individual assignments and reconfigure any cascade. [Verify the transfer](transfer.md#verify).
+
+**Restored all VPM apps?** Check that all original names resolve to the new IPv4 address, look for stale AAAA records, and refresh the subscription in your client. Profiles that use the old IP directly may need a new address. In VPM, check that the required services are running. Open the dashboard in a browser, then test from a device. If the issue persists, keep the source VPS available and [contact support](#support) before shutting it down.
 
 ## Get help {#support}
 

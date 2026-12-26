@@ -1,6 +1,6 @@
 ---
 title: "Настройки VPS"
-description: "Инструкция для VPS Premium Manager 2.5."
+description: "Как управлять входящим IPv6, межсетевым экраном, автообновлениями Ubuntu и файлом подкачки в VPM."
 ---
 
 # Настройки VPS {.vpm-guide}

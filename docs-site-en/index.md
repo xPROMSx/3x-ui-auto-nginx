@@ -9,13 +9,11 @@ hide:
 
 <section class="landing-intro" markdown>
 
-<p class="landing-eyebrow">Free · Open source · Your own VPS</p>
+<p class="landing-eyebrow">3X-UI AUTO NGINX · Free and open source</p>
 
-# Your own proxy server, without the complicated setup.
+# Your own proxy on your VPS
 
-**3X-UI AUTO NGINX** helps you deploy your own proxy server, even if you are new to Linux. The installer sets up the 3x-ui panel, Xray, nginx, HTTPS certificates and the main connection options. It also helps secure your VPS, configure personal DNS and protect your settings.
-
-**You stay in control of your server.** We automate the setup that would otherwise take hours of configuration and searching for instructions.
+Get a web panel, Xray, Nginx, and HTTPS in one installation. Choose REALITY, XHTTP, or Hysteria2 and share a subscription link with each user.
 
 [Install on a new VPS](start.md){ .md-button .md-button--primary }
 [Update the project](guides/update.md){ .md-button }
@@ -35,7 +33,7 @@ hide:
   <div class="landing-hub-items" markdown="span">
     <a class="landing-hub-card landing-hub-card--premium" href="premium/">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span>
-      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>3X-UI, Xray, Telegram Proxy and AdGuard Home in one menu.</small><small>Explore VPM →</small></span>
+      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>Move clients to Premium and keep subscription links with the same panel domain.</small><small>Compare and try the demo →</small></span>
     </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
       <span class="landing-hub-mark" aria-hidden="true">TG</span>
@@ -57,9 +55,7 @@ hide:
 
 </div>
 
-## What's already taken care of {#capabilities}
-
-You do not need to work out how to integrate the panel, connections, certificates, backups and system security on your own. The project handles these tasks together, and each feature comes with an explanation of what it does.
+## What you can do with AUTO NGINX {#capabilities}
 
 <div class="grid cards landing-capabilities" markdown>
 
@@ -128,10 +124,11 @@ Both projects are free. [Compare their features and choose the right one for you
 <section class="vpm-feature" id="premium-manager">
   <div>
     <strong class="vpm-wordmark">VPS PREMIUM MANAGER</strong>
-    <h2>All your apps in one menu</h2>
-    <p>Install what you need today and add more services without reinstalling Ubuntu.</p>
-    <p>Your subscription includes updates, original guides and support in a private Telegram group.</p>
+    <h2>Move to Premium with your clients</h2>
+    <p>Use your AUTO NGINX backup when installing 3X-UI in VPM. Keep the panel domain and point it to the new VPS. Users just refresh their subscriptions.</p>
+    <p>Run XRAY on the exit server without a second panel. Update components separately and back up all your VPM apps together.</p>
     <a href="premium/" class="vpm-action">Explore Premium →</a>
+    <a href="premium/guide/transfer.md" class="vpm-move">Transfer guide →</a>
     <a class="vpm-test-mini" href="https://t.me/VPManagerApp">
       <span><strong>Check a new VPS for connection blocks</strong><small>Test your proxy connection for free before installation.</small></span>
       <b>Test VPS ↗</b>
@@ -139,6 +136,10 @@ Both projects are free. [Compare their features and choose the right one for you
   </div>
   <div class="vpm-sample">
     <div><b>› vpm</b><span>Choose a section</span></div>
+    <details name="vpm-tour">
+      <summary>Cascades</summary>
+      <p>Change exit servers for everyone without changing individual device settings.</p>
+    </details>
     <details name="vpm-tour" open>
       <summary>Apps</summary>
       <p>Choose 3X-UI or XRAY. Add Telegram Proxy and AdGuard Home in either order.</p>
@@ -205,15 +206,11 @@ For your devices, we configure **DNS-over-HTTPS (DoH)** through your server's HT
 
 ## Full Backup and preserving clients {#client-transfer}
 
-<small class="landing-section-note">Backup / Restore v3 · Client and subscription transfer since v2.8.0</small>
+**Move the full AUTO NGINX setup.** Restore a Backup v3 archive on a VPS with the same OS version and architecture. Point your domains to the new IP. The backup includes managed settings, clients, and certificates.
 
-**You can restore your entire server on another VPS.** A full backup preserves managed 3x-ui, Xray and nginx data, certificates, connection settings, clients and optional project components, including AdGuard Home and Cascade. If you want to move to another hosting provider or your server fails, get a new VPS with the same OS version and architecture, restore the Backup and point your domains to the new IP. You will get your working proxy stack and its settings back, rather than an empty panel.
+**Keep only the clients.** In a fresh AUTO NGINX installation, choose **Restore clients and subscriptions**. This restores the original RAW and JSON paths. Keep the panel domain and update DNS so users can refresh their existing subscriptions. If you change the panel domain, issue new links.
 
-**What if you want to install a new version of the project from scratch?** In v2.8.0, we added **Restore clients and subscriptions** for this purpose. A fresh installation generates new random subscription paths, but the import operation **fully restores the previous shared RAW and JSON paths from Backup v3**. Clients receive the appropriate connections from the new server while retaining their identifiers and credentials.
-
-**You do not need to issue new subscription links to users:** keep the existing panel domain and point its DNS record to the new VPS. The link path stays the same, and the subscription contains connections from the new installation. If you change the domain itself, users will need a new subscription URL.
-
-Our guide covers **both scenarios** in detail: how to save a full archive and restore the server with another hosting provider, and how to transfer clients into a new installation without replacing its fresh settings.
+For [a move to Premium](premium/guide/transfer.md), select the archive during 3X-UI setup in VPM.
 
 [Full Backup and Restore on another VPS](guides/backup.md){ .md-button }
 [Transfer clients and subscriptions](guides/backup.md#import-clients){ .md-button }

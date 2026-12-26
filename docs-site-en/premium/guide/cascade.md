@@ -1,6 +1,6 @@
 ---
 title: "Cascade across two VPS instances"
-description: "User guide for VPS Premium Manager 2.5."
+description: "Connect two VPS instances with 3X-UI or XRAY, check the route, and change exit servers without editing device profiles."
 ---
 
 # Cascade across two VPS instances {.vpm-guide}

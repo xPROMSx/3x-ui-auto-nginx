@@ -1,32 +1,38 @@
 ---
 title: "VPM guide"
-description: "Step-by-step instructions for VPS Premium Manager 2.5. If this is your first server, start by preparing your VPS and activating VPM. If VPM is already installed, pick what you want to do."
+description: "Install VPM, move from AUTO NGINX, configure apps and cascades, update components, or restore a backup."
 ---
 
 # VPM guide {.vpm-guide}
 
 [Premium overview](../index.md)
 
-Step-by-step instructions for VPS Premium Manager 2.5. If this is your first server, start by preparing your VPS and activating VPM. If VPM is already installed, pick what you want to do.
+## Get started
 
-- [Install VPM for the first time](setup.md#activate)
-- [Test a new VPS before installation (optional)](setup.md#test)
-- [Manage my VPS](setup.md#my-vps)
-- [Install an app](setup.md#choose-apps)
-- [Update my server](updates.md)
-- [Set up a cascade](cascade.md#connect)
-- [Move to a new server](backup.md#migrate)
-- [Fix a problem](troubleshooting.md)
-- [Find a quick answer](faq.md)
+- [Install and activate VPM on a clean VPS](setup.md#activate)
+- [Move clients from 3X-UI AUTO NGINX](transfer.md#auto)
+- [Restore all VPM apps on a new VPS](backup.md#migrate)
+- [Test a new VPS before installing (optional)](setup.md#test)
 
-## Apps
+## Choose your apps
 
-- [3X-UI](3x-ui.md) with a web dashboard, first client, and subscription
-- [XRAY](xray.md) managed from the terminal
-- [Telegram Proxy](telegram.md) for connecting Telegram
-- [AdGuard Home](adguard.md) for filtering DNS queries
+[Check domain requirements](setup.md#choose-apps). Choose 3X-UI or XRAY for your proxy. Telegram Proxy and AdGuard Home also work independently.
 
-Use [VPS settings](settings.md) to check Ubuntu updates, the firewall, and swap. See the [Premium overview and demo](../index.md) to try the main menu before installation.
+- [3X-UI](3x-ui.md#install) for managing users in a web panel
+- [XRAY](xray.md#install) for managing users in the terminal
+- [Telegram Proxy](telegram.md) for a dedicated Telegram connection
+- [AdGuard Home](adguard.md) for DNS filtering
+
+## Manage your server
+
+- [Update VPM or individual components](updates.md)
+- [Connect two servers in a cascade](cascade.md#connect)
+- [Reinstall 3X-UI and keep clients](transfer.md#reinstall)
+- [Create or restore a backup](backup.md)
+- [Configure IPv6, the firewall, and swap](settings.md)
+- [Manage linked servers in VPM Assistant](setup.md#my-vps)
+
+[FAQ](faq.md) · [Troubleshooting](troubleshooting.md) · [Interactive demo](../index.md#demo)
 
 !!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**

@@ -20,6 +20,7 @@ Since v2.8.0, the menu has offered another mode: **restore only clients and subs
 | Install a new project version from scratch while keeping users | **[Fresh installation → Restore clients and subscriptions](#import-clients)** |
 | Update a compatible v3.0.0+ installation without reinstalling | **[Project Update](update.md#why-no-update)** - a Backup is created automatically before changes |
 | Keep a copy in case of failure | **[Create a Backup](#create-backup)** and download the archive from the VPS to your computer |
+| Switch to VPS Premium Manager from AUTO NGINX 3.1.0 or later | [Transfer clients and subscription links during 3X-UI setup in VPM](../premium/guide/transfer.md#auto) |
 
 !!! warning "The archive format and project version are different"
     For full Restore and client transfer, the current manager requires **Backup v3**, created since project v2.4.0. Older formats are not supported. Full Restore returns the archived configuration; it does not update the project. Before any restore, keep a copy of the archive outside the VPS.
