@@ -520,6 +520,13 @@ def failed_boot():
             raise RuntimeError('SQLite recovery failure prevented independent nginx startup')
         time.sleep(0.2)
     verify_recovery_site()
+    held = WORK / 'test-held-before.db'
+    evidence = {path: file_identity(path) for path in (held, JOURNAL, DB, PANEL, XRAY)}
+    view = checks.manager_tty(b'1\n7\n1\n2\n0\n0\n3\n2\n0\n0\n', ROOT / 'failed-boot-view.private.log', 45)
+    for label in (b'[R]', b'/premium/#demo', b'TRANSFER CLIENTS', b'BACKUP LIST'):
+        assert label in view
+    assert b'Type YES' not in view and not (WORK / 'before.db').exists()
+    assert all(file_identity(path) == original for path, original in evidence.items())
     assert checks.run('systemctl', 'show', 'x-ui', '-p', 'MainPID', '-p',
                       'ExecMainStartTimestampMonotonic', '--value').split() == ['0', '0']
     NGX_RECOVERY_SITE.unlink()
@@ -601,10 +608,10 @@ legacy.close_retained(legacy.record())
         partial, = WORK.parent.glob('.closing-*/target.db')
         assert digest(partial) == digest(DB)
         assert digest(WORK/'before.db') == journal['before_sha']
-    cancelled = checks.manager_tty(b'1\nno\n7\n0\n0\n', ROOT / 'cancel-close.private.log', 45)
+    cancelled = checks.manager_tty(b'1\nR\nno\n7\n0\n0\n', ROOT / 'cancel-close.private.log', 45)
     assert b'Type YES' in cancelled and b'/premium/#demo' in cancelled
     assert json.loads(JOURNAL.read_bytes()) == journal and set(WORK.parent.glob('retained-*')) == before
-    output = checks.manager_tty(b'1\nYES\n3\n2\n0\n0\n', ROOT / 'close-retained.private.log', 300)
+    output = checks.manager_tty(b'1\nr\nYES\n3\n2\n0\n0\n', ROOT / 'close-retained.private.log', 300)
     assert b'Failed Update closed.' in output and b'Result: FAILED' in output
     assert b'Result: SUCCESS' not in output
     assert f"Backup before Update: {journal['backup']}".encode() in output

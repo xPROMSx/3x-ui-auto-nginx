@@ -420,66 +420,177 @@ os._exit(0)
         update.subscription_health(operation, dict(settings, subEnable='false'), 'panel.example', 'cert', True)
         self.assertEqual(seen, [])
 
-    def test_manager_dispatches_only_local_recovery_under_lock(self):
+    def manager_fixture(self):
         state = self.root / 'state'
-        journal = state / 'change-domains/journal.json'
-        journal.parent.mkdir(parents=True)
-        driver = self.root / 'local/assets/update/driver.sh'
-        driver.parent.mkdir(parents=True)
-        (state/'update').mkdir()
-        (state/'update/source').symlink_to(self.root/'local')
-        calls = self.root / 'calls'
-        script = self.root / 'manager.sh'
-        script.write_text(INSTALLER.read_text().replace('/var/lib/3x-ui-auto-nginx', str(state)))
-
-        def run(action='manager_menu', answers='', lock=0):
-            return subprocess.run(['bash', '-c', '''
-source "$1"
-acquire_stack_lock() { exec 9>"$CALLS.lock"; return "$LOCK"; }
-prepare_domains_tools() { echo domains; }
-domains_tool() { echo "$1"; }
-prepare_backup_helper() { echo unexpected; exit 99; }
-curl() { echo unexpected; exit 99; }
-"$2" backup
-''', 'fixture', script, action],
-                input=answers, capture_output=True, text=True, timeout=10,
-                env={**os.environ, 'LOCK':str(lock), 'CALLS':str(calls), 'JOURNAL':str(journal)})
-
-        self.assertEqual(run(answers='0\n', lock=75).returncode, 0)
-        journal.write_text('{"phase":"switching"}')
-        self.assertIn('domains\nrecover',run(answers='0\n').stdout)
-        journal.write_text('{"operation":"update","phase":"target_retained"}')
-        result = run(answers='7\n0\n0\n')
-        self.assertIn('/premium/#demo', result.stdout)
-        self.assertEqual(run('backup_action').returncode, 1)
-        self.assertIn(str(state/'update/source/assets/update/driver.sh'), result.stderr)
-        self.assertNotIn('domains', result.stdout)
-        self.assertNotIn('unexpected', result.stdout)
-        self.assertTrue(journal.exists())
-        driver.write_text('''set -eu
+        self.journal = state / 'change-domains/journal.json'
+        self.journal.parent.mkdir(parents=True)
+        self.driver = self.root / 'local/assets/update/driver.sh'
+        self.driver.parent.mkdir(parents=True)
+        (state / 'update').mkdir()
+        (state / 'update/source').symlink_to(self.root / 'local')
+        self.calls = self.root / 'calls'
+        self.lock = self.root / 'lock'
+        self.script = self.root / 'manager.sh'
+        self.script.write_text(INSTALLER.read_text().replace('/var/lib/3x-ui-auto-nginx', str(state))
+                               .replace('/var/backups/x-ui', str(self.root)))
+        self.driver.write_text('''set -eu
 test -e /proc/self/fd/9
+flock -n 9
 echo "$1" >> "$CALLS"
-if [[ ! -f "$CALLS.saved" ]]; then cp "$JOURNAL" "$CALLS.saved"; exit 43; fi
+if [[ $RESULT != 0 ]]; then exit "$RESULT"; fi
 rm "$JOURNAL"
 echo "Result: FAILED"
 ''')
-        for answer in ('', 'no\n7\n0\n0\n', 'yes\n0\n'):
-            result = run(answers=answer)
+
+    def manager(self, answers='', *action, lock=0, result=0, race='', lang='en'):
+        run = subprocess.run(['bash', '-c', '''
+source "$1"
+shift
+UI_LANG=$LANGUAGE
+acquire_stack_lock() {
+    [[ /proc/self/fd/9 -ef $LOCK ]] || exec 9>"$LOCK"
+    flock -n 9 || return 75
+    case $RACE in
+        replace) cp "$JOURNAL" "$JOURNAL.new"; mv "$JOURNAL.new" "$JOURNAL" ;;
+        change) echo '{"operation":"update","phase":"switching","id":2}' > "$JOURNAL" ;;
+        remove) rm "$JOURNAL" ;;
+    esac
+    return "$BUSY"
+}
+prepare_domains_tools() { echo domains; }
+domains_tool() { echo "$1"; }
+select_backup_archive() { archive=fixture; }
+for fn in prepare_backup_helper prepare_cascade_tools check_os pin_project_source curl systemctl telegram_manager_action; do
+    eval "$fn() { echo MUTATED; exit 99; }"
+done
+"$@"
+''', 'fixture', self.script, *(action or ['manager_menu'])],
+            input=answers, capture_output=True, text=True, timeout=10,
+            env={**os.environ, 'LOCK': str(self.lock), 'CALLS': str(self.calls), 'JOURNAL': str(self.journal),
+                 'BUSY': str(lock), 'RESULT': str(result), 'RACE': race, 'LANGUAGE': lang})
+        self.assertNotIn('MUTATED', run.stdout + run.stderr)
+        return run
+
+    def test_pending_update_allows_independent_views_without_lock(self):
+        self.manager_fixture()
+        normal = self.manager('0\n', lock=75)
+        self.assertEqual(normal.returncode, 0)
+        self.assertNotIn('[R]', normal.stdout)
+        self.assertNotIn('Update', normal.stdout)
+        archive = self.root / 'fixture.tar.gz'
+        archive.write_bytes(b'foreign archive')
+        before = self.db.read_bytes()
+        for phase in ('switching', 'target_retained'):
+            for lock, answers in ((0, '0\n'), (75, '7\n1\n2\n0\n0\n3\n2\n0\n0\n')):
+                with self.subTest(phase=phase, lock=lock):
+                    data = json.dumps(dict(operation='update', phase=phase))
+                    self.journal.write_text(data)
+                    result = self.manager(answers, lock=lock)
+                    self.assertEqual(result.returncode, 0)
+                    self.assertIn('[R]', result.stdout)
+                    self.assertNotIn('Type YES', result.stdout)
+                    if lock:
+                        for line in ('/premium/#demo', 'TRANSFER CLIENTS', archive.name):
+                            self.assertIn(line, result.stdout)
+                    self.assertFalse(self.calls.exists() or self.lock.exists())
+                    self.assertEqual(self.journal.read_text(), data)
+                    self.assertEqual(self.db.read_bytes(), before)
+                    self.assertEqual(archive.read_bytes(), b'foreign archive')
+
+    def test_manager_dispatches_only_local_recovery_under_lock(self):
+        self.manager_fixture()
+        self.journal.write_text('{"format":1,"phase":"switching"}')
+        self.assertIn('domains\nrecover', self.manager('0\n').stdout)
+        self.assertEqual(self.manager('0\n', lock=75).returncode, 75)
+        self.lock.unlink()
+        data = '{"operation":"update","phase":"target_retained"}'
+        self.journal.write_text(data)
+        for response in ('', 'no\n7\n0\n0\n', 'yes\n0\n', 'YES \n0\n'):
+            result = self.manager('R\n' + response)
             self.assertEqual(result.returncode, 0)
             self.assertIn('Type YES', result.stdout)
-            self.assertFalse(calls.exists())
-            self.assertTrue(journal.exists())
-        self.assertEqual(run('backup_action').returncode, 1)
-        self.assertEqual(run(answers='YES\n', lock=75).returncode, 75)
-        self.assertFalse(calls.exists())
-        self.assertEqual(run(answers='YES\n').returncode, 43)
-        self.assertEqual(journal.read_bytes(), Path(str(calls)+'.saved').read_bytes())
-        result = run(answers='YES\n0\n')
+            self.assertFalse(self.calls.exists() or self.lock.exists())
+            self.assertEqual(self.journal.read_text(), data)
+        self.assertEqual(self.manager('R\nYES\n0\n', lock=75).returncode, 75)
+        self.assertFalse(self.calls.exists())
+        failure = self.manager('r\nYES\n7\n0\n0\n', result=43)
+        self.assertEqual(failure.returncode, 43)
+        self.assertIn('/premium/#demo', failure.stdout)
+        self.assertEqual(self.journal.read_text(), data)
+        result = self.manager('R\nYES\n0\n')
         self.assertIn('Result: FAILED', result.stdout)
         self.assertNotIn('SUCCESS', result.stdout)
-        self.assertFalse(journal.exists())
-        journal.write_text('{"operation":"update","phase":"switching"}')
-        result = run(answers='0\n')
-        self.assertNotIn('Type YES',result.stdout)
-        self.assertFalse(journal.exists())
-        self.assertEqual(calls.read_text().splitlines(), ['close-retained','close-retained','recover'])
+        self.assertFalse(self.journal.exists())
+        phases = ['prepared', 'draining', 'switching', 'start_intent', 'compare_target',
+                  'rollback', 'old_ready', 'verified', 'committed']
+        for phase in phases:
+            self.journal.write_text(json.dumps(dict(operation='update', phase=phase)))
+            self.assertEqual(self.manager('r\nYES\n0\n').returncode, 0)
+            self.assertFalse(self.journal.exists())
+        self.assertEqual(self.calls.read_text().splitlines(), ['close-retained'] * 2 + ['recover'] * len(phases))
+
+    def test_invalid_update_never_dispatches_rollback_or_domains(self):
+        self.manager_fixture()
+        for data in ['{', '[]', '{}', '{"operation":"update","db":true}',
+                     *(json.dumps(dict(operation='update', phase=p, db=True)) for p in ('', None, 'new', []))]:
+            with self.subTest(data=data):
+                self.journal.write_text(data)
+                result = self.manager('R\n7\n0\n0\n')
+                self.assertIn('/premium/#demo', result.stdout)
+                self.assertNotIn('domains\nrecover', result.stdout)
+                self.assertIn('journal.json', result.stderr)
+                self.assertNotEqual(self.manager('', 'backup_action', 'backup').returncode, 0)
+                self.assertFalse(self.calls.exists())
+                self.assertEqual(self.journal.read_text(), data)
+
+    def test_update_confirmation_expires_on_journal_change(self):
+        self.manager_fixture()
+        for race in ('change', 'replace', 'remove'):
+            with self.subTest(race=race):
+                self.journal.write_text('{"operation":"update","phase":"switching","id":1}')
+                result = self.manager('R\nYES\n0\n', race=race)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('changed', result.stderr)
+                self.assertFalse(self.calls.exists())
+                self.assertEqual(self.journal.exists(), race != 'remove')
+
+    def test_update_blocks_conflicting_actions_without_dispatch(self):
+        self.manager_fixture()
+        data = '{"operation":"update","phase":"switching"}'
+        for action in (['entrypoint', '-install', 'y'], ['entrypoint', '--enable-agh-updates'],
+                       ['change_domains_action'], ['backup_action', 'backup'], ['backup_action', 'backup', 'vpm'],
+                       ['backup_action', 'restore'], ['restore_clients_action'], ['cascade_action', '1'],
+                       ['manager_menu']):
+            with self.subTest(action=action):
+                self.journal.write_text(data)
+                self.assertEqual(self.manager('4\n' if action == ['manager_menu'] else 'Y\n', *action).returncode, 1)
+                self.assertFalse(self.calls.exists())
+                self.assertEqual(self.journal.read_text(), data)
+
+    def test_unavailable_local_update_preserves_recovery_material(self):
+        self.manager_fixture()
+        self.driver.unlink()
+        data = '{"operation":"update","phase":"target_retained"}'
+        self.journal.write_text(data)
+        saved = self.journal.parents[1] / 'update/before.db'
+        saved.write_bytes(self.db.read_bytes())
+        for cause in ('driver', 'dependency', 'unsupported'):
+            if cause == 'dependency':
+                self.driver.write_bytes(subprocess.check_output(
+                    ['git', 'show', 'v3.0.0:assets/update/driver.sh'], cwd=ROOT))
+            if cause == 'unsupported':
+                (self.root / 'local/x-ui-latest.sh').write_bytes(subprocess.check_output(
+                    ['git', 'show', 'v3.0.0:x-ui-latest.sh'], cwd=ROOT))
+            for lang, notice in (('en', 'Keep the journal'), ('ru', 'Сохраните журнал')):
+                with self.subTest(cause=cause, lang=lang):
+                    run = self.manager('R\nYES\n7\n0\n0\n', lang=lang)
+                    self.assertEqual(run.returncode, 2 if cause == 'unsupported' else 1)
+                    self.assertIn('/premium/#demo', run.stdout)
+                    self.assertIn(notice, run.stderr)
+                    if cause == 'driver':
+                        self.assertIn('update/source/assets/update/driver.sh', run.stderr)
+                    if cause == 'unsupported':
+                        self.assertIn('close-retained', run.stderr)
+                    self.assertNotIn('SUCCESS', run.stdout)
+                    self.assertEqual(saved.read_bytes(), self.db.read_bytes())
+                    self.assertEqual(self.journal.read_text(), data)

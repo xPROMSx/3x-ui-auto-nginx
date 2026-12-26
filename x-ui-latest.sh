@@ -4435,53 +4435,98 @@ no_pending_domain_operation() {
           ! -L /var/lib/3x-ui-auto-nginx/change-domains && ! -L /var/lib/3x-ui-auto-nginx ]]
 }
 
-recover_domain_operation() (
-    if no_pending_domain_operation; then return 0; fi
-    local base=/var/lib/3x-ui-auto-nginx phase driver answer color=0 action=recover
-    acquire_stack_lock || exit $?
-    if no_pending_domain_operation; then return 0; fi
-    phase=$(python3 -I -c '
-import json, sys
+# Inspect without taking fd9. Historical Update atomically replaces the journal
+# on every transition. Bind confirmation to that file, including its contents.
+pending_operation() {
+    if no_pending_domain_operation; then echo none; return; fi
+    local base=/var/lib/3x-ui-auto-nginx
+    if [[ -L $base || -L $base/change-domains || -L $base/change-domains/journal.json ||
+          ! -f $base/change-domains/journal.json ]]; then
+        echo invalid
+        return
+    fi
+    python3 -I - "$base/change-domains/journal.json" <<'PY' || echo invalid
+import hashlib, json, os, sys
 try:
-    with open(sys.argv[1]) as file:
-        journal = json.load(file)
-except (OSError, ValueError):
+    with open(sys.argv[1], "rb") as f:
+        stamp = os.fstat(f.fileno())
+        data = f.read()
+    journal = json.loads(data)
+except (OSError, ValueError, RecursionError):
     sys.exit(1)
 if not isinstance(journal, dict):
     sys.exit(1)
+phase = journal.get("phase")
 if journal.get("operation") == "update":
-    print("retained" if journal.get("phase") == "target_retained" else "recover")
-' "$base/change-domains/journal.json") || {
-        msg_err "$(ui_text 'Cannot read recovery journal %s.' 'Не удалось прочитать журнал восстановления %s.' "$base/change-domains/journal.json")" >&2
+    if phase == "target_retained":
+        action = "close-retained"
+    elif phase in ("prepared", "draining", "switching", "start_intent", "compare_target",
+                   "rollback", "old_ready", "verified", "committed"):
+        action = "recover"
+    else:
+        print("unknown")
+        sys.exit()
+    print(action, stamp.st_dev, stamp.st_ino, stamp.st_ctime_ns, hashlib.sha256(data).hexdigest(), sep=":")
+elif "operation" not in journal and journal.get("format") == 1 and phase in ("prepared", "switching", "committed"):
+    print("domains")
+else:
+    sys.exit(1)
+PY
+}
+
+recovery_advice() {
+    ui_text 'Keep the journal and snapshots. Contact support before making changes.\n' 'Сохраните журнал и снимки. Перед изменениями обратитесь за помощью.\n' >&2
+}
+
+recovery_problem() {
+    local journal=/var/lib/3x-ui-auto-nginx/change-domains/journal.json
+    case $1 in
+        unknown) msg_err "$(ui_text 'Unknown or missing Update phase in %s.' 'Неизвестная или отсутствующая фаза Update в %s.' "$journal")" >&2 ;;
+        invalid) msg_err "$(ui_text 'Cannot read recovery journal %s.' 'Не удалось прочитать журнал восстановления %s.' "$journal")" >&2 ;;
+        *) msg_err "$(ui_text 'Finish Update recovery with [R] in the manager first.' 'Сначала завершите восстановление Update через [R] в менеджере.')" >&2; return ;;
+    esac
+    recovery_advice
+}
+
+recover_saved_update() (
+    local expected=$1 action=${1%%:*} color=0 status=0
+    local driver=/var/lib/3x-ui-auto-nginx/update/source/assets/update/driver.sh
+    acquire_stack_lock || exit $?
+    if [[ $(pending_operation) != "$expected" ]]; then
+        msg_err "$(ui_text 'Recovery journal changed. Check the current state before confirming again.' 'Журнал восстановления изменился. Проверьте текущее состояние перед новым подтверждением.')" >&2
         exit 1
-    }
-    if [[ -n $phase ]]; then
-        driver=$base/update/source/assets/update/driver.sh
-        if [[ ! -L $base/update/source || ! -f $driver || ! -r $driver ]]; then
-            msg_err "$(ui_text 'Local Update recovery driver unavailable at %s. Keep the journal and snapshots.' 'Локальный обработчик восстановления Update недоступен по пути %s. Сохраните журнал и снимки.' "$driver")" >&2
-            # Read-only menu entries remain available. Changes repeat this check.
-            [[ ${1:-} == menu ]] && exit 0
-            exit 1
-        fi
-        if [[ $phase == retained ]]; then
-            if [[ ${1:-} != menu ]]; then
-                msg_err "$(ui_text 'Reopen the manager to close the failed Update first.' 'Сначала откройте менеджер заново и закройте неудачный Update.')" >&2
-                exit 1
-            fi
-            ui_wrap '' "$(ui_text 'The failed Update kept the target installation. Closing it briefly stops 3X-UI, saves the current database and binaries and unlocks Backup and Restore.' 'После неудачного Update сохранена целевая установка. При закрытии 3X-UI ненадолго остановится. Менеджер сохранит текущую базу и бинарники и откроет доступ к Backup и Restore.')"
-            ui_note 'Type YES to close the failed Update: ' 'Введите YES, чтобы закрыть неудачный Update: '
-            IFS= read -r answer || exit 0
-            [[ $answer == YES ]] || exit 0
-            action=close-retained
-        fi
-        if msg_color_enabled; then color=1; fi
-        UI_LANG="$UI_LANG" XUI_UPDATE_COLOR=$color bash "$driver" "$action" || exit $?
-        no_pending_domain_operation || {
-            msg_err "$(ui_text 'Update recovery left journal %s in place.' 'После восстановления Update остался журнал %s.' "$base/change-domains/journal.json")" >&2
-            exit 1
-        }
-        exit 0
     fi
+    if [[ ! -L /var/lib/3x-ui-auto-nginx/update/source || ! -f $driver || ! -r $driver ]]; then
+        msg_err "$(ui_text 'Local Update recovery driver unavailable at %s.' 'Локальный обработчик восстановления Update недоступен по пути %s.' "$driver")" >&2
+        status=1
+    else
+        if msg_color_enabled; then color=1; fi
+        UI_LANG="$UI_LANG" XUI_UPDATE_COLOR=$color bash "$driver" "$action" || status=$?
+        if [[ $action == close-retained && $status == 2 ]]; then
+            msg_err "$(ui_text 'The saved driver may not support close-retained (exit 2).' 'Сохранённый обработчик может не поддерживать close-retained (код 2).')" >&2
+        elif (( status )); then
+            msg_err "$(ui_text 'Local Update recovery failed (exit %d). Check the saved driver and its dependencies.' 'Ошибка восстановления Update (код %d). Проверьте сохранённый обработчик и его зависимости.' "$status")" >&2
+        elif ! no_pending_domain_operation; then
+            msg_err "$(ui_text 'Update recovery left journal.json in place.' 'После восстановления Update остался журнал journal.json.')" >&2
+            status=1
+        fi
+    fi
+    if (( status )); then recovery_advice; fi
+    exit "$status"
+)
+
+recover_domain_operation() (
+    if no_pending_domain_operation; then return 0; fi
+    if [[ ${1:-} == menu && $(pending_operation) != domains ]]; then return 0; fi
+    acquire_stack_lock || exit $?
+    local pending
+    pending=$(pending_operation)
+    case $pending in
+        none) return 0 ;;
+        domains) ;;
+        *) [[ ${1:-} != menu ]] || return 0
+           recovery_problem "$pending"; exit 1 ;;
+    esac
     local DOMAINS_STAGE=''
     trap '[[ -z "$DOMAINS_STAGE" ]] || rm -rf -- "$DOMAINS_STAGE"' EXIT
     prepare_domains_tools || { msg_err "$(ui_text 'ROLLBACK_UNVERIFIED: trusted domain recovery helper unavailable. Recovery data retained in /var/lib/3x-ui-auto-nginx/change-domains; no new operation started.' 'ROLLBACK_UNVERIFIED: доверенный компонент восстановления доменов недоступен. Данные восстановления сохранены в /var/lib/3x-ui-auto-nginx/change-domains; новая операция не запущена.')"; exit 1; }
@@ -5405,6 +5450,10 @@ manager_home() {
     vpm_pitch '  [7] ' '    '
     vpm_line '38;5;172' '    VPS PREMIUM MANAGER › Proxy and DNS management · Demo' '    VPS PREMIUM MANAGER › Управление прокси и DNS · Демо'
     printf '\n'
+    case ${1:-none} in
+        recover:*|close-retained:*) ui_text '  [R] Recover interrupted Update\n' '  [R] Восстановление после Update\n' ;;
+        unknown|invalid) recovery_problem "$1" ;;
+    esac
     ui_back "$(ui_text '  [0] Exit' '  [0] Выход')"
     if (( width >= 60 )); then ui_rule; fi
     ui_text '  Select an option: ' '  Выберите пункт: '
@@ -5495,15 +5544,30 @@ vpm_menu() {
 }
 
 manager_menu() {
-    local choice status=0 reported=0 completion vpm_eof=0
+    local choice pending answer recovery_status=0 status=0 reported=0 completion vpm_eof=0
     UI_INTERACTIVE=1
     recover_domain_operation menu || return $?
     while true; do
         reported=0
-        manager_home
-        IFS= read -r choice || return "$status"
+        pending=$(pending_operation)
+        manager_home "$pending"
+        IFS= read -r choice || return "$recovery_status"
         case "$choice" in
-            0) return "$status" ;;
+            0) return "$recovery_status" ;;
+            r|R)
+                case $pending in
+                    close-retained:*)
+                        ui_wrap '' "$(ui_text 'The failed Update kept the target installation. Closing it briefly stops 3X-UI, saves the current database and binaries and unlocks Backup and Restore.' 'После неудачного Update сохранена целевая установка. При закрытии 3X-UI ненадолго остановится. Менеджер сохранит текущую базу и бинарники и откроет доступ к Backup и Restore.')" ;;
+                    recover:*)
+                        ui_wrap '' "$(ui_text 'Recovery may stop services and roll back the database and files.' 'При восстановлении возможны остановка служб и откат базы данных и файлов.')" ;;
+                    *) ui_text 'Invalid selection.\n' 'Неверный выбор.\n'; continue ;;
+                esac
+                ui_note 'Type YES to proceed: ' 'Для продолжения введите YES: '
+                IFS= read -r answer || return "$recovery_status"
+                [[ $answer == YES ]] || continue
+                recovery_status=0
+                recover_saved_update "$pending" || recovery_status=$?
+                continue ;;
             1) run_installation; status=$?; (( status )) || return 0 ;;
             2)
                 # Capture only fd 3. Ordinary output retains its original TTY.
@@ -5519,7 +5583,7 @@ manager_menu() {
                     ui_text '\n  1. Create backup\n  2. List backups\n  3. Restore backup\n  4. Restore clients and subscriptions\n' '\n  1. Создать резервную копию\n  2. Список резервных копий\n  3. Восстановить резервную копию\n  4. Восстановить клиентов и подписки\n'
                     ui_back "$(ui_text '  0. Back' '  0. Назад')"
                     printf '\n'; ui_prompt
-                    IFS= read -r choice || return "$status"
+                    IFS= read -r choice || return "$recovery_status"
                     reported=0
                     case "$choice" in
                         0) break ;;
@@ -5546,7 +5610,7 @@ manager_menu() {
                 if (( status == 0 )) && [[ $completion == completed ]]; then return 0; fi ;;
             5) cascade_menu; status=$?; reported=1 ;;
             6) server_details_action; continue ;;
-            7) vpm_menu; status=$?; (( vpm_eof == 0 )) || return "$status" ;;
+            7) vpm_menu; status=$?; (( vpm_eof == 0 )) || return "$recovery_status" ;;
             *) ui_text 'Invalid selection.\n' 'Неверный выбор.\n'; continue ;;
         esac
         if (( status )); then
