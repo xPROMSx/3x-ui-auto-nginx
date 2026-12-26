@@ -13,7 +13,7 @@ hide:
 [Обновить проект](update.md){ .md-button }
 [Создать или восстановить копию](backup.md){ .md-button }
 
-<a class="vpm-guide" href="../premium/guide/transfer/">
+<a class="vpm-guide" href="../premium/guide/transfer.md">
   <i aria-hidden="true">:lucide-crown:</i>
   <strong>Переход с AUTO NGINX на VPM</strong>
   <span>Как перенести клиентов с версии 3.1.0 или новее и сохранить ссылки на подписки.</span>

@@ -13,7 +13,7 @@ hide:
 [Update the project](update.md){ .md-button }
 [Back up or restore](backup.md){ .md-button }
 
-<a class="vpm-guide" href="../premium/guide/transfer/">
+<a class="vpm-guide" href="../premium/guide/transfer.md">
   <i aria-hidden="true">:lucide-crown:</i>
   <strong>Move from AUTO NGINX to VPM</strong>
   <span>Transfer clients from version 3.1.0 or later and keep their subscription links.</span>
