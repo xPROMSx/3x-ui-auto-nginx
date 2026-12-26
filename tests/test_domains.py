@@ -150,7 +150,7 @@ class DomainFixture:
         shared.write_text(text)
         marker_path.write_text(json.dumps(marker))
 
-    def cdn(self, legacy=False):
+    def cdn(self, legacy=False, **host_fields):
         cdn=helper('xhttp-cdn'); path='/Independent12345/cookie'; port=12345
         with self.operation.connection(False) as db:
             row=dict(db.execute("SELECT * FROM inbounds WHERE id=?",(self.operation.discover()['inbound_roles']['xhttp'],)).fetchone())
@@ -160,6 +160,9 @@ class DomainFixture:
             db.execute('INSERT INTO inbounds ('+','.join(row)+') VALUES ('+','.join('?' for _ in row)+')',tuple(row.values()))
             host=dict(db.execute("SELECT * FROM hosts WHERE remark='xhttp'").fetchone())
             host.update(id=99,inbound_id=99,group_id='cdnfixture123456',remark='xhttp CDN',sni=self.panel,alpn='[]')
+            if 'snis' in host and not legacy:
+                host['snis'] = json.dumps([self.panel])
+            host.update(host_fields)
             db.execute('INSERT INTO hosts ('+','.join(host)+') VALUES ('+','.join('?' for _ in host)+')',tuple(host.values()))
         snippet=cdn.nginx(port,path)
         if legacy:snippet=snippet.replace('    access_log off;\n','')
@@ -246,9 +249,9 @@ class DomainFixture:
         vision = helper('vision'); domain = 'vision.example'; self.cert(domain)
         row = vision.inbound(domain, 14500, 14501, '/etc/letsencrypt/live/'+domain+'/fullchain.pem', '/etc/letsencrypt/live/'+domain+'/privkey.pem')
         with sqlite3.connect(self.p(self.module.DB)) as db:
-            db.execute('INSERT INTO inbounds(id,protocol,listen,port,settings,stream_settings,enable,node_id) VALUES(99,?,?,?,?,?,?,0)',
+            db.execute('INSERT INTO inbounds(id,protocol,listen,port,settings,stream_settings,enable,node_id) VALUES(98,?,?,?,?,?,?,0)',
                        (row['protocol'],row['listen'],row['port'],json.dumps(row['settings']),json.dumps(row['streamSettings']),1))
-            db.execute("INSERT INTO hosts(id,inbound_id,group_id,address,port,security,sni) VALUES(99,99,'vision-group',?,443,'same',?)", (domain,domain))
+            db.execute("INSERT INTO hosts(id,inbound_id,group_id,address,port,security,sni) VALUES(98,98,'vision-group',?,443,'same',?)", (domain,domain))
             db.execute("INSERT INTO inbounds(id,protocol,listen,port,settings,stream_settings,enable,node_id,share_addr_strategy,share_addr) VALUES(100,'amneziawg','0.0.0.0',8443,'{}','',1,0,'custom',?)", (self.panel,))
         self.write(self.module.STREAM, vision.stream_config(self.p(self.module.STREAM).read_text(),domain,14500))
         self.write('/etc/nginx/sites-available/vision.conf', vision.fallback_config(domain,14501))
@@ -396,11 +399,11 @@ class Domains(unittest.TestCase):
             f.change('new.example')
         self.assertFalse(any(args[:3] == ['bash','fixture-backup','backup'] for _,args in f.calls))
         with op.connection(False) as db:
-            db.execute('UPDATE inbounds SET enable=0 WHERE id=99')
+            db.execute('UPDATE inbounds SET enable=0 WHERE id=98')
         f.change('new.example')
         context = op.discover()
         self.assertEqual(context['domains']['panel'], 'new.example')
-        self.assertEqual(context['rows'][99]['enable'], 0)
+        self.assertEqual(context['rows'][98]['enable'], 0)
         f.p('/etc/nginx/sites-available/vision.conf').write_text('invalid')
         with self.assertRaisesRegex(f.module.Refusal, 'Vision artifacts'):
             f.change('next.example')
@@ -1037,25 +1040,219 @@ class Domains(unittest.TestCase):
                                      for _, args in f.calls))
                 self.assertFalse(f.p(f.module.STATE+'/journal.json').exists())
 
+    def test_cdn_managed_single_sni(self):
+        f = self.fixture()
+        f.cdn()
+        context = f.operation.discover()
+        initial, = context['cdn_hosts']
+        inbound = context['rows'][context['inbound_roles']['xhttp_cdn']]
+        self.assertEqual(inbound['enable'], 0)
+        self.assertEqual(int(initial['is_disabled']), 0)
+        self.assertEqual(initial, context['manifest']['xhttp_cdn']['host'])
+        self.assertEqual((initial['address'], initial['sni'], json.loads(initial['snis'])),
+                         (f.panel, f.panel, [f.panel]))
+        for panel, reality in (('second.example', None), ('third.example', None),
+                               ('fourth.example', 'next-cover.example')):
+            f.change(panel, reality)
+            context = f.operation.discover()
+            actual, = context['cdn_hosts']
+            saved = context['manifest']['xhttp_cdn']['host']
+            self.assertEqual(context['rows'][inbound['id']], inbound)
+            self.assertEqual(actual, saved)
+            self.assertEqual((actual['address'], actual['sni']), (panel, panel))
+            self.assertEqual((json.loads(actual['snis']), json.loads(saved['snis'])), ([panel], [panel]))
+            self.assertEqual(actual, dict(initial, address=panel, sni=panel, snis=json.dumps([panel])))
+
+    def test_cdn_edits_while_switch_is_pending(self):
+        for moment, field in (('after-backup', 'snis'), ('after-plan', 'remark'), ('after-plan', 'snis')):
+            with self.subTest(moment=moment, field=field):
+                f = self.fixture()
+                f.cdn()
+                op = f.operation
+                saved = op.discover()['manifest']['xhttp_cdn']['host']
+                value = json.dumps([f.panel, 'extra.example']) if field == 'snis' else 'edited'
+                expected = {**saved, field: value}
+                edited = []
+                original = op.https_checks
+                candidate = op.candidate_nginx
+
+                def edit():
+                    with op.connection(False) as db:
+                        db.execute('UPDATE hosts SET '+field+'=? WHERE id=?', (value, saved['id']))
+                    edited.append(True)
+
+                def https(context):
+                    original(context)
+                    if moment == 'after-backup' and op.stage == 'checking stack after Backup':
+                        edit()
+
+                def validate(record):
+                    candidate(record)
+                    if moment == 'after-plan' and op.stage == 'validating complete candidate nginx':
+                        edit()
+
+                with patch.object(op, 'https_checks', https), patch.object(op, 'candidate_nginx', validate):
+                    f.change('second.example')
+                self.assertEqual(edited, [True])
+                current = op.discover()
+                self.assertEqual(current['domains']['panel'], 'second.example')
+                self.assertEqual(current['cdn_hosts'], [expected])
+                self.assertEqual(current['manifest']['xhttp_cdn']['host'], saved)
+                self.assertFalse(f.p(f.module.STATE+'/journal.json').exists())
+
+    def test_cdn_journal_failure_preserves_original_stack(self):
+        f = self.fixture()
+        f.cdn()
+        before, services = f.state(), f.services.copy()
+        manifest = f.p(f.module.MANIFEST).read_bytes()
+        write = f.operation.journal
+
+        def fail_cdn_journal(record):
+            if record['phase'] == 'switching' and any(i['column'] == 'snis' for i in record['database']):
+                raise OSError('fixture CDN journal failure')
+            write(record)
+
+        with patch.object(f.operation, 'journal', fail_cdn_journal), self.assertRaisesRegex(OSError, 'fixture CDN journal failure'):
+            f.change('second.example')
+        self.assertEqual(f.state(), before)
+        self.assertEqual(f.services, services)
+        self.assertEqual(f.p(f.module.MANIFEST).read_bytes(), manifest)
+        self.assertFalse(f.p(f.module.STATE+'/journal.json').exists())
+
+    def test_cdn_maximum_switch_and_recovery(self):
+        f = self.fixture(optional=True)
+        f.cdn(id=101)
+        with f.operation.connection(False) as db:
+            db.execute("UPDATE settings SET value=? WHERE key IN ('webDomain','subDomain')", (f.panel,))
+        before = f.state()
+        services = f.services.copy()
+        manifest = f.p(f.module.MANIFEST)
+        original = manifest.read_bytes()
+        journal = f.p(f.module.STATE+'/journal.json')
+        panel, reality = 'second.example', 'second-cover.example'
+        f.fault = 'switching:nginx:-t'
+        with patch.object(f.operation, 'recover', side_effect=RuntimeError('interrupted recovery')), self.assertRaises(f.module.Refusal):
+            f.change(panel, reality)
+        self.assertTrue(f.fault_used)
+        record = json.loads(journal.read_text())
+        self.assertEqual(record['phase'], 'switching')
+        self.assertEqual(len(record['database']), 21)
+        self.assertEqual(manifest.read_bytes(), original)
+        with f.operation.connection(True) as db:
+            host = db.execute('SELECT address,sni,snis FROM hosts WHERE id=101').fetchone()
+            self.assertEqual(tuple(host), (panel, panel, json.dumps([panel])))
+
+        switched = f.state()
+        f.operation.journal(dict(record, database=record['database'] + [record['database'][0]]))
+        with self.assertRaisesRegex(f.module.Refusal, 'bounded SQLite recovery list'):
+            f.operation.recover()
+        self.assertEqual(f.state(), switched)
+        self.assertTrue(journal.exists())
+        f.operation.journal(record)
+        self.assertTrue(f.operation.recover())
+        self.assertFalse(f.operation.recover())
+        self.assertEqual(f.state(), before)
+        self.assertEqual(f.services, services)
+        self.assertEqual(manifest.read_bytes(), original)
+        f.change(panel, reality)
+        context = f.operation.discover()
+        self.assertEqual(context['cdn_hosts'], [context['manifest']['xhttp_cdn']['host']])
+        self.assertEqual(json.loads(context['cdn_hosts'][0]['snis']), [panel])
+
+    def test_cdn_recovery_preserves_independent_sni_list(self):
+        f = self.fixture()
+        f.cdn()
+        journal = f.p(f.module.STATE+'/journal.json')
+        f.fault = 'switching:nginx:-t'
+        with patch.object(f.operation, 'recover', side_effect=RuntimeError('interrupted recovery')), self.assertRaises(f.module.Refusal):
+            f.change('second.example')
+        self.assertTrue(f.fault_used)
+        pending = journal.read_bytes()
+        with f.operation.connection(False) as db:
+            db.execute('UPDATE hosts SET snis=? WHERE id=99', (json.dumps(['custom.example']),))
+        changed = f.state()
+        with self.assertRaisesRegex(f.module.Refusal, 'SQLite changed independently'):
+            f.operation.recover()
+        self.assertEqual(f.state(), changed)
+        self.assertEqual(journal.read_bytes(), pending)
+
+    def test_cdn_reality_only_and_legacy_sni_storage(self):
+        for value in ('absent', None, '', '[]', '[ ]', 'single'):
+            with self.subTest(value=value):
+                f = self.fixture()
+                if value == 'absent':
+                    with f.operation.connection(False) as db:
+                        db.execute('ALTER TABLE hosts DROP COLUMN snis')
+                    f.cdn()
+                elif value == 'single':
+                    f.cdn(snis=json.dumps([f.panel], indent=2))
+                else:
+                    f.cdn(snis=value)
+                context = f.operation.discover()
+                initial, = context['cdn_hosts']
+                self.assertEqual(initial, context['manifest']['xhttp_cdn']['host'])
+                f.change(reality='second-cover.example')
+                context = f.operation.discover()
+                self.assertEqual(context['cdn_hosts'], [initial])
+                self.assertEqual(context['manifest']['xhttp_cdn']['host'], initial)
+                panel = 'second.example'
+                f.change(panel)
+                expected = dict(initial, address=panel, sni=panel)
+                if value == 'single':
+                    expected['snis'] = json.dumps([panel])
+                context = f.operation.discover()
+                self.assertEqual(context['cdn_hosts'], [expected])
+                self.assertEqual(context['manifest']['xhttp_cdn']['host'], expected)
+
+    def test_cdn_divergent_snapshot_is_not_repaired(self):
+        for fields in (dict(snis='["earlier.example"]'), dict(snis='["deploy.example","extra.example"]'),
+                       dict(sni='custom.example'), dict(address='edge.example'), dict(snis='invalid')):
+            with self.subTest(fields=fields):
+                f = self.fixture()
+                f.cdn(**fields)
+                initial, = f.operation.discover()['cdn_hosts']
+                f.change('second.example')
+                context = f.operation.discover()
+                self.assertEqual(context['cdn_hosts'], [initial])
+                self.assertEqual(context['manifest']['xhttp_cdn']['host'], initial)
+
     def test_cdn_initial_host_updates_but_custom_and_additional_hosts_are_preserved(self):
-        for custom in (False, True):
+        for custom in ('', 'multiple fields', 'remark', 'single SNI', 'multiple SNIs'):
             with self.subTest(custom=custom):
                 f=self.fixture();f.cdn()
+                saved = f.operation.discover()['manifest']['xhttp_cdn']['host']
                 with f.operation.connection(False) as db:
-                    if custom:
+                    if custom == 'multiple fields':
                         db.execute("UPDATE hosts SET address='edge.example',sni='custom.example',host_header='origin.example',fingerprint='chrome' WHERE id=99")
+                    elif custom == 'remark':
+                        db.execute("UPDATE hosts SET remark='custom' WHERE id=99")
+                    elif custom in ('single SNI', 'multiple SNIs'):
+                        names = ['custom.example'] if custom == 'single SNI' else [f.panel, 'custom.example']
+                        db.execute('UPDATE hosts SET snis=? WHERE id=99', (json.dumps(names),))
                     row=dict(db.execute('SELECT * FROM hosts WHERE id=99').fetchone())
-                    extra={**row,'id':100,'group_id':'extracdn12345678','address':f.panel,'sni':'extra.example'}
+                    extra = dict(saved, id=100, group_id='extracdn12345678')
+                    if custom == 'multiple fields':
+                        extra['sni'] = 'extra.example'
                     db.execute('INSERT INTO hosts ('+','.join(extra)+') VALUES ('+','.join('?' for _ in extra)+')',tuple(extra.values()))
+                    db.execute("INSERT INTO client_inbounds VALUES(77,99,'preserve-flow')")
+                    bindings = [saved['id'], extra['id']]
+                    db.execute('UPDATE clients SET client_host_rule_ids=? WHERE id=77', (json.dumps(bindings),))
                 before=f.state()
                 route=f.p('/etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf').read_bytes()
                 for panel in ('second.example','third.example'):
                     f.change(panel)
                     with f.operation.connection(True) as db:
                         actual=dict(db.execute('SELECT * FROM hosts WHERE id=99').fetchone())
-                        self.assertEqual(actual,row if custom else {**row,'address':panel,'sni':panel})
+                        expected = dict(saved, address=panel, sni=panel, snis=json.dumps([panel]))
+                        self.assertEqual(actual, row if custom else expected)
                         self.assertEqual(dict(db.execute('SELECT * FROM hosts WHERE id=100').fetchone()),extra)
+                        ids = json.loads(db.execute('SELECT client_host_rule_ids FROM clients WHERE id=77').fetchone()[0])
+                        self.assertEqual(ids, bindings)
+                        self.assertEqual([r[0] for r in db.execute(
+                            'SELECT id FROM hosts WHERE inbound_id=99 AND id IN (?,?) ORDER BY id', ids)], sorted(ids))
                         self.assertEqual(db.execute('SELECT enable FROM inbounds WHERE id=99').fetchone()[0],0)
+                    marker = json.loads(f.p(f.module.MANIFEST).read_text())
+                    self.assertEqual(marker['xhttp_cdn']['host'], saved if custom else expected)
                     self.assertEqual(f.p('/etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf').read_bytes(),route)
                 after=f.state()
                 for table in ('clients','client_inbounds','users','client_traffics'):

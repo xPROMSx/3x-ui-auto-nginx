@@ -35,6 +35,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
 DB = '/etc/x-ui/x-ui.db'
+MAX_DB_EDITS = 21
 SANDBOX = '/etc/systemd/system/x-ui.service.d/10-xui-sandbox.conf'
 MANIFEST = '/etc/x-ui/auto-nginx-managed.json'
 STATE = '/var/lib/3x-ui-auto-nginx/change-domains'
@@ -258,6 +259,40 @@ def database_context(db, panel, reality, manifest=None):
                 rows={r['id']: r for r in rows}, streams=streams)
 
 
+def plan_cdn_host(db, record):
+    """Finalize only the untouched CDN Host under the existing SQLite write transaction."""
+    iid = record.get('old', {}).get('inbound_roles', {}).get('xhttp_cdn')
+    if iid is None:
+        return False
+    old, panel = (record[key]['domains']['panel'] for key in ('old', 'new'))
+    if panel == old:
+        return False
+    entry = single([item for item in record['files'] if item['path'] == MANIFEST], 'Missing managed manifest.')
+    marker = json.loads(base64.b64decode(entry['after']['data']))
+    host = marker['xhttp_cdn']['host']
+    rows = db.execute('SELECT * FROM hosts WHERE inbound_id=?', (iid,))
+    if not any(dict(row) == host for row in rows):
+        return False
+    if host['address'] != old or host['sni'] != old:
+        return False
+    changes = dict(address=panel, sni=panel)
+    if host.get('snis') not in (None, ''):
+        try:
+            names = json.loads(host['snis'])
+        except (TypeError, ValueError):
+            return False
+        if names == [old]:
+            changes['snis'] = json.dumps([panel])
+        elif names != []:
+            return False
+    for key, value in changes.items():
+        record['database'].append(dict(table='hosts', identity=host['id'], column=key,
+                                       before=host[key], after=value, paths=None))
+    host.update(changes)
+    entry['after']['data'] = base64.b64encode((json.dumps(marker, ensure_ascii=True)+'\n').encode()).decode()
+    return True
+
+
 def database_edits(db, context, panel, reality):
     """Build a finite list of compare-and-set UPDATEs; never create/delete rows."""
     old = context['domains']; edits = []
@@ -300,12 +335,6 @@ def database_edits(db, context, panel, reality):
             section, field = path[2:].split('.')
             require(stream.get(section, {}).get(field) == old['panel'], 'Custom WS/gRPC domain override prevents a safe switch.')
             add('inbounds', iid, 'stream_settings', None, [(path, panel)])
-        cdn = (context.get('manifest') or {}).get('xhttp_cdn')
-        if cdn and cdn['host'] in context['cdn_hosts']:
-            # Only the exact initial Host is managed. Any user edit preserves it
-            # in full; all additional Hosts are left untouched as well.
-            add('hosts', cdn['host']['id'], 'address', panel)
-            add('hosts', cdn['host']['id'], 'sni', panel)
         if not context['hysteria_cover']:
             add('inbounds', context['inbound_roles']['hysteria2'], 'stream_settings', None,
                 [('$.tlsSettings.serverName', panel), ('$.tlsSettings.certificates[0].certificateFile', '/root/cert/'+panel+'/fullchain.pem'),
@@ -974,9 +1003,6 @@ class Operation:
         marker = copy.deepcopy(context['manifest']) if context['manifest'] else dict(format=1, layout='nginx-stream-v1',
                    installed_by='legacy-v2.1.7-layout', source_ref=source, inbound_roles=context['inbound_roles'], features=context['features'])
         marker['domains'] = dict(panel=panel, reality=reality, vision=old['vision'])
-        cdn = marker.get('xhttp_cdn')
-        if cdn and panel != old['panel'] and cdn['host'] in context['cdn_hosts']:
-            cdn['host'].update(address=panel, sni=panel)
         marker['domain_change_source'] = source
         history = marker.setdefault('retained_domains', {})
         for name in (old['panel'], old['reality']):
@@ -1094,7 +1120,7 @@ class Operation:
         return left == right
 
     def database_current(self, db, item):
-        allowed = {'settings': {'value'}, 'inbounds': {'stream_settings', 'share_addr'}, 'hosts': {'address', 'sni'}}
+        allowed = {'settings': {'value'}, 'inbounds': {'stream_settings', 'share_addr'}, 'hosts': {'address', 'sni', 'snis'}}
         require(item.get('table') in allowed and item.get('column') in allowed[item['table']], 'Invalid SQLite recovery record.')
         key = 'key' if item['table'] == 'settings' else 'id'
         if key == 'key':
@@ -1111,6 +1137,11 @@ class Operation:
             require(db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0] == 0, 'SQLite WAL is busy; no database replacement was attempted.')
             db.execute('BEGIN IMMEDIATE')
             try:
+                # The panel can edit any Host field up to the switch. Leave the CDN Host
+                # out of the journal until its full row is checked under BEGIN IMMEDIATE.
+                if forward and plan_cdn_host(db, record):
+                    require(len(record['database']) <= MAX_DB_EDITS, 'Invalid bounded SQLite recovery list.')
+                    self.journal(record)
                 for item in record['database']:
                     current = self.database_current(db, item)
                     target, previous = (item['after'], item['before']) if forward else (item['before'], item['after'])
@@ -1178,7 +1209,7 @@ class Operation:
             require(any(self.same(current, choice) for choice in choices), 'Managed file changed independently; recovery material retained.')
         with self.connection(True) as db:
             validate_schema(db)
-            require(len(record['database']) <= 20, 'Invalid bounded SQLite recovery list.')
+            require(len(record['database']) <= MAX_DB_EDITS, 'Invalid bounded SQLite recovery list.')
             for item in record['database']:
                 current = self.database_current(db, item)
                 choices = [item['before']] if record['phase'] == 'prepared' else [item['before'], item['after']]
