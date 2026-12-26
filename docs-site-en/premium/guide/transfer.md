@@ -3,7 +3,7 @@ title: "Transfer clients from 3X-UI AUTO NGINX to VPM"
 description: "Check a Backup v3 archive, move your 3X-UI clients to VPM, and keep subscription links. Includes steps for reinstalling the panel in Premium."
 ---
 
-# Transfer 3X-UI clients to VPM {.vpm-guide}
+# Move your clients to VPM {.vpm-guide}
 
 [VPM guide](index.md) · [Premium overview](../index.md)
 

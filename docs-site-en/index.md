@@ -9,15 +9,15 @@ hide:
 
 <section class="landing-intro" markdown>
 
-<p class="landing-eyebrow">3X-UI AUTO NGINX · Free and open source</p>
+<p class="landing-eyebrow">3X-UI AUTO NGINX · Open source</p>
 
 # Your own proxy on your VPS
 
-Get a web panel, Xray, Nginx, and HTTPS in one installation. Choose REALITY, XHTTP, or Hysteria2 and share a subscription link with each user.
+The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your connections and share a subscription link with each user.
 
-[Install on a new VPS](start.md){ .md-button .md-button--primary }
-[Update the project](guides/update.md){ .md-button }
-[All guides](guides/index.md){ .md-button }
+[Install](start.md){ .md-button .md-button--primary }
+[Update](guides/update.md){ .md-button }
+[Guides](guides/index.md){ .md-button }
 
 <p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS and Debian 13 · One domain is enough.</p>
 
@@ -27,7 +27,6 @@ Get a web panel, Xray, Nginx, and HTTPS in one installation. Choose REALITY, XHT
 
 <aside markdown class="landing-hub" aria-label="Community, hosting and support">
   <div class="landing-hub-heading">
-    <span class="landing-eyebrow">Around the project</span>
     <strong>Community and useful links</strong>
   </div>
   <div class="landing-hub-items" markdown="span">

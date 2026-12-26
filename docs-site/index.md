@@ -9,15 +9,15 @@ hide:
 
 <section class="landing-intro" markdown>
 
-<p class="landing-eyebrow">3X-UI AUTO NGINX · Бесплатно · Открытый код</p>
+<p class="landing-eyebrow">3X-UI AUTO NGINX · Открытый код</p>
 
 # Свой прокси на VPS
 
-За одну установку ты получишь веб-панель 3x-ui, Xray, Nginx и HTTPS. Выбери REALITY, XHTTP или Hysteria2 и выдай каждому пользователю свою ссылку на подписку.
+Бесплатный установщик настроит панель 3x-ui, Xray, Nginx и HTTPS. Выбери подключения и выдай каждому пользователю свою ссылку на подписку.
 
-[Установить на новый VPS](start.md){ .md-button .md-button--primary }
-[Обновить проект](guides/update.md){ .md-button }
-[Все инструкции](guides/index.md){ .md-button }
+[Установить](start.md){ .md-button .md-button--primary }
+[Обновить](guides/update.md){ .md-button }
+[Инструкции](guides/index.md){ .md-button }
 
 <p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS и Debian 13 · Одного домена достаточно.</p>
 
@@ -27,7 +27,6 @@ hide:
 
 <aside markdown class="landing-hub" aria-label="Сообщество, хостинг и поддержка">
   <div class="landing-hub-heading">
-    <span class="landing-eyebrow">Рядом с проектом</span>
     <strong>Сообщество и полезные ссылки</strong>
   </div>
   <div class="landing-hub-items" markdown="span">

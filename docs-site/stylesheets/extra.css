@@ -65,7 +65,13 @@ body:has(.landing-hero) .md-grid { max-width: 77rem; }
   max-width: 57ch;
   line-height: 1.65;
 }
-.md-typeset .landing-intro .md-button { margin: .3rem .45rem .25rem 0; }
+.md-typeset .landing-intro p:has(> .md-button) { display:flex; flex-wrap:wrap; gap:.45rem; max-width:none }
+.md-typeset .landing-intro p > .md-button { margin:0; padding:.55em 1.25em }
+@media (max-width: 35em) {
+  .md-typeset .landing-intro p > .md-button { flex:auto; padding:.65em .8em; text-align:center; }
+  .md-typeset .landing-intro .md-button--primary { flex-basis:100%; }
+  .md-typeset .landing-intro .landing-eyebrow { letter-spacing:.02em; font-size:.61rem; }
+}
 .md-typeset .landing-intro-foot {
   margin: 1rem 0 0;
   color: var(--md-default-fg-color--light);
@@ -226,6 +232,9 @@ body:has(.landing-hero) .md-grid { max-width: 77rem; }
 
 /* The language control is part of the page, so instant navigation updates it. */
 .language-switch { text-align: right; font-weight: 700; }
+.md-content__inner:has(.landing-hero, .vpm2, h1.vpm-guide) { margin-top:.5rem }
+.md-content__inner:has(.landing-hero, .vpm2, h1.vpm-guide)::before { display:none }
+.md-content__inner:has(.landing-hero, .vpm2, h1.vpm-guide) .language-switch { margin-bottom:.35rem; font-size:.73rem }
 .language-switch a { padding: .35em; }
 
 /* VPS PREMIUM MANAGER */
@@ -504,7 +513,7 @@ body:has(.landing-hero) .md-grid { max-width: 77rem; }
 .md-typeset .vpm2 .hero { isolation:isolate; position:relative; overflow:hidden; border-bottom:1px solid var(--line); background:radial-gradient(ellipse at 80% 60%,#c8903814,transparent 55%) }
 .md-typeset .vpm2 canvas { position:absolute; inset:0; width:100%; height:100%; z-index:-1 }
 .md-typeset .vpm2 .split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5%; align-items:center }
-.md-typeset .vpm2 .hero .wrap { padding:clamp(32px,4vw,64px) 0 }
+.md-typeset .vpm2 .hero .wrap { padding:clamp(26px,3vw,44px) 0 }
 .md-typeset .vpm2 .label { display:flex; align-items:center; gap:11px; color:var(--gold); text-transform:uppercase; letter-spacing:2px; font-weight:650; font-size:12px }
 .md-typeset .vpm2 .crown { width:24px; height:19px; background:currentColor; clip-path:polygon(0 13%,27% 43%,50% 0,73% 43%,100% 13%,88% 79%,12% 79%,12% 89%,88% 89%,88% 100%,12% 100%) }
 .md-typeset .vpm2 .slogan,
@@ -514,12 +523,13 @@ body:has(.landing-hero) .md-grid { max-width: 77rem; }
 .md-typeset .vpm2 .slogan,
 .md-typeset .vpm2 h2,
 .md-typeset .vpm2 h3 { line-height:1.08; letter-spacing:-.048em; font-weight:650 }
-.md-typeset .vpm2 .slogan { font-size:clamp(46px,4.6vw,70px); margin:18px 0 20px }
+.md-typeset .vpm2 .slogan { font-size:clamp(46px,4.4vw,66px); margin:14px 0 16px }
 .md-typeset .vpm2 em { font-style:normal; color:var(--gold) }
 .md-typeset .vpm2 p,
 .md-typeset .vpm2 li { color:var(--muted) }
 .md-typeset .vpm2 .lead { font-size:clamp(17px,1.35vw,20px); max-width:49ch }
-.md-typeset .vpm2 .hero .actions { margin-top:24px; font-size:15px; font-weight:600; gap:16px }
+.md-typeset .vpm2 .hero .lead { max-width:56ch; font-size:clamp(16px,1.25vw,18px) }
+.md-typeset .vpm2 .hero .actions { margin-top:18px; font-size:15px; font-weight:600; gap:16px }
 .md-typeset .vpm2 .term { border:1px solid #ffffff32; background:linear-gradient(125deg,#191a1e,#101115 72%); color:#f3f3f4; border-radius:17px; box-shadow:0 32px 70px #0006,0 0 55px #e6bd7310; overflow:hidden; min-width:0; position:relative }
 .md-typeset .vpm2 .bar { background:#ffffff06; border-bottom:1px solid #ffffff12; height:46px; justify-content:center; font:13px Consolas,monospace; color:#bfc0c6 }
 .md-typeset .vpm2 .bar:before { content:""; position:absolute; left:21px; width:10px; height:10px; border-radius:100%; background:#f07d71; box-shadow:17px 0 #ebc26b,34px 0 #75cc96 }
@@ -697,10 +707,10 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
 .md-typeset .vpm2 .highlights { margin-top:22px; border-block:1px solid var(--line) }
 .md-typeset .vpm2 .highlights a {
   display:flex; align-items:center; justify-content:space-between; gap:14px;
-  padding:13px 0; font-size:17px; font-weight:650; line-height:1.32;
+  padding:11px 0; font-size:17px; font-weight:650; line-height:1.32;
 }
 .md-typeset .vpm2 .highlights a+a { border-top:1px solid var(--line) }
-.md-typeset .vpm2 .highlights small { display:block; margin-top:4px; color:var(--muted); font:400 14px/1.45 "Segoe UI",Arial,sans-serif }
+.md-typeset .vpm2 .highlights small { display:block; margin-top:3px; color:var(--muted); font:400 14px/1.4 "Segoe UI",Arial,sans-serif }
 .md-typeset .vpm2 .highlights a::after { content:"↗"; color:var(--gold); font-size:20px }
 .md-typeset .vpm2 .highlights a[href^="#"]::after { content:"↓" }
 .md-typeset .vpm2 .hero .try { border:1px solid var(--line); border-radius:10px; background:var(--card); padding:13px 18px }
@@ -717,6 +727,13 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
 .md-typeset .vpm2 h2, .md-typeset .vpm2 h3 { text-wrap:balance }
 .md-typeset .vpm2 .hero .fit { width:100%; max-width:610px; justify-self:center }
 .md-typeset .vpm2 #compare .lead { max-width:74ch }
+@media(min-width:1161px) {
+  .md-typeset .vpm2 .hero .wrap { align-items:start }
+  .md-typeset .vpm2 .hero .fit > #demo .screen { font-size:clamp(13px,1vw,15px); line-height:1.48; padding:4% 5%; min-height:31em }
+  .md-typeset .vpm2 .hero .fit > #demo .screen button { min-height:1.9em; line-height:1.65 }
+  .md-typeset .vpm2 .hero .fit > #demo .screen hr { margin:9px 0 }
+  .md-typeset .vpm2 .hero .fit > #demo .bar { height:38px }
+}
 @media(max-width:600px) {
   .md-typeset .vpm2 .highlights a { font-size:16px }
   .md-typeset .vpm2 .jump { gap:4px 14px; font-size:13px }

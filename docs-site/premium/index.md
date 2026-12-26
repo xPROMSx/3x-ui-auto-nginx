@@ -16,15 +16,15 @@ hide:
 <h1 class="label">
 <span class="crown" aria-hidden="true"></span>VPS Premium Manager</h1>
 <div class="slogan">Прокси и DNS<br><em>на одном VPS</em></div>
-<p class="lead">Выбери 3X-UI или XRAY, добавь Telegram Proxy и AdGuard Home. VPM настроит Nginx и HTTPS для всех приложений.</p>
-<div class="highlights">
-<a href="guide/transfer.md"><span>Перенеси клиентов из AUTO NGINX<small>Сохрани домен панели, чтобы оставить прежние ссылки на подписки.</small></span></a>
-<a href="#cascade"><span>Меняй страну выхода для всех<small>Замени выходной VPS в каскаде без перенастройки устройств.</small></span></a>
-<a href="#updates"><span>Обновляй только нужные компоненты<small>Обнови ядро Xray или настройки Nginx, сохранив версию панели.</small></span></a>
-</div>
+<p class="lead">Одно меню для 3X-UI или XRAY, Telegram Proxy и AdGuard Home. VPM сам настроит Nginx и HTTPS.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Оформить подписку ↗</a>
 <button type="button" class="link try" data-demo="0">Открыть демо ↗</button>
+</div>
+<div class="highlights">
+<a href="guide/transfer.md"><span>Перенеси клиентов из AUTO NGINX<small>Сохрани домен панели, и пользователям не придётся менять ссылки.</small></span></a>
+<a href="#cascade"><span>Меняй страну выхода<small>Замени выходной VPS в каскаде сразу для всех устройств.</small></span></a>
+<a href="#updates"><span>Обновляй по частям<small>Установи новое ядро Xray или настройки Nginx отдельно от панели.</small></span></a>
 </div>
 <div class="jump">
 <a href="#apps">Приложения</a>
@@ -137,7 +137,7 @@ hide:
 <div class="vpm-grid block">
 <div class="box wide split">
 <div>
-<h3>Проверь свою комбинацию</h3>
+<h3>Какие приложения совместимы?</h3>
 <p>VPM распределяет порты и настраивает общий NGINX. Telegram Proxy и AdGuard Home работают и по отдельности, и вместе с другими приложениями.</p>
 <p>В 3X-UI уже есть ядро Xray, поэтому на одном VPS нужно выбрать один из этих двух вариантов.</p>
 </div>
@@ -209,7 +209,7 @@ hide:
 <div class="box wide split" id="settings">
 <div>
 <div class="label">Настройки VPS</div>
-<h3>Сервер проще обслуживать</h3>
+<h3>Обновления безопасности</h3>
 <p>Включи автоматические обновления безопасности Ubuntu и стабильной ветки NGINX. Выбери удобное время перезагрузки на случай, если она понадобится системе.</p>
 <p>Обновления приложений останутся под твоим контролем.</p>
 <button type="button" class="link try" data-demo="8">Посмотреть настройки ↗</button>

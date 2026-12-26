@@ -16,15 +16,15 @@ hide:
 <h1 class="label">
 <span class="crown" aria-hidden="true"></span>VPS Premium Manager</h1>
 <div class="slogan">Proxy and DNS<br><em>on one VPS</em></div>
-<p class="lead">Choose 3X-UI or XRAY, then add Telegram Proxy and AdGuard Home. VPM sets up Nginx and HTTPS for your apps.</p>
-<div class="highlights">
-<a href="guide/transfer.md"><span>Bring your AUTO NGINX clients<small>Keep the panel domain to preserve subscription links.</small></span></a>
-<a href="#cascade"><span>Switch exit countries for everyone<small>Replace the exit VPS in a cascade without changing device settings.</small></span></a>
-<a href="#updates"><span>Update individual components<small>Update the Xray core or Nginx settings and keep your panel version.</small></span></a>
-</div>
+<p class="lead">Manage 3X-UI or XRAY, Telegram Proxy, and AdGuard Home in one menu. VPM sets up Nginx and HTTPS.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
 <button type="button" class="link try" data-demo="0">Try the demo ↗</button>
+</div>
+<div class="highlights">
+<a href="guide/transfer.md"><span>Bring your AUTO NGINX clients<small>Keep the panel domain to preserve subscription links.</small></span></a>
+<a href="#cascade"><span>Change your exit country<small>Replace the exit VPS in a cascade without changing device settings.</small></span></a>
+<a href="#updates"><span>Update individual components<small>Update the Xray core or Nginx settings and keep your panel version.</small></span></a>
 </div>
 <div class="jump">
 <a href="#apps">Apps</a>
