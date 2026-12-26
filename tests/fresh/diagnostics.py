@@ -186,6 +186,43 @@ def update_base_failure(output):
     return 'unknown'
 
 
+# The guest and the public report share the same fixed names. The last
+# pattern in each group handles failures with no recognised message.
+EARLY_INSTALL_STAGES = {
+    'stage_base_os': 'Base OS preflight failed',
+    'stage_release': 'Release preflight failed',
+    'stage_ports': 'Internal TCP port probe failed|No free distinct internal TCP port',
+    'stage_cover': 'Cover site preparation failed',
+    'stage_awg': 'AmneziaWG preflight failed',
+    'stage_features': 'Feature preparation stopped',
+    'stage_acme': 'Certbot is required to check|Cannot resolve the ACME account',
+    'stage_cdn': 'XHTTP CDN preflight failed',
+    'stage_os_upgrade': 'OS preparation failed',
+    'stage_dns': 'DNS preparation failed',
+    'stage_cleanup': 'Cannot clean AdGuard Home|Previous deployment cleanup failed',
+    'stage_unknown': '',
+}
+EARLY_INSTALL_ERRORS = {
+    'error_dns': r'Initial libc DNS resolution failed|curl: \([56]\)|Temporary failure resolving',
+    'error_connect': r'curl: \(7\)',
+    'error_tls': r'curl: \((35|60|77)\)',
+    'error_timeout': r'curl: \(28\)|timed out',
+    'error_http_5xx': r'curl: \(22\).*error: 5\d\d\b',
+    'error_http_4xx': r'curl: \(22\).*error: 4\d\d\b',
+    'error_transfer': r'curl: \(\d+\)|Failed to download the 3X-UI release',
+    'error_source': 'Installer differs from selected source revision',
+    'error_backup_helper': 'Backup helper protocol verification failed|Backup tool failed validation|Failed to install the backup tool',
+    'error_archive': 'release checksum verification failed|Invalid 3X-UI release archive',
+    'error_apt': 'APT list refresh failed|Failed to fetch|dpkg: error|no installation candidate',
+    'error_unknown': '',
+}
+
+
+def early_install_flags(log):
+    return {next(name for name, pattern in group.items() if re.search(pattern, log)): True
+            for group in (EARLY_INSTALL_STAGES, EARLY_INSTALL_ERRORS)}
+
+
 VISION_STAGES = {
     'rendering ACME configuration':'rendering_acme',
     'activating ACME configuration':'activating_acme',

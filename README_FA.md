@@ -173,6 +173,8 @@ curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-l
 
 دامنه‌ای را وارد کنید که پنل مدیریت، اشتراک‌ها و سرویس‌های وب اضافی از طریق آن در دسترس خواهند بود.
 
+برای ورود از نشانی کامل HTTPS همراه با مسیر نمایش‌داده‌شده در **6. My server details** استفاده کنید. نشانی اصلی دامنه سایت پوششی را باز می‌کند.
+
 <a id="2--vless-reality-domain"></a>
 <a id="2-️-vless-reality-domain"></a>
 
@@ -218,6 +220,8 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 #### 4.2. 🔗 VLESS XTLS Vision
 
 **XTLS Vision به دامنهٔ سوم و مجزا نیاز دارد** که با دامنه‌های پنل و REALITY متفاوت باشد. رکورد DNS آن باید به IP سرور اشاره کند. گواهی HTTPS و مسیریابی nginx خودکار تنظیم می‌شوند.
+
+اگر Vision را در پنل غیرفعال کنید، سایت آن تا فعال‌سازی دوباره در دسترس نخواهد بود. در نصب‌های جدید سایت REALITY پس از غیرفعال کردن REALITY همچنان در دسترس است.
 
 <a id="5--amnezia-wg"></a>
 
@@ -318,6 +322,8 @@ AdGuard Home از DNS خود سیستم VPS مستقل است. نصب آن DNS �
 <a id="installation-vs-update"></a>
 
 ## 🔄 به‌روزرسانی یا مهاجرت به نسخهٔ تازه
+
+گزینهٔ **7. Update** در مدیر فعلی باقی می‌ماند. نسخهٔ برنامه‌ریزی‌شدهٔ v3.3.0 آخرین نسخه با قابلیت Project Update خواهد بود. پیش از استفاده از به‌روزرسان رسمی 3x-ui یا تغییر نسخهٔ Xray از پنل، یک Backup v3 خارج از VPS ذخیره کنید. سازگاری برای نسخه‌های مشخص با SQLite و مسیرهای استاندارد بررسی می‌شود.
 
 <a id="بهروزرسانی-پروژه"></a>
 <a id="update-in-place"></a>

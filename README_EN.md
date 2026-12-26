@@ -166,6 +166,8 @@ The installer asks seven main questions. The following answers suit most users:
 
 The address of the panel, subscriptions and additional HTTPS services.
 
+Sign in using the full HTTPS URL, including the path shown under **6. My server details**. The domain root opens the cover site.
+
 <a id="2--vless-reality-domain"></a>
 <a id="2-️-vless-reality-domain"></a>
 
@@ -200,6 +202,8 @@ Both are created and enabled together if you select this option.
 #### 4.2. 🔗 VLESS XTLS Vision
 
 Requires a third domain with a DNS record pointing to the VPS. Its certificate and nginx configuration are handled automatically.
+
+Disabling Vision in the panel takes its site offline until you enable Vision again. On new installations the REALITY site stays online when REALITY is disabled.
 
 <a id="5--amnezia-wg"></a>
 
@@ -256,6 +260,8 @@ After installation, store panel credentials, subscriptions and additional servic
 <a id="installation-vs-update"></a>
 
 ## 🔄 Update the project or migrate to a new version
+
+The current manager still includes **7. Update**. The planned v3.3.0 will be the last version with Project Update. Save a Backup v3 off the VPS before using the official 3x-ui updater or switching Xray versions in the panel. Compatibility is verified for specific versions with SQLite and standard paths.
 
 Compatible installations from v3.0.0 onward can be updated on a working VPS. Choose the appropriate method.
 

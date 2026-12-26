@@ -641,6 +641,8 @@ def wait_for_retained_recovery(started):
 
 
 def retained_without_user_write():
+    # Cold boot waits for SSH. The panel may still be starting when we need its API.
+    update_worker().verified_health(json.loads(STATE.read_bytes()), target=True)
     with tempfile.TemporaryDirectory() as tmp:
         template = effective_template(fixture_panel(Path(tmp)))
     template['outbounds'].append({

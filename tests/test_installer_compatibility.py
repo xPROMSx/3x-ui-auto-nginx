@@ -160,6 +160,12 @@ install() { local -a args=(); while (($#)); do case \"$1\" in -o|-g) shift 2;; *
 
 
 class InstallerCompatibility(unittest.TestCase):
+    def test_fresh_final_https_result(self):
+        self.assert_installation_contract({'HTTPS_FAILURE': 'login'}, 1, False, manifest_expected=False)
+        for role in ('panel', 'reality'):
+            with self.subTest(role=role):
+                self.assert_installation_contract({'HTTPS_FAILURE': role}, 1, True)
+
     def test_safe_dot_failure_publishes_full_update_contract(self):
         self.assert_installation_contract({'INSTALL_SECURITY': 'y', 'FIXTURE_DOT': 'failed_rolled_back'}, 1, True)
 
@@ -260,10 +266,11 @@ print(json.dumps(dict(fail2ban=os.environ.get('FIXTURE_FAIL2BAN', 'configured'),
             """.split()
             stubs = '\n'.join(step + '() { :; }' for step in steps)
             stubs += '''
-msg_warn() { :; }
+msg_warn() { echo "$*" >&2; }
 msg_err() { echo "$*" >&2; }
 select_dot() { INSTALL_AGH_DOT=$FIXTURE_AGH_DOT; }
 show_results() { echo "RESULT:$1:$2:$CORE_RESULT"; }
+check_fresh_https() { [[ "${HTTPS_FAILURE:-}" != "$1" ]]; }
 health_checks=0
 check_installation() {
     health_checks=$((health_checks + 1))
@@ -284,13 +291,17 @@ check_installation() {
                 result = subprocess.run(
                     ['bash', '-eu', '-c', script], capture_output=True, text=True, timeout=15,
                     env={**os.environ, 'XUIDB': str(database), 'PANEL_STAGE': str(root), 'domain': panel,
-                         'reality_domain': reality, 'PROJECT_SOURCE_SHA': 'a' * 40, 'INSTALL_SECURITY': 'n',
+                         'reality_domain': reality, 'panel_path': 'panel', 'PROJECT_SOURCE_SHA': 'a' * 40, 'INSTALL_SECURITY': 'n',
                          'INSTALL_AGH': 'n', 'FIXTURE_AGH_DOT': options.get('INSTALL_AGH_DOT', 'n'),
                          **{k: str(v) for k, v in diagnostics.items()}, **options},
                 )
             finally:
                 root.chmod(0o700)
             self.assertEqual(result.returncode, code, result.stderr)
+            if 'HTTPS_FAILURE' in options:
+                self.assertIn('RESULT:1:0:failed_unverified' if options['HTTPS_FAILURE'] == 'login'
+                              else 'RESULT:1:1:configured', result.stdout)
+                self.assertIn('HTTPS', result.stderr)
             manifest = root / 'auto-nginx-managed.json'
             self.assertEqual(manifest.exists(), manifest_expected, result.stderr)
             if options.get('FIXTURE_DOT') != 'failed_unverified':

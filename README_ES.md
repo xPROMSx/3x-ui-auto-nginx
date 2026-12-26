@@ -173,6 +173,8 @@ Hay siete preguntas principales de instalación, algunas con opciones adicionale
 
 Indica el dominio de acceso al panel de administración, las suscripciones y los servicios web adicionales.
 
+Para iniciar sesión, usa la URL HTTPS completa con la ruta que aparece en **6. My server details**. La raíz del dominio muestra el sitio de cobertura.
+
 <a id="2--vless-reality-domain"></a>
 <a id="2-️-vless-reality-domain"></a>
 
@@ -218,6 +220,8 @@ Con `y` se crean las dos conexiones activadas. Con `N` no se crea ninguna.
 #### 4.2. 🔗 VLESS XTLS Vision
 
 **XTLS Vision necesita un tercer dominio**, distinto de los usados para el panel y REALITY. Su registro DNS debe apuntar a la IP del VPS. El certificado HTTPS y el enrutamiento nginx se configuran automáticamente.
+
+Al desactivar Vision en el panel, su sitio deja de estar disponible hasta que vuelvas a activarlo. En instalaciones nuevas, el sitio de REALITY sigue disponible al desactivar REALITY.
 
 <a id="5--amnezia-wg"></a>
 
@@ -318,6 +322,8 @@ Si una actualización del sistema operativo requiere reiniciar, el instalador lo
 <a id="installation-vs-update"></a>
 
 ## 🔄 Actualizar o migrar a una versión nueva
+
+El gestor actual conserva **7. Update**. La próxima versión v3.3.0 será la última con Project Update. Guarda un Backup v3 fuera del VPS antes de usar el actualizador oficial de 3x-ui o de cambiar la versión de Xray en el panel. La compatibilidad se comprueba para versiones concretas con SQLite y las rutas estándar.
 
 <a id="actualizar-el-proyecto"></a>
 <a id="update-in-place"></a>

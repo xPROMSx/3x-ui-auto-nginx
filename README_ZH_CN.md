@@ -173,6 +173,8 @@ curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-l
 
 填写用于访问管理面板、订阅及其他 Web 服务的域名。
 
+登录时请使用 **6. My server details** 中显示的完整 HTTPS 地址，包含路径。直接访问域名根目录会打开伪装网站。
+
 <a id="2--vless-reality-domain"></a>
 <a id="2-️-vless-reality-domain"></a>
 
@@ -218,6 +220,8 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 #### 4.2. 🔗 VLESS XTLS Vision
 
 **XTLS Vision 需要第三个独立域名**，不能与面板或 REALITY 域名相同。其 DNS 记录必须指向 VPS IP；HTTPS 证书与 nginx 路由将自动配置。
+
+在面板中停用 Vision 后，其伪装网站也会暂停服务，重新启用后即可恢复。新安装的系统停用 REALITY 后，其伪装网站仍可访问。
 
 <a id="5--amnezia-wg"></a>
 
@@ -318,6 +322,8 @@ DoT 主要用于 Android 的“私人 DNS”，该设置仅接收主机名。若
 <a id="installation-vs-update"></a>
 
 ## 🔄 更新或迁移到新版本
+
+当前管理器保留 **7. Update**。计划中的 v3.3.0 将是最后一个提供 Project Update 的版本。使用 3x-ui 官方更新程序或在面板中切换 Xray 版本前，请将 Backup v3 备份保存到 VPS 之外。兼容性验证仅涵盖使用 SQLite 和标准路径的特定版本。
 
 <a id="更新项目"></a>
 <a id="update-in-place"></a>

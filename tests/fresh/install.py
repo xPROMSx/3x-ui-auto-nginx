@@ -14,7 +14,7 @@ import tempfile
 import time
 import urllib.request
 
-from diagnostics import INSTALL_UNITS, vision_failure, api_restart_probe
+from diagnostics import INSTALL_UNITS, vision_failure, api_restart_probe, early_install_flags
 
 ROOT = Path('/root/pilot')
 
@@ -194,6 +194,8 @@ def install(scenario, ref, upstream=None):
             'xray_runtime_failure': r'Xray must own the REALITY TCP, live XHTTP Unix and Hysteria2 UDP listeners',
         }
         report['components'] = {name: bool(re.search(pattern, private)) for name, pattern in patterns.items()}
+        if scenario == 'dependency' and result.returncode and 'Dependency setup failed.' not in private:
+            report['components'].update(early_install_flags(private))
         if debian:
             report['gpgv_installed_after'] = gpgv_installed()
             report['gpgv_missing_at_verification'] = (ROOT/'gpgv-attempt').exists()

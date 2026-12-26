@@ -1307,7 +1307,10 @@ server {
     error_page 400 401 402 403 500 501 502 503 504 =404 /__xui_cover_backend_error;
     proxy_intercept_errors on;
 
+    # Local error_page replaces the inherited list. Pass native login (401)
+    # and CSRF (403) responses through, still masking backend failures.
     location /${panel_path}/ {
+        error_page 400 402 500 501 502 503 504 =404 /__xui_cover_backend_error;
         proxy_http_version 1.1;
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -1320,6 +1323,7 @@ server {
         proxy_pass https://127.0.0.1:${panel_port};
     }
     location /${panel_path} {
+        error_page 400 402 500 501 502 503 504 =404 /__xui_cover_backend_error;
         proxy_http_version 1.1;
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -2465,6 +2469,30 @@ PY
     return 1
 }
 
+# Fresh only. Hit the public stream locally, with normal SNI, Host and CA
+# verification. Type=simple can be active before the first HTTPS response.
+check_fresh_https() {
+    local role=$1 host=$domain path=/ response="$PANEL_STAGE/https-body" status
+    case "$role" in
+        login)
+            path=$(sqlite3 -readonly "$XUIDB" "SELECT value FROM settings WHERE key='webBasePath';") || return 1
+            [[ "$path" == "/$panel_path/" ]] || return 1 ;;
+        reality) host=$reality_domain ;;
+        vision) host=$vision_domain ;;
+    esac
+    status=$(printf 'url = "https://%s%s"\n' "$host" "$path" |
+        curl -q -fs --noproxy '*' --resolve "$host:443:127.0.0.1" --connect-timeout 2 --max-time 3 \
+            --retry 2 --retry-delay 1 --retry-max-time 5 --retry-all-errors \
+            -o "$response" -w '%{http_code} %{content_type}' --config -) || return 1
+    [[ $status == '200 text/html'* && -s "$response" ]] || return 1
+    if [[ $role == login ]]; then
+        # The panel embeds its configured base URL in the login application.
+        grep -Fq -f <(printf '%s\n' "$path") "$response"
+    else
+        cmp -s "$response" "$PANEL_STAGE/cover-prepared/cover-$role/index.html"
+    fi
+}
+
 check_installation() {
     local service
     [[ "$(sqlite3 "$XUIDB" "SELECT value FROM settings WHERE key='webListen';")" == 127.0.0.1 ]] || {
@@ -3159,9 +3187,14 @@ show_results() {
         fi
     fi
     firewall=$(LC_ALL=C ufw status 2>/dev/null) || firewall=""
-    # The initial core check passed, but the current state may be unverified after rollback.
-    if [[ "${AGH_RESULT:-not_requested}" == failed_unverified || "${VISION_RESULT:-not_requested}" == failed_unverified || "${WARP_RESULT:-not_requested}" == failed_unverified || "${CORE_RESULT:-configured}" == failed_unverified ]]; then
+    local health_note rollback_unverified=0
+    if [[ "${AGH_RESULT:-not_requested}" == failed_unverified || "${VISION_RESULT:-not_requested}" == failed_unverified || "${WARP_RESULT:-not_requested}" == failed_unverified ]]; then
         core_unverified=1
+        rollback_unverified=1
+        health_note="$(ui_text 'Post-rollback health not verified' 'Работа после отката не подтверждена')"
+    elif [[ ${CORE_RESULT:-configured} == failed_unverified ]]; then
+        core_unverified=1
+        health_note="$(ui_text 'Final health check failed' 'Итоговая проверка не пройдена')"
     fi
 
     ui_section "$(ui_text 'PANEL ACCESS' 'ДОСТУП К ПАНЕЛИ')"
@@ -3194,7 +3227,7 @@ show_results() {
         server_details_row "$(ui_text 'Optional profiles:' 'Дополнительные профили:')" 'WS · Trojan gRPC' plain "$columns"
     fi
     if (( core_unverified )); then
-        server_details_row '[!] XHTTP' "$(ui_text 'Post-rollback health not verified' 'Работа после отката не подтверждена')" err "$columns"
+        server_details_row '[!] XHTTP' "$health_note" err "$columns"
     else
         server_details_row '[✓] XHTTP' "$(ui_text 'Ready' 'Готов')" ok "$columns"
     fi
@@ -3245,7 +3278,7 @@ show_results() {
     ui_section "$(ui_text 'COMPONENTS' 'КОМПОНЕНТЫ')"
     if (( core_unverified )); then
         server_details_row "$(ui_text '[!] Core stack' '[!] Основной стек')" "$(ui_text 'Health not verified' 'Работа не подтверждена')" err "$columns"
-        server_details_row '[!] 3X-UI / Xray' "$(ui_text 'Post-rollback health not verified' 'Работа после отката не подтверждена')" err "$columns"
+        server_details_row '[!] 3X-UI / Xray' "$health_note" err "$columns"
     else
         server_details_row "$(ui_text '[✓] Core stack' '[✓] Основной стек')" "$(ui_text 'Running' 'Работает')" ok "$columns"
         server_details_row '[✓] 3X-UI / Xray' "$(ui_text 'Running%s' 'Работает%s' "$version_label")" ok "$columns"
@@ -3261,7 +3294,7 @@ show_results() {
         *)    server_details_row "$(ui_text '[i] CPU support' '[i] Поддержка CPU')" "${CPU_SUPPORT_TEXT:-$(ui_text 'Compatible (acceleration not assessed)' 'Совместим (ускорение не проверялось)')}" inf "$columns" ;;
     esac
     if (( core_unverified )); then
-        server_details_row '[!] nginx' "$(ui_text 'Post-rollback health not verified' 'Работа после отката не подтверждена')" err "$columns"
+        server_details_row '[!] nginx' "$health_note" err "$columns"
     else
         server_details_row '[✓] nginx' "$(ui_text 'Running' 'Работает')" ok "$columns"
     fi
@@ -3273,7 +3306,7 @@ show_results() {
         server_details_row "$(ui_text '[!] TLS certificates' '[!] Сертификаты TLS')" "$(ui_text 'Check certificate files' 'Проверьте файлы сертификатов')" warn "$columns"
     fi
     if (( core_unverified )); then
-        server_details_row "$(ui_text '[!] Diagnostics' '[!] Диагностика')" "$(ui_text 'Post-rollback health not verified' 'Работа после отката не подтверждена')" err "$columns"
+        server_details_row "$(ui_text '[!] Diagnostics' '[!] Диагностика')" "$health_note" err "$columns"
     elif [[ -s /var/www/diagnostics/index.html && -s /var/www/diagnostics/speedtest.js &&
           -s /var/www/diagnostics/speedtest_worker.js && -s /usr/local/lib/3x-ui-pro/mtr-backend.py ]]; then
         server_details_row "$(ui_text '[✓] Diagnostics' '[✓] Диагностика')" "$(ui_text 'Ready' 'Готова')" ok "$columns"
@@ -3303,7 +3336,7 @@ show_results() {
             server_details_row '[!] DNS-over-HTTPS' "$(ui_text 'State not verified' 'Состояние не подтверждено')" err "$columns" ;;
     esac
     if (( core_unverified )); then
-        server_details_row "$(ui_text '[!] Certificate renewal' '[!] Продление сертификатов')" "$(ui_text 'Post-rollback health not verified' 'Работа после отката не подтверждена')" err "$columns"
+        server_details_row "$(ui_text '[!] Certificate renewal' '[!] Продление сертификатов')" "$health_note" err "$columns"
     else
         server_details_row "$(ui_text '[✓] Certificate renewal' '[✓] Продление сертификатов')" "$(ui_text 'Webroot + systemd timer' 'Webroot + таймер systemd')" ok "$columns"
     fi
@@ -3323,7 +3356,7 @@ show_results() {
         AGH_PASSWORD=''
     elif [[ "${AGH_RESULT:-not_requested}" == failed_rolled_back ]] && (( ! core_unverified )); then
         ui_wrap '1;33' "$(ui_text '    AdGuard Home was not installed. The core 3X-UI stack remains operational.' '    AdGuard Home не установлен. Основной стек 3X-UI продолжает работать.')" 76
-    elif (( core_unverified )); then
+    elif (( rollback_unverified )); then
         ui_wrap '1;31' "$(ui_text '    Post-rollback core health could not be verified. Inspect nginx and core services.' '    Работа основного стека после отката не подтверждена. Проверьте nginx и основные службы.')" 76
     fi
     if [[ ${INSTALL_AGH_DOT:-n} == y && "${AGH_RESULT:-not_requested}" != installed ]]; then
@@ -3872,6 +3905,21 @@ main() {
     CORE_RESULT=configured
     if [[ "${INSTALL_SECURITY:-n}${INSTALL_VISION:-n}${INSTALL_AWG:-n}${INSTALL_AGH:-n}${CREATE_CLIENT:-n}${INSTALL_XHTTP_CDN:-n}${INSTALL_WARP_RU:-n}" != nnnnnnn ]]; then
         if ! check_installation; then CORE_RESULT=failed_unverified; install_result=1; fi
+    fi
+    if [[ "$CORE_RESULT" == configured ]]; then
+        if ! check_fresh_https login; then
+            msg_err "$(ui_text 'Panel login page not verified over HTTPS. Check x-ui and nginx.' 'Страница входа в панель не подтверждена по HTTPS. Проверьте x-ui и nginx.')"
+            CORE_RESULT=failed_unverified
+            install_result=1
+        fi
+        local role
+        for role in panel reality vision; do
+            [[ $role != vision || $VISION_RESULT == configured ]] || continue
+            if ! check_fresh_https "$role"; then
+                msg_warn "$(ui_text 'Cover site %s not verified over HTTPS.' 'Сайт прикрытия %s не подтверждён по HTTPS.' "$role")"
+                install_result=1
+            fi
+        done
     fi
     if [[ "$CORE_RESULT" == configured ]]; then
         local compatible=1 outcome

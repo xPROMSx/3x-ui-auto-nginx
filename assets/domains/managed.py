@@ -35,6 +35,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
 DB = '/etc/x-ui/x-ui.db'
+SANDBOX = '/etc/systemd/system/x-ui.service.d/10-xui-sandbox.conf'
 MANIFEST = '/etc/x-ui/auto-nginx-managed.json'
 STATE = '/var/lib/3x-ui-auto-nginx/change-domains'
 STREAM = '/etc/nginx/stream-enabled/stream.conf'
@@ -737,36 +738,51 @@ class Operation:
                 'Change Domains supports the verified SQLite layouts for 3.10.2, 3.11.0, 3.12.0 and '+baseline+'.')
         return version
 
+    def service_layout(self):
+        unit = self.read('/etc/systemd/system/x-ui.service')
+        unit = re.sub(r'^[ \t]*([A-Za-z]+)[ \t]*=[ \t]*', r'\1=', unit, flags=re.M)
+        require(all(value in ('root', '0') for value in re.findall(r'^(?:User|Group)=(.*)$', unit, re.M)),
+                'Non-root User or Group in x-ui.service.')
+        require(re.findall(r'^ExecStart=(.*)$', unit, re.M) == ['/usr/local/x-ui/x-ui'] and
+                re.findall(r'^WorkingDirectory=(.*)$', unit, re.M) == ['/usr/local/x-ui/'], 'Unknown x-ui service layout.')
+        require(all(value == '-/etc/default/x-ui' for value in re.findall(r'^EnvironmentFile=(.*)$', unit, re.M)) and
+                not re.search(r'^Environment=.*\bXUI_', unit, re.M), 'Unsupported x-ui service environment override.')
+        require(self.run('systemctl', 'show', 'x-ui', '-p', 'FragmentPath', '--value').decode().strip()
+                == '/etc/systemd/system/x-ui.service', 'Unsupported x-ui unit path.')
+        dropins = self.run('systemctl', 'show', 'x-ui', '-p', 'DropInPaths', '--value').decode().split()
+        if dropins or os.path.lexists(self.path(SANDBOX)):
+            require(dropins == [SANDBOX], 'Unexpected x-ui.service DropInPaths.')
+            require(self.run('systemctl', 'show', 'x-ui', '-p', 'NeedDaemonReload', '--value').strip() == b'no',
+                    'x-ui.service has pending unit changes. Run systemctl daemon-reload first.')
+            self.read(SANDBOX)
+            try:
+                self.run('bash', '-c', 'source "$1"; check_xui_sandbox "$2"', 'sandbox', self.backup, self.path(SANDBOX))
+            except subprocess.CalledProcessError:
+                raise Refusal('Unsupported x-ui sandbox directives in '+SANDBOX) from None
+
     def version_and_layout(self):
         os_release = dict(re.findall(r'^(ID|VERSION_ID)="?([A-Za-z0-9.]+)"?$', self.path('/etc/os-release').read_text(), re.M))
         require((os_release.get('ID'), os_release.get('VERSION_ID')) in (('ubuntu', '24.04'), ('ubuntu', '26.04'), ('debian', '13')),
                 'Unsupported OS for Change Domains.')
         version = self.panel_version()
-        unit = self.read('/etc/systemd/system/x-ui.service')
-        require(re.findall(r'^ExecStart=(.*)$', unit, re.M) == ['/usr/local/x-ui/x-ui'] and
-                re.findall(r'^WorkingDirectory=(.*)$', unit, re.M) == ['/usr/local/x-ui/'], 'Unknown x-ui service layout.')
-        require(all(value == '-/etc/default/x-ui' for value in re.findall(r'^EnvironmentFile=(.*)$', unit, re.M)) and
-                not re.search(r'^Environment=.*\bXUI_', unit, re.M), 'Unsupported x-ui service environment override.')
-        require(self.run('systemctl', 'show', 'x-ui', '-p', 'FragmentPath', '--value').decode().strip() == '/etc/systemd/system/x-ui.service' and
-                not self.run('systemctl', 'show', 'x-ui', '-p', 'DropInPaths', '--value').strip(),
-                'Unsupported x-ui unit override/relocated service.')
+        self.service_layout()
         pid = self.run('systemctl', 'show', 'x-ui', '-p', 'MainPID', '--value').decode().strip()
         require(pid.isdigit() and int(pid) > 0 and self.path('/proc/'+pid+'/exe').resolve() == self.path('/usr/local/x-ui/x-ui').resolve(),
                 'The active panel executable is not the managed local binary.')
         environment = self.path('/proc/'+pid+'/environ').read_bytes()
         require(len(environment) < 1_000_000, 'Unexpected panel process environment size.')
-        allowed_environment = {'XUI_DB_FOLDER': '/etc/x-ui', 'XUI_BIN_FOLDER': '/usr/local/x-ui/bin',
-                               'XUI_LOG_FOLDER': '/var/log/x-ui', 'XUI_DB_TYPE': 'sqlite'}
+        # The official updater records its IP Limit preference in /etc/default/x-ui.
+        allowed_environment = {'XUI_DB_FOLDER': ('/etc/x-ui',), 'XUI_BIN_FOLDER': ('/usr/local/x-ui/bin',),
+                               'XUI_LOG_FOLDER': ('/var/log/x-ui',), 'XUI_DB_TYPE': ('sqlite',),
+                               'XUI_ENABLE_FAIL2BAN': ('true', 'false')}
         for value in environment.split(b'\0'):
             if value.startswith(b'XUI_'):
                 key, _, content = value.decode().partition('=')
-                require(key in allowed_environment and content == allowed_environment[key], 'Running panel uses nonstandard storage/environment.')
+                require(content in allowed_environment.get(key, ()), 'Running panel uses nonstandard storage/environment.')
         if self.path('/etc/default/x-ui').exists():
             env = self.read('/etc/default/x-ui')
-            for key, value in re.findall(r'^(XUI_[A-Z_]+)=["\']?([^"\'\n]*)["\']?$', env, re.M):
-                expected = {'XUI_DB_FOLDER': '/etc/x-ui', 'XUI_BIN_FOLDER': '/usr/local/x-ui/bin',
-                            'XUI_LOG_FOLDER': '/var/log/x-ui', 'XUI_DB_TYPE': 'sqlite'}
-                require(key in expected and value == expected[key], 'Nonstandard panel storage environment; no data changed.')
+            for key, value in re.findall(r'^(XUI_[A-Z0-9_]+)=["\']?([^"\'\n]*)["\']?$', env, re.M):
+                require(value in allowed_environment.get(key, ()), 'Nonstandard panel storage environment; no data changed.')
         return version
 
     def healthy(self, context, ignore_manifest=False):
@@ -833,7 +849,7 @@ class Operation:
             require(self.request(reality, '/', '/etc/letsencrypt/live/'+reality+'/fullchain.pem')[0] == 200,
                     'REALITY TLS camouflage endpoint is unavailable.')
         vision = context['domains']['vision']
-        if vision:
+        if vision and context['rows'][context['inbound_roles']['vision']]['enable'] != 0:
             require(self.request(vision, '/', '/etc/letsencrypt/live/'+vision+'/fullchain.pem')[0] == 200, 'Existing Vision TLS fallback is unavailable.')
         for key in ('subURI', 'subJsonURI'):
             url = urlsplit(settings[key])
@@ -1125,7 +1141,7 @@ class Operation:
         self.sync(self.path(DB).parent)
 
     def guards(self, context):
-        paths = ['/etc/systemd/system/x-ui.service', '/etc/default/x-ui']
+        paths = ['/etc/systemd/system/x-ui.service', SANDBOX, '/etc/default/x-ui']
         if context['features']['vision']:
             paths += ['/etc/nginx/sites-available/vision.conf', '/etc/nginx/sites-available/vision-acme.conf',
                       '/etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx-vision']
@@ -1137,7 +1153,7 @@ class Operation:
 
     def check_guards(self, record):
         # Journals from older versions may also hold foreign TWPM paths; those are ignored.
-        ours = {'/etc/systemd/system/x-ui.service', '/etc/default/x-ui', '/etc/nginx/sites-available/vision.conf',
+        ours = {'/etc/systemd/system/x-ui.service', SANDBOX, '/etc/default/x-ui', '/etc/nginx/sites-available/vision.conf',
                 '/etc/nginx/sites-available/vision-acme.conf', '/etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx-vision'}
         require(all(self.guard_value(path) == expected for path, expected in record['guards'].items() if path in ours),
                 'Service/Vision resources changed independently; operation refused to overwrite them.')
@@ -1185,7 +1201,7 @@ class Operation:
         require(record.get('format') == 1 and record.get('phase') in ('prepared', 'switching', 'committed'), 'Unknown recovery journal format/phase.')
         self.stage = 'recovering '+record['phase']+' operation'
         require(self.panel_version() == record.get('version'), 'Panel version changed after preparation; recovery material retained.')
-        require(not self.run('systemctl', 'show', 'x-ui', '-p', 'DropInPaths', '--value').strip(), 'Service overrides changed after preparation; recovery material retained.')
+        self.service_layout()
         self.check_guards(record)
         if record['phase'] == 'committed':
             # A committed installation is never rolled back for cleanup failure.
