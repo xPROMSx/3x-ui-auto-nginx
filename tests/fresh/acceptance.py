@@ -586,6 +586,7 @@ def fresh_acceptance(ref, group='all'):
                'updated-transports', 300)
         phase = 'mtr-start-intent-recovery'
         invoke('__import__("update").verify_mtr_recovery()', 'updated-mtr', 240)
+        phase = 'restore-fixture-routes'
         invoke('__import__("update").remove_customer_fixture()', 'end-update-fixture')
         # Exercise both retention cases from the same pre-fault guest state.
         poweroff()

@@ -762,12 +762,17 @@ def change_transport_fixture(db, roles, keys):
             db.execute("UPDATE client_inbounds SET flow_override='xtls-rprx-vision' WHERE inbound_id=?", (iid,))
         db.execute('UPDATE inbounds SET settings=?,stream_settings=? WHERE id=?',
                    (json.dumps(options), json.dumps(transport), iid))
-    original = ROUTES.read_text()
-    changed = original
+    (ROOT / 'pre-fixture-inbounds').write_text(json.dumps({
+        'inbounds': originals, 'flows': flows, 'routes': replacements,
+    }))
+    replace_fixture_routes(replacements)
+
+
+def replace_fixture_routes(replacements):
+    changed = ROUTES.read_text()
     for before, after in replacements:
         assert changed.count(f'location = {before} {{') == 1
         changed = changed.replace(f'location = {before} {{', f'location = {after} {{')
-    (ROOT / 'pre-fixture-inbounds').write_text(json.dumps({'inbounds': originals, 'flows': flows}))
     ROUTES.write_text(changed)
 
 
@@ -1159,6 +1164,7 @@ def prepare_legacy_installation():
 def remove_customer_fixture():
     # Change Domains has its own, stricter contract. Return the shared guest
     # to its original topology for the existing Restore scenarios.
+    binaries = {path: file_identity(path) for path in (PANEL, XRAY)}
     checks.run('systemctl', 'stop', 'x-ui')
     with closing(sqlite3.connect(DB)) as db, db:
         recorded = json.loads((ROOT / 'pre-fixture-inbounds').read_text())
@@ -1173,9 +1179,14 @@ def remove_customer_fixture():
         if original:
             db.execute("INSERT INTO settings(key,value) VALUES('xrayTemplateConfig',?)", original)
     FOREIGN.unlink()
+    # Undo only the two fixture paths in the migrated configuration. Starting
+    # another Update here would require a running panel immediately after start.
+    replace_fixture_routes((custom, previous) for previous, custom in recorded['routes'])
+    checks.run('nginx', '-t')
+    checks.run('systemctl', 'reload', 'nginx')
     checks.run('systemctl', 'start', 'x-ui')
-    # Reconcile the original public paths before resuming recovery tests.
-    assert invoke_fault('restore-transport') == 0
+    update_worker().verified_health(json.loads(STATE.read_bytes()), target=True)
+    assert not JOURNAL.exists() and {path: file_identity(path) for path in binaries} == binaries
     return dict(customer_fixture_removed=True)
 
 

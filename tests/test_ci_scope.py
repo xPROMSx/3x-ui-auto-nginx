@@ -662,6 +662,23 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         self.assertTrue(touched.exists())
         self.assertEqual(env['LIMIT'].read_text(), 'invalid_directive;\n')
 
+    def test_legacy_fixture_restores_only_the_two_custom_routes(self):
+        import ast
+        tree = ast.parse((ROOT/'tests/fresh/update.py').read_text())
+        helper = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                      and node.name == 'replace_fixture_routes')
+        routes = self.repo/'includes.conf'
+        env = {'ROUTES': routes}
+        exec(compile(ast.Module(body=[helper], type_ignores=[]), 'update.py', 'exec'), env)
+        original = 'location = /ws {}\nlocation = /grpc {}\n'
+        routes.write_text(original)
+        paths = [('/ws', '/custom-ws'), ('/grpc', '/audit/custom-rpc')]
+        env['replace_fixture_routes'](paths)
+        self.assertEqual(routes.read_text(), 'location = /custom-ws {}\nlocation = /audit/custom-rpc {}\n')
+        routes.write_text(routes.read_text() + 'location = /new {}\n')
+        env['replace_fixture_routes']((custom, previous) for previous, custom in paths)
+        self.assertEqual(routes.read_text(), original + 'location = /new {}\n')
+
     def test_retained_recovery_requires_a_current_completed_onfailure_unit(self):
         import ast
         from types import SimpleNamespace
@@ -1029,7 +1046,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         agh=['install-update-base','prepare-update-base-cdn','backup-previous-release','update-failure-and-recovery',
              'interrupted-file-switch','blocked-cold-recovery','update-after-cold-recovery',
              'legacy-installation','legacy-installation','legacy-installation','mtr-start-intent-recovery',
-             'mtr-start-intent-recovery','post-start-failure-without-user-write',
+             'restore-fixture-routes','post-start-failure-without-user-write',
              'restore-after-native-xray-failure','external-write-before-commit','external-write-before-commit',
              'restore-previous-release','native-panel-upgrade']
         negative=['mandatory-dependency-negative','DoT-outage-partial-install','DoT-outage-core-consumers',
@@ -1119,9 +1136,9 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                          ('boot','debian-target-cold-boot'),('off','debian-target-cold-boot')])
                 if group=='agh':
                     self.assertEqual(installs,[('positive',('b'*40,),{'update_base':True})])
-                    checkpoint=events.index(('checkpoint','mtr-start-intent-recovery'))
+                    checkpoint=events.index(('checkpoint','restore-fixture-routes'))
                     self.assertEqual(events[checkpoint-1:checkpoint+2],[
-                        ('off','mtr-start-intent-recovery'), ('checkpoint','mtr-start-intent-recovery'),
+                        ('off','restore-fixture-routes'), ('checkpoint','restore-fixture-routes'),
                         ('boot','post-start-failure-without-user-write')])
                     self.assertEqual((group_root/'disk.raw').read_text(),'private checkpoint')
                     restart=events.index(('boot','external-write-before-commit'))
