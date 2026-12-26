@@ -849,15 +849,21 @@ def amneziawg(restore='standalone'):
                             'XUI_LOG_FOLDER':str(temporary/'logs')})
                     try:
                         deadline = time.monotonic()+20
+                        # Xray can accept SOCKS before 3X-UI registers the outbound
+                        # with its internal bridge. The panel logs this after SetStack.
+                        tag = template['outbounds'][0]['tag']
+                        marker = f'started embedded outbound {tag} '.encode()
                         while True:
                             assert process.poll() is None, 'AWG consumer exited before readiness'
-                            try:
-                                with socket.create_connection(('127.0.0.1',socks),timeout=.3):
-                                    break
-                            except OSError:
-                                if time.monotonic() >= deadline:
-                                    raise AssertionError('AWG consumer SOCKS readiness deadline')
-                                time.sleep(.05)
+                            registered = marker in (temporary/'client.private.log').read_bytes()
+                            if registered:
+                                with suppress(OSError):
+                                    with socket.create_connection(('127.0.0.1',socks),timeout=.3):
+                                        break
+                            if time.monotonic() >= deadline:
+                                raise AssertionError('AWG consumer SOCKS readiness deadline' if registered
+                                                     else 'AWG outbound registration deadline')
+                            time.sleep(.05)
                         nonce = '/AWG/'+os.urandom(8).hex()
                         response = subprocess.run(['curl','-q','-fsS','--noproxy','',
                             '--proxy',f'socks5h://127.0.0.1:{socks}','--max-time','30',
