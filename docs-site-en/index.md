@@ -12,7 +12,7 @@ hide:
 
 <p class="landing-eyebrow">3X-UI AUTO NGINX · Open source</p>
 
-# Your own proxy on your VPS
+# Your own proxy *on your VPS*
 
 The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your connections and share a subscription link with each user.
 
@@ -36,17 +36,17 @@ The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your 
       <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>Move clients to Premium and keep subscription links with the same panel domain.</small><small>Compare and try the demo →</small></span>
     </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
-      <span class="landing-hub-mark" aria-hidden="true">TG</span>
+      <span class="landing-hub-mark" aria-hidden="true">:lucide-send:</span>
       <span class="landing-hub-copy"><strong>Project Telegram channel</strong><small>News, releases and discussions</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">↗</span>
     </a>
     <a class="landing-hub-card" href="beget/">
-      <span class="landing-hub-mark" aria-hidden="true">VPS</span>
+      <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
       <span class="landing-hub-copy"><strong>High-quality VPS in Russia</strong><small>AMD EPYC · up to 1 Gbps</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
     <a class="landing-hub-card" href="support/">
-      <span class="landing-hub-mark" aria-hidden="true">♥</span>
+      <span class="landing-hub-mark" aria-hidden="true">:lucide-heart:</span>
       <span class="landing-hub-copy"><strong>Support development</strong><small>Free to use. Contributions are optional</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>

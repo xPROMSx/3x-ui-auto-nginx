@@ -3,25 +3,25 @@ title: "VPM guide"
 description: "Install VPM, move from AUTO NGINX, configure apps and cascades, update components, or restore a backup."
 ---
 
-# VPM guide {.vpm-guide}
+# *VPM* guide {.vpm-guide .vpm-index}
 
 [Premium overview](../index.md)
 
 ## Get started
 
-- [Install and activate VPM on a clean VPS](setup.md#activate)
-- [Move clients from 3X-UI AUTO NGINX](transfer.md#auto)
-- [Restore all VPM apps on a new VPS](backup.md#migrate)
-- [Test a new VPS before installing (optional)](setup.md#test)
+- [:lucide-server: Install and activate VPM on a clean VPS](setup.md#activate)
+- [:lucide-users: Move clients from 3X-UI AUTO NGINX](transfer.md#auto)
+- [:lucide-archive: Restore all VPM apps on a new VPS](backup.md#migrate)
+- [:lucide-activity: Test a new VPS before installing (optional)](setup.md#test)
 
 ## Choose your apps
 
 [Check domain requirements](setup.md#choose-apps). Choose 3X-UI or XRAY for your proxy. Telegram Proxy and AdGuard Home also work independently.
 
-- [3X-UI](3x-ui.md#install) for managing users in a web panel
-- [XRAY](xray.md#install) for managing users in the terminal
-- [Telegram Proxy](telegram.md) for a dedicated Telegram connection
-- [AdGuard Home](adguard.md) for DNS filtering
+- [:lucide-panels-top-left: 3X-UI](3x-ui.md#install) for managing users in a web panel
+- [:lucide-terminal: XRAY](xray.md#install) for managing users in the terminal
+- [:lucide-send: Telegram Proxy](telegram.md) for a dedicated Telegram connection
+- [:lucide-shield-check: AdGuard Home](adguard.md) for DNS filtering
 
 ## Manage your server
 

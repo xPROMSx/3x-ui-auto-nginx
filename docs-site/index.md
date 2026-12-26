@@ -12,7 +12,7 @@ hide:
 
 <p class="landing-eyebrow">3X-UI AUTO NGINX · Открытый код</p>
 
-# Свой прокси на VPS
+# Свой прокси *на VPS*
 
 Бесплатный установщик настроит панель 3x-ui, Xray, Nginx и HTTPS. Выбери подключения и выдай каждому пользователю свою ссылку на подписку.
 
@@ -36,17 +36,17 @@ hide:
       <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>Переходи в Premium со своими клиентами. Сохрани домен панели и ссылки на подписки.</small><small>Сравнить и попробовать демо →</small></span>
     </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
-      <span class="landing-hub-mark" aria-hidden="true">TG</span>
+      <span class="landing-hub-mark" aria-hidden="true">:lucide-send:</span>
       <span class="landing-hub-copy"><strong>Telegram проекта</strong><small>Новости, релизы и обсуждения</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">↗</span>
     </a>
     <a class="landing-hub-card" href="beget/">
-      <span class="landing-hub-mark" aria-hidden="true">VPS</span>
+      <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
       <span class="landing-hub-copy"><strong>Качественный VPS в России</strong><small>AMD EPYC · до 1 Гбит/с</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
     <a class="landing-hub-card" href="support/">
-      <span class="landing-hub-mark" aria-hidden="true">♥</span>
+      <span class="landing-hub-mark" aria-hidden="true">:lucide-heart:</span>
       <span class="landing-hub-copy"><strong>Поддержать разработку</strong><small>Проект бесплатный. Поддержка добровольная</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>

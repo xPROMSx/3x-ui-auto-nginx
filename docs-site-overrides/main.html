@@ -428,8 +428,12 @@ function setupPremium(root) {
 {% block content %}
 <nav class="language-switch" aria-label="Language">
 {% if page and page.url in config.extra.pairs %}
-<a href="{{ config.extra.links[page.url].ru }}" hreflang="ru" target="_self">RU</a> / <a href="{{ config.extra.links[page.url].en }}" hreflang="en" target="_self">EN</a>
+<a href="{{ config.extra.links[page.url].ru }}" hreflang="ru" target="_self"{% if config.theme.language == "ru" %} aria-current="page"{% endif %}>RU</a>
+<a href="{{ config.extra.links[page.url].en }}" hreflang="en" target="_self"{% if config.theme.language == "en" %} aria-current="page"{% endif %}>EN</a>
 {% else %}{{ config.theme.language | upper }}{% endif %}
 </nav>
+{% if page and "premium/guide/" in page.url %}
+<div class="vpm-signature"><span aria-hidden="true"></span>VPS Premium Manager</div>
+{% endif %}
 {{ super() }}
 {% endblock %}
