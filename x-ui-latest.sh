@@ -5394,7 +5394,7 @@ manager_home() {
     if (( width < 60 )); then
         printf '\n'
         msg_inf "3X-UI AUTO NGINX $MANAGER_VERSION"
-        ui_back '© xPROMSx · github.com/xPROMSx/3x-ui-auto-nginx'
+        ui_wrap '2' '© xPROMSx · github.com/xPROMSx/3x-ui-auto-nginx' "$width"
         msg_inf "$(ui_text 'MAIN MENU' 'ГЛАВНОЕ МЕНЮ')"
     else
         ui_header "$(ui_text 'MAIN MENU' 'ГЛАВНОЕ МЕНЮ')" 1

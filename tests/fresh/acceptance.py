@@ -337,7 +337,7 @@ def install_result(scenario):
     allowed = {'core_running','dot_configured','fail2ban_configured','apt_configured','vision_ready',
                'awg_configured','xhttp_cdn_disabled','agh_running','client_created','subscription_ready','dns_rollback_verified',
                'rollback_unverified','core_health_unverified','xray_runtime_failure'}
-    if scenario == 'dependency' and values.get('passed') is False:
+    if values.get('passed') is False:
         allowed.update(EARLY_INSTALL_STAGES, EARLY_INSTALL_ERRORS)
     assert isinstance(flags, dict) and set(flags) <= allowed and all(type(v) is bool for v in flags.values())
     report[phase+'_components'] = flags

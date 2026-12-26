@@ -195,7 +195,7 @@ def install(scenario, ref, upstream=None):
             'xray_runtime_failure': r'Xray must own the REALITY TCP, live XHTTP Unix and Hysteria2 UDP listeners',
         }
         report['components'] = {name: bool(re.search(pattern, private)) for name, pattern in patterns.items()}
-        if scenario == 'dependency' and result.returncode and 'Dependency setup failed.' not in private:
+        if result.returncode and 'Installation Result' not in private and 'Dependency setup failed.' not in private:
             report['components'].update(early_install_flags(private))
         if debian:
             report['gpgv_installed_after'] = gpgv_installed()

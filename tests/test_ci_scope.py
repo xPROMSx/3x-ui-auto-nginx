@@ -573,7 +573,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                          'Base OS preflight failed; existing deployment was not removed.\n'), 'base_os')
         self.assertEqual(d.update_base_failure(private + 'Unexpected installer error\n'), 'unknown')
 
-    def test_early_dependency_failure_publishes_only_known_flags(self):
+    def test_early_install_failure_publishes_only_known_flags(self):
         d = self.diagnostics()
         private = 'private fixture text'
         log = f'curl: (22) The requested URL returned error: 503 {private}\nRelease preflight failed; {private}'
@@ -589,13 +589,16 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
             data = json.dumps({'passed': False, 'components': flags}).encode()
             return subprocess.CompletedProcess([], 0, data, b'')
 
-        env = self.acceptance('mandatory-dependency-negative', ssh)
-        env['install_result']('dependency')
-        self.assertEqual(env['report']['mandatory-dependency-negative_components'], flags)
-        for flags in ({'error_http_5xx': private}, {private: True}):
-            with self.assertRaises(AssertionError):
-                env['install_result']('dependency')
-        self.assertNotIn(private, json.dumps(env['report']))
+        for phase, scenario in [('mandatory-dependency-negative', 'dependency'),
+                                ('install-update-base', 'positive'), ('debian-installation', 'debian')]:
+            flags = d.early_install_flags(log)
+            env = self.acceptance(phase, ssh)
+            env['install_result'](scenario)
+            self.assertEqual(env['report'][phase+'_components'], flags)
+            for flags in ({'error_http_5xx': private}, {private: True}):
+                with self.assertRaises(AssertionError):
+                    env['install_result'](scenario)
+            self.assertNotIn(private, json.dumps(env['report']))
 
     def test_update_recovery_reports_each_case_and_only_public_locations(self):
         import contextlib

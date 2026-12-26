@@ -125,7 +125,9 @@ prepare_backup_helper() { :; }
                         self.assertEqual('\x1b' in text, color)
                         plain = re.sub(r'\x1b\[[0-9;]+m', '', text)
                         home = plain.split('██', 1)[0]
-                        self.assertIn(AUTHOR_CREDIT, home)
+                        self.assertIn(AUTHOR_CREDIT, ' '.join(home.split()))
+                        self.assertIn('github.com/xPROMSx/3x-ui-auto-nginx', home)
+                        self.assertTrue(all(len(line) <= cols for line in home.splitlines()))
                         self.assertIn('3X-UI AUTO NGINX (dev)', home)
                         self.assertEqual(re.findall(r'\[([0-7])\]',home), list('12345670'))
                         self.assertLessEqual(sum(max(1,(len(line)+cols-1)//cols) for line in home.splitlines()),rows)
