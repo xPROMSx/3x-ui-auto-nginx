@@ -2,6 +2,7 @@
 title: "Install 3x-ui and Xray on your VPS"
 description: "Free installer for a self-hosted proxy server on Ubuntu and Debian: 3x-ui, Xray, nginx, HTTPS, VLESS REALITY, XHTTP and Hysteria2."
 hide:
+  - navigation
   - toc
 ---
 

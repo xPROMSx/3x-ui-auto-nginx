@@ -2,6 +2,7 @@
 title: "Установка 3x-ui и Xray на VPS"
 description: "Бесплатный установщик собственного прокси-сервера на Ubuntu и Debian: панель 3x-ui, Xray, nginx, HTTPS, VLESS REALITY, XHTTP и Hysteria2."
 hide:
+  - navigation
   - toc
 ---
 
