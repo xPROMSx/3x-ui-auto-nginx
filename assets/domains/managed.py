@@ -771,18 +771,18 @@ class Operation:
                 'The active panel executable is not the managed local binary.')
         environment = self.path('/proc/'+pid+'/environ').read_bytes()
         require(len(environment) < 1_000_000, 'Unexpected panel process environment size.')
-        allowed_environment = {'XUI_DB_FOLDER': '/etc/x-ui', 'XUI_BIN_FOLDER': '/usr/local/x-ui/bin',
-                               'XUI_LOG_FOLDER': '/var/log/x-ui', 'XUI_DB_TYPE': 'sqlite'}
+        # The official updater records its IP Limit preference in /etc/default/x-ui.
+        allowed_environment = {'XUI_DB_FOLDER': ('/etc/x-ui',), 'XUI_BIN_FOLDER': ('/usr/local/x-ui/bin',),
+                               'XUI_LOG_FOLDER': ('/var/log/x-ui',), 'XUI_DB_TYPE': ('sqlite',),
+                               'XUI_ENABLE_FAIL2BAN': ('true', 'false')}
         for value in environment.split(b'\0'):
             if value.startswith(b'XUI_'):
                 key, _, content = value.decode().partition('=')
-                require(key in allowed_environment and content == allowed_environment[key], 'Running panel uses nonstandard storage/environment.')
+                require(content in allowed_environment.get(key, ()), 'Running panel uses nonstandard storage/environment.')
         if self.path('/etc/default/x-ui').exists():
             env = self.read('/etc/default/x-ui')
-            for key, value in re.findall(r'^(XUI_[A-Z_]+)=["\']?([^"\'\n]*)["\']?$', env, re.M):
-                expected = {'XUI_DB_FOLDER': '/etc/x-ui', 'XUI_BIN_FOLDER': '/usr/local/x-ui/bin',
-                            'XUI_LOG_FOLDER': '/var/log/x-ui', 'XUI_DB_TYPE': 'sqlite'}
-                require(key in expected and value == expected[key], 'Nonstandard panel storage environment; no data changed.')
+            for key, value in re.findall(r'^(XUI_[A-Z0-9_]+)=["\']?([^"\'\n]*)["\']?$', env, re.M):
+                require(value in allowed_environment.get(key, ()), 'Nonstandard panel storage environment; no data changed.')
         return version
 
     def healthy(self, context, ignore_manifest=False):

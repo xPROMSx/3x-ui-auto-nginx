@@ -167,7 +167,9 @@ Known local SQLite layouts are 3x-ui **v3.10.2/v3.11.0/v3.12.0** and the current
 
 Change Domains and recovery recognize the official updater's
 `x-ui.service.d/10-xui-sandbox.conf` with standard writable paths and the
-system call filter. Backup v3 includes only this recognized drop-in alongside
+system call filter. The updater's boolean `XUI_ENABLE_FAIL2BAN` preference
+in `/etc/default/x-ui` does not change the supported storage layout.
+Backup v3 includes only this recognized drop-in alongside
 the unit. Restore adds it when missing and preserves existing local additions.
 An incompatible file in the same slot blocks replacement. Keep a separate copy
 of custom systemd settings.

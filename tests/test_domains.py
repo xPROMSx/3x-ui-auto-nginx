@@ -265,6 +265,8 @@ class DomainFixture:
 
     def updater_sandbox(self):
         self.dropin = '/etc/systemd/system/x-ui.service.d/10-xui-sandbox.conf'
+        self.write('/etc/default/x-ui', 'XUI_ENABLE_FAIL2BAN=false\n', 0o600)
+        self.write('/proc/54321/environ', 'XUI_ENABLE_FAIL2BAN=false\0')
         paths = '-/etc/x-ui -/var/log/x-ui -/usr/local/x-ui/bin -/usr/local/x-ui'
         self.write(self.dropin, f'# generated\n[Service]\nReadWritePaths={paths}\nReadWriteDirectories={paths}\n'
                    'SystemCallFilter=@system-service\nSystemCallErrorNumber=EPERM\n')
@@ -409,6 +411,20 @@ class Domains(unittest.TestCase):
         original = path.read_bytes()
         f.change('new.example')
         self.assertEqual(path.read_bytes(), original)
+        preference = f.p('/etc/default/x-ui')
+        environment = f.p('/proc/54321/environ')
+        self.assertEqual(preference.read_text(), 'XUI_ENABLE_FAIL2BAN=false\n')
+        preference.write_text('XUI_ENABLE_FAIL2BAN=true\n')
+        environment.write_bytes(b'XUI_ENABLE_FAIL2BAN=true\0')
+        f.operation.version_and_layout()
+        for file in (preference, environment):
+            saved = file.read_bytes()
+            for override in (b'XUI_DB_FOLDER=/other', b'XUI_BIN_FOLDER=/other', b'XUI_ENABLE_FAIL2BAN=unknown'):
+                with self.subTest(file=file.name, override=override):
+                    file.write_bytes(override)
+                    with self.assertRaisesRegex(f.module.Refusal, 'storage'):
+                        f.operation.version_and_layout()
+            file.write_bytes(saved)
         for override in ('ExecStart=\nExecStart=/other', 'Environment=XUI_DB_FOLDER=/other',
                          'User=nobody', 'ReadWritePaths=/other', 'EnvironmentFile=/other'):
             with self.subTest(override=override):

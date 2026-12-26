@@ -683,7 +683,10 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         ready = []
 
         def verify(state, *, target):
-            self.assertFalse(target)
+            if target:
+                self.assertFalse(ready)
+                ready.append('boot')
+                return
             self.assertFalse(config.exists(), 'Previous Xray config survived the stop/start fixture')
             self.assertEqual(xray.read_text(), 'historical')
             with sqlite3.connect(db) as connection:
@@ -697,7 +700,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
 
         def invoke(fault):
             self.assertEqual(fault, 'idle-after-start')
-            self.assertEqual(ready, ['verified'], 'Worker started while only the stale config passed -test')
+            self.assertEqual(ready, ['boot', 'verified'], 'Worker started while only the stale config passed -test')
             raise WorkerReached()
 
         downloads = []
@@ -712,7 +715,8 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                    Path=Path, closing=closing, sqlite3=sqlite3, shutil=shutil, json=json,
                    time=__import__('time'), checks=SimpleNamespace(run=lambda *args: None),
                    subprocess=SimpleNamespace(run=lambda *args, **kwargs: SimpleNamespace(returncode=0)),
-                   fixture_panel=lambda _: None, effective_template=lambda _: template,
+                   fixture_panel=lambda _: self.assertEqual(ready, ['boot'], 'Panel API used before boot health'),
+                   effective_template=lambda _: template,
                    extract_xray_release=extract,
                    prepare_target_restart=lambda: None, invoke_fault=invoke,
                    update_worker=lambda: SimpleNamespace(verified_health=verify))
