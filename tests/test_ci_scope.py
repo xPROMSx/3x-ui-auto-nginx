@@ -573,6 +573,30 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                          'Base OS preflight failed; existing deployment was not removed.\n'), 'base_os')
         self.assertEqual(d.update_base_failure(private + 'Unexpected installer error\n'), 'unknown')
 
+    def test_early_dependency_failure_publishes_only_known_flags(self):
+        d = self.diagnostics()
+        private = 'private fixture text'
+        log = f'curl: (22) The requested URL returned error: 503 {private}\nRelease preflight failed; {private}'
+        flags = d.early_install_flags(log)
+        self.assertEqual(flags, {'stage_release': True, 'error_http_5xx': True})
+        self.assertEqual(d.early_install_flags(private), {'stage_unknown': True, 'error_unknown': True})
+        self.assertEqual(d.early_install_flags('Initial libc DNS resolution failed.\nBase OS preflight failed;'),
+                         {'stage_base_os': True, 'error_dns': True})
+        self.assertEqual(d.early_install_flags('Failed to fetch '+private+'\nOS preparation failed;'),
+                         {'stage_os_upgrade': True, 'error_apt': True})
+
+        def ssh(*args):
+            data = json.dumps({'passed': False, 'components': flags}).encode()
+            return subprocess.CompletedProcess([], 0, data, b'')
+
+        env = self.acceptance('mandatory-dependency-negative', ssh)
+        env['install_result']('dependency')
+        self.assertEqual(env['report']['mandatory-dependency-negative_components'], flags)
+        for flags in ({'error_http_5xx': private}, {private: True}):
+            with self.assertRaises(AssertionError):
+                env['install_result']('dependency')
+        self.assertNotIn(private, json.dumps(env['report']))
+
     def test_update_recovery_reports_each_case_and_only_public_locations(self):
         import contextlib
         import io
@@ -683,7 +707,10 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         ready = []
 
         def verify(state, *, target):
-            self.assertFalse(target)
+            if target:
+                self.assertFalse(ready)
+                ready.append('boot')
+                return
             self.assertFalse(config.exists(), 'Previous Xray config survived the stop/start fixture')
             self.assertEqual(xray.read_text(), 'historical')
             with sqlite3.connect(db) as connection:
@@ -697,7 +724,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
 
         def invoke(fault):
             self.assertEqual(fault, 'idle-after-start')
-            self.assertEqual(ready, ['verified'], 'Worker started while only the stale config passed -test')
+            self.assertEqual(ready, ['boot', 'verified'], 'Worker started while only the stale config passed -test')
             raise WorkerReached()
 
         downloads = []
@@ -712,7 +739,8 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                    Path=Path, closing=closing, sqlite3=sqlite3, shutil=shutil, json=json,
                    time=__import__('time'), checks=SimpleNamespace(run=lambda *args: None),
                    subprocess=SimpleNamespace(run=lambda *args, **kwargs: SimpleNamespace(returncode=0)),
-                   fixture_panel=lambda _: None, effective_template=lambda _: template,
+                   fixture_panel=lambda _: self.assertEqual(ready, ['boot'], 'Panel API used before boot health'),
+                   effective_template=lambda _: template,
                    extract_xray_release=extract,
                    prepare_target_restart=lambda: None, invoke_fault=invoke,
                    update_worker=lambda: SimpleNamespace(verified_health=verify))

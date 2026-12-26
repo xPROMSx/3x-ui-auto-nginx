@@ -29,6 +29,8 @@ description: "Update a compatible 3X-UI AUTO NGINX installation through the mana
 
 ## Part 1. Update the entire project {#why-no-update}
 
+The current manager retains **7. Update**. The planned v3.3.0 will be the last release with Project Update. After it becomes available, users of v3.2.0 can apply the nginx login fix with option 7 even if the panel and Xray versions stay the same.
+
 This method is for existing installations from v3.0.0 onward that support Update. The manager checks compatibility, creates and verifies a Backup v3 before making changes, updates the managed configuration and updates 3x-ui and Xray when necessary.
 
 If Installation finished with warnings, check the **Project Update** row in its report. **Available** means that the compatibility contract has been recorded. When you run Update, the manager checks the current state of the installation again.
@@ -55,6 +57,8 @@ When upgrading to 3x-ui v3.13.0, the panel automatically converts stored outboun
 
 Before updating manually or changing managed settings, create a [Backup v3](backup.md#create-backup) and save it outside the VPS. After the change, check the panel, subscriptions and actual connections. If you see `ROLLBACK UNVERIFIED`, do not delete the recovery journal: follow the [error recovery instructions](#update-error).
 
+For the verified 3x-ui version with local SQLite and the standard paths, Change Domains recognizes the systemd sandbox created by the official updater. Backup v3 includes that sandbox. Keep separate copies of your own service overrides. Future panel versions and custom storage paths require separate compatibility checks.
+
 ### Step 1. Download the latest manager {#update-start}
 
 Connect to the VPS via SSH. If you logged in as a regular user, run `sudo -i`. **On the VPS as root**, download and launch the manager from the latest stable release:
@@ -76,6 +80,8 @@ On success, you will see **Result: SUCCESS** and the path to the archive. If you
 Update retains Xray if its version is equal to or newer than the verified version. For a newer core, the manager displays both versions and checks the stack with the installed Xray. If the 3x-ui panel is newer than the version verified for the latest manager, Update will stop. Wait for a compatible project release. If the manager reports that Update support is not confirmed (the `update_contract=1` contract), follow the [fresh installation and client recovery procedure](#prepare).
 
 ### Step 3. Test your connection {#update-verify}
+
+Use **6. My server details** to get the full HTTPS URL. The root of the domain serves the cover site. If a bookmark opens an internal page after your session expires, sign in again there.
 
 Open your 3x-ui panel and connect to the proxy from your phone or computer. When migrating to 3.12.0, the panel invalidates old administrator sessions once. Sign in again using your existing credentials. Refresh the subscription or client profile if needed. If you use Cascade, check your usual route. If the update was applied, download the backup archive to your computer using the [Backup guide](backup.md#download-backup).
 

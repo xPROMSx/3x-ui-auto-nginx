@@ -1116,6 +1116,106 @@ PYFRESHSECRETS
         api.request('panel/api/inbounds/list')
         self.passed.append('Fresh secrets: native 16-character panel path / 20-character password / real login')
 
+    def test_fresh_https_requires_native_login_and_matching_sites(self):
+        source = installer_function('check_fresh_https').replace(':443:', f':{self.public}:').replace(
+            'https://%s%s', f'https://%s:{self.public}%s')
+        env = {**os.environ, 'domain': 'deploy.example', 'reality_domain': 'cover.example',
+               'panel_path': 'panel', 'PANEL_STAGE': str(self.root), 'XUIDB': str(self.root/'db/x-ui.db'),
+               'CURL_CA_BUNDLE': str(self.cert), 'https_proxy': 'http://127.0.0.1:1', 'no_proxy': ''}
+        def check(role, ok):
+            result = subprocess.run(['bash', '-eu', '-c', source+'\ncheck_fresh_https "$1"', 'check', role],
+                                    env=env, capture_output=True, timeout=12)
+            self.assertEqual(result.returncode == 0, ok, role)
+            self.assertFalse(result.stdout or result.stderr)
+        for role in ('panel', 'reality'):
+            for base in ('www/html', 'cover-prepared'):
+                site = self.root/base/('cover-'+role)
+                site.mkdir(parents=True)
+                (site/'index.html').write_text('<html>'+role+'</html>')
+        self.nginx_config()
+        server = self.launch([self.xui], 'fresh-https',
+            {**os.environ, 'XUI_DB_FOLDER': str(self.root/'db'),
+             'XUI_BIN_FOLDER': str(self.root/'bin'), 'XUI_LOG_FOLDER': str(self.root/'logs')})
+        self.ready(server, ('127.0.0.1', self.backends['reality']))
+        for role in ('login', 'panel', 'reality'):
+            check(role, True)
+        (self.root/'www/html/cover-reality/index.html').write_text('<html>panel</html>')
+        check('reality', False)
+        (self.root/'www/html/cover-panel/index.html').write_text('<html>Welcome to nginx!</html>')
+        check('panel', False)
+        check('login', True)
+        stop(server)
+        check('login', False)
+
+    def test_native_panel_bookmark_session_and_csrf(self):
+        from test_integrated_features import helper
+        self.nginx_config()
+        server = self.launch([self.xui], 'bookmark-panel',
+            {**os.environ, 'XUI_DB_FOLDER': str(self.root/'db'),
+             'XUI_BIN_FOLDER': str(self.root/'bin'), 'XUI_LOG_FOLDER': str(self.root/'logs')})
+        self.ready(server, ('127.0.0.1', self.backends['panel']))
+        base = f'https://deploy.example:{self.public}/panel/'
+        options = ['--cacert', str(self.cert), '--resolve', f'deploy.example:{self.public}:127.0.0.1']
+        def fetch(path, status, ajax=False, data=None):
+            headers = self.root/'bookmark-headers'
+            headers.touch(mode=0o600)
+            args = ['curl', '-q', '-sS', '--noproxy', '*', *options, protocol, '--max-time', '10',
+                    '-D', str(headers), '--cookie', str(jar), '-w', '\n%{http_code} %{http_version}',
+                    '-H', 'X-Requested-With: XMLHttpRequest' if ajax else 'Accept: text/html']
+            if data is not None:
+                args += ['-H', 'Content-Type: application/json', '--data-binary', '@-']
+            result = subprocess.check_output(args + [path], input=data, timeout=15)
+            body, _, meta = result.rpartition(b'\n')
+            self.assertEqual(meta, str(status).encode() + (b' 2' if protocol == '--http2' else b' 1.1'))
+            head = headers.read_bytes().lower()
+            if status == 401 and not ajax:
+                self.assertTrue(b'no-store' in head and b'content-security-policy:' in head)
+            if status == 403 or path.endswith('api/inbounds/list'):
+                self.assertTrue(b'content-length: 0' in head)
+            else:
+                self.assertTrue(b'content-type: ' + (b'application/json' if ajax else b'text/html') in head)
+            return body
+
+        def scripts(body):
+            return re.findall(rb'<script[^>]+src="([^"]+)"', body)
+        def anonymous():
+            for path in ('panel/', 'panel/inbounds'):
+                self.assertTrue(scripts(fetch(base+path, 401)) == login)
+            self.assertIs(json.loads(fetch(base+'panel/', 401, True))['success'], False)
+            self.assertFalse(fetch(base+'panel/api/inbounds/list', 401, True))
+        for protocol in ('--http1.1', '--http2'):
+            with self.subTest(protocol=protocol), tempfile.TemporaryDirectory(dir=self.root) as directory:
+                jar = Path(directory)/'cookies'
+                jar.touch(mode=0o600)
+                login = scripts(fetch(base, 200))
+                self.assertTrue(login)
+                anonymous()
+                api = helper('amneziawg').Panel(base, 'integration', self.auth, directory, [*options, protocol])
+                protected = scripts(fetch(base+'panel/inbounds', 200))
+                self.assertTrue(protected and protected != login)
+                iid = api.request('panel/api/inbounds/list')['obj'][0]['id']
+                email = 'csrf-check' + protocol
+                action = 'panel/api/clients/add'
+                payload = {'client': {'email': email, 'enable': True}, 'inboundIds': [iid]}
+                def count():
+                    return sum(row['email'] == email for row in api.request('panel/api/clients/list')['obj'])
+                rejected = fetch(base+action, 403, True, json.dumps(payload).encode())
+                self.assertFalse(rejected)
+                self.assertEqual(count(), 0)
+                api.token = api.request('csrf-token')['obj']
+                api.request(action, payload)
+                self.assertEqual(count(), 1)
+                api.request('logout', {})
+                anonymous()
+                api = helper('amneziawg').Panel(base, 'integration', self.auth, directory, [*options, protocol])
+                self.assertEqual(count(), 1)
+                api.request('logout', {})
+        stop(server)
+        for protocol in ('--http1.1', '--http2'):
+            for path in (base.rstrip('/'), base, base+'panel/'):
+                body = fetch(path, 404)
+                self.assertFalse(any(value in body for value in (b'127.0.0.1', b'Bad Gateway', b'upstream')))
+
     def test_single_bootstrap_real_login_and_logout(self):
         from test_integrated_features import helper
         panel=helper('amneziawg')
@@ -1543,14 +1643,14 @@ curl() { echo 'Unexpected fallback probe' >&2; return 35; }
             # Distinguish CSRF rejection from invalid-body/API validation failure.
             before_csrf = api.request('panel/api/clients/list')['obj']
             active = api.request('panel/api/inbounds/list')['obj']
-            missing_csrf = subprocess.check_output(['curl','-q','-sS','--noproxy','*',*api.options,
-                '--resolve',f'deploy.example:{self.backends["panel"]}:127.0.0.1',
-                '--cookie',str(api.cookie),'--header','Content-Type: application/json','--data-binary','@-',
-                '--max-time','20','-o','/dev/null','-w','%{http_code}',
-                f'https://deploy.example:{self.backends["panel"]}/panel/panel/api/clients/add'],
-                input=json.dumps({'client':{'email':'csrf-negative','enable':True},'inboundIds':[active[0]['id']]}).encode(),timeout=25)
-            # Native 403 is checked directly: nginx deliberately masks it as 404.
-            self.assertEqual(missing_csrf,b'403')
+            for port_number in (self.backends['panel'], self.public):
+                missing_csrf = subprocess.check_output(['curl','-q','-sS','--noproxy','*',*api.options,
+                    '--resolve',f'deploy.example:{port_number}:127.0.0.1',
+                    '--cookie',str(api.cookie),'--header','Content-Type: application/json','--data-binary','@-',
+                    '--max-time','20','-o','/dev/null','-w','%{http_code}',
+                    f'https://deploy.example:{port_number}/panel/panel/api/clients/add'],
+                    input=json.dumps({'client':{'email':'csrf-negative','enable':True},'inboundIds':[active[0]['id']]}).encode(),timeout=25)
+                self.assertEqual(missing_csrf,b'403')
             self.assertEqual(api.request('panel/api/clients/list')['obj'],before_csrf)
             wrong_trust = [True]
             def production_run(*args):

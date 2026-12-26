@@ -43,6 +43,11 @@ Core health gates run before optional feature configuration. Fresh transport hea
 
 New installs generate independent static Panel/REALITY cover sites once from six supplied templates; Vision uses a different template. Assets come from one pinned project source archive. See [COVER_SITES.md](COVER_SITES.md). Legacy sites are not migrated; the pages are not a proven DPI/probing defense.
 
+The final Fresh check uses local HTTPS with the public names and verified TLS.
+It checks the persisted panel base path and the prepared homepages. A failed
+login page check leaves core health unverified. An isolated cover failure gives
+a partial result and preserves access details and the verified core.
+
 WARP tests real HTTP through the candidate before saving, then verifies the saved template and synthetic routes. The shell checks native Xray health and invokes one full-template rollback on failure. Helper/API budgets are 180 seconds for apply and 60 seconds for rollback; direct shell health checks can extend the total. WARP snapshots and sessions are removed after the step, including an unverified rollback. Updating the project does not enable WARP on an existing server.
 
 ## Rendering managed resources
@@ -75,6 +80,9 @@ Backup v3 includes both private JSON files under `/etc/x-ui` and restores the ar
 - XHTTP uses stream-up and its Unix socket. WS and Trojan gRPC are optional profiles with exact known paths and fixed backend ports; the split gRPC method contract and public Host/SNI/ALPN are kept. There are no request-selected `/<port>/...` localhost proxies.
 - The panel listens on loopback HTTPS behind nginx; subscriptions use their configured loopback TLS backend. RAW, JSON and Clash/Mihomo public endpoints contain no internal listener ports or loopback addresses. The native Hysteria2 JSON may keep its masquerade pointing at the fixed UDS cover path. The panel-domain HTTPS API-token/multi-node path and native node mTLS are used as is.
 - nginx stream supplies PROXY information to trusted backends. HTTP real-IP handling trusts loopback only. Vision terminates native TLS and forwards fallback HTTP with PROXY to a restricted static nginx listener. Client-supplied forwarding headers are not treated as verified identity.
+- Both panel locations forward native 401 and 403 responses for login and CSRF
+  recovery. They retain the cover 404 for backend failures. Diagnostics use
+  their own session check.
 - AGH HTTP and native DNS are loopback-only with native TLS off; nginx terminates TLS on the existing panel domain. Routing: exact DoH, single-segment ClientID, GET/POST limits, random `/adg-.../` admin path, cookie path/Secure policy, authenticated install probe. Public TCP/UDP 53 is never opened. See [ADGUARD_UPDATES.md](ADGUARD_UPDATES.md).
 - Strict AGH health uses the vendor's `healthcheck.adguardhome.test` NODATA over native DNS
   and backend/nginx DoH, independent of upstream. External DNS failure warns without rolling

@@ -173,6 +173,8 @@ Kurulumda yedi ana soru vardır; bazılarının ek soruları bulunur. Varsayıla
 
 Yönetim paneline, aboneliklere ve ek web hizmetlerine erişmek için kullanacağınız alan adını girin.
 
+Oturum açmak için **6. My server details** altında gösterilen yolu içeren tam HTTPS adresini kullanın. Alan adının kökünde kamuflaj sitesi açılır.
+
 <a id="2--vless-reality-domain"></a>
 <a id="2-️-vless-reality-domain"></a>
 
@@ -218,6 +220,8 @@ REALITY, XHTTP ve Hysteria2 otomatik kurulur. İsterseniz VLESS WebSocket, Troja
 #### 4.2. 🔗 VLESS XTLS Vision
 
 **XTLS Vision üçüncü ve ayrı bir alan adı gerektirir**; bu alan adı panel ve REALITY alan adlarından farklı olmalıdır. DNS kaydı VPS IP adresine yönlendirilmelidir. HTTPS sertifikası ve nginx yönlendirmesi otomatik yapılandırılır.
+
+Panelde Vision bağlantısını devre dışı bırakırsanız yeniden etkinleştirene kadar sitesine erişilemez. Yeni kurulumlarda REALITY devre dışı olsa bile sitesi çalışır.
 
 <a id="5--amnezia-wg"></a>
 
@@ -318,6 +322,8 @@ Kurulum sonunda **panel adresi, kullanıcı adı ve parola, tanılama adresi ve 
 <a id="installation-vs-update"></a>
 
 ## 🔄 Güncelleme veya yeni sürüme geçiş
+
+Mevcut yöneticide **7. Update** seçeneği korunuyor. Planlanan v3.3.0, Project Update içeren son sürüm olacak. Resmî 3x-ui güncelleyicisini kullanmadan veya panelden Xray sürümünü değiştirmeden önce Backup v3 arşivini VPS dışında saklayın. Uyumluluk, SQLite ve standart yollarla belirli sürümlerde doğrulanır.
 
 <a id="projeyi-güncelleme"></a>
 <a id="update-in-place"></a>

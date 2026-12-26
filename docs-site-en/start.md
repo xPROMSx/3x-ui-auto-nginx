@@ -156,11 +156,13 @@ Choose **Y** if you want your first client and a ready-to-use subscription. Choo
 
 When installation finishes, the installer displays the panel address, username, password, component status and project update availability. If the initial client's subscription passed verification, the installer also displays its link.
 
+The final check opens the panel and compares each HTTPS cover site with the site generated for that domain. If only a cover site fails, check that domain separately. Keep your credentials and test the working connections. You can leave the installation in place.
+
 !!! warning "PARTIAL does not mean the entire server is broken"
     If you see a warning or PARTIAL status, check the **Core stack** and **Project Update** rows. If the core stack is running and Update is available, do not reinstall. For example, if global DNS-over-TLS (DoT) setup fails, the original DNS configuration may be restored while Update remains available. If stack health or rollback is not verified, investigate the specific error first.
 
 1. Save your panel credentials and subscription somewhere secure. **Do not publish** passwords, links or screenshots containing them.
-2. Open the panel in your browser and check that Xray is running.
+2. Open the full HTTPS address shown by the installer. You can retrieve it from **6. My server details**. Include the entire path. The domain root opens the cover site. Sign in and check that Xray is running.
 3. If the installer displayed a subscription link, add it to a supported app on your phone or computer. See our [Xray client guide](guides/clients.md) to choose an app.
 4. Enable the proxy in the app and check access to websites. When checking your public IP, make sure the request actually goes through the proxy.
 5. If the installer reports that an initial reboot is required after OS updates, perform it **on the VPS as root** at a suitable time:

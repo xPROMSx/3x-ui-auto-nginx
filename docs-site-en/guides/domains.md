@@ -26,6 +26,8 @@ The panel and REALITY domains give your server's connections recognizable names.
 
 You can change the panel domain, the REALITY domain or both. **This operation does not change the Vision domain**; it is configured separately. All domain names in use must be distinct.
 
+Change Domains preserves disabled connections. The REALITY cover site on new installations remains accessible over HTTPS with REALITY disabled. The Vision site relies on its inbound for TLS and is offline while Vision is disabled. You can leave Vision disabled during a domain change. If Vision is enabled, its site must respond.
+
 | What you change | What you need to update afterwards |
 |---|---|
 | Panel only | Panel address, subscription and personal DNS URLs, and profiles that use the old panel domain |
