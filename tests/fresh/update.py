@@ -949,6 +949,7 @@ def check_vpm_backup():
     archive, = set(store.glob('*.tar.gz')) - existing
     assert archive.name.encode() in output and str(store).encode() in output
     assert b'Archive created and verified' in output and b'TRANSFER CLIENTS' in output
+    assert f'({archive.stat().st_size} bytes)'.encode() in output
     assert b'Clients in archive: 1' in output and archive.stat().st_mode & 0o777 == 0o600
     assert json.loads(checks.run('bash', '/usr/local/bin/x-ui-backup', 'inspect', archive))['format_version'] == 3
 

@@ -81,6 +81,14 @@ entrypoint
                 self.assertNotIn('Project Update', text)
                 self.assertEqual(text.count(errors), 2)
                 self.assertEqual(text.count(guide), 6)
+                flat = ' '.join(text.split())
+                back = '[0] Back to VPM' if language == '1' else '[0] В раздел VPM'
+                self.assertIn(('[2] I already have a recent backup' if language == '1'
+                               else '[2] Свежая копия уже есть') + ' ' + back, flat)
+                for detail in ('root:root', '0700', '0600', '[6] → [4]',
+                               'additional connections' if language == '1' else 'дополнительные подключения',
+                               'client count' if language == '1' else 'число клиентов'):
+                    self.assertIn(detail, flat)
                 for suffix in ('#demo', '#compare', 'guide/transfer/#auto'):
                     self.assertIn('https://xpromsx.github.io/3x-ui-auto-nginx/'+path+'premium/'+suffix, text)
                 for value in ('https://web.tribute.tg/s/1fBI', 'https://t.me/VPManagerApp',
@@ -130,6 +138,22 @@ prepare_backup_helper() { :; }
                         self.assertTrue(all(len(line) <= cols for line in home.splitlines()))
                         self.assertIn('3X-UI AUTO NGINX (dev)', home)
                         self.assertEqual(re.findall(r'\[([0-7])\]',home), list('12345670'))
+                        pitch = (('3X-UI, Telegram Proxy и AdGuard Home в одном меню.',
+                                  'Единый центр обновлений и резервного копирования.',
+                                  'Попробуйте демо в браузере без установки →') if language == 'ru' else
+                                 ('3X-UI, Telegram Proxy and AdGuard Home in one menu.',
+                                  'One place for updates and backups.',
+                                  'Try the demo in your browser. No installation needed →'))
+                        self.assertIn('[7] VPS PREMIUM MANAGER ' + ' '.join(pitch), ' '.join(home.split()))
+                        lines = home.split('[7] VPS PREMIUM MANAGER', 1)[1].split('[0]', 1)[0].strip('\r\n ').splitlines()
+                        self.assertTrue(all(len(line.split()) >= 2 for line in lines))
+                        if cols >= 80:
+                            for line in pitch:
+                                self.assertIn('      ' + line, home.splitlines())
+                            if color:
+                                self.assertIn('\x1b[1;38;5;172m  [7] VPS PREMIUM MANAGER\x1b[0m', text)
+                                self.assertIn('\x1b[38;5;172m      ' + pitch[2] + '\x1b[0m', text)
+                                self.assertIn('      ' + pitch[0], text.splitlines())
                         self.assertLessEqual(sum(max(1,(len(line)+cols-1)//cols) for line in home.splitlines()),rows)
                         self.assertEqual('⣤⣀⣀' in plain, cols >= 80)
                         self.assertRegex(plain, r'https://xpromsx.github.io/3x-ui-auto-nginx/(en/)?premium/#demo')
@@ -157,8 +181,20 @@ finish
                     self.assertIn('CREDENTIAL NOTICE '+str(result)+'\r\nREBOOT',text)
                     self.assertNotIn('Project Update', text)
                     self.assertNotIn('Обновление проекта', text)
+                    for old in ('exit country', 'страну выхода', 'Swap the exit', 'замените выходной'):
+                        self.assertNotIn(old, text)
+                    self.assertEqual('3X-UI, Telegram Proxy' in text, bool(interactive and not code))
                     for suffix in ('#demo', '#compare', 'by xPROMSx'):
                         self.assertEqual(suffix in text, bool(interactive and not code))
+
+    def test_only_vpm_shows_exact_bytes_even_when_short_sizes_match(self):
+        for lang, label, unit in (('en', 'Size', 'bytes'), ('ru', 'Размер', 'байт')):
+            for size in (13002343, 13002344):
+                result = subprocess.check_output(
+                    ['bash', '-c', 'source "$1"; UI_LANG=$2; ui_archive /dir/file "$3"; ui_archive /dir/file "$3" vpm',
+                     'fixture', ROOT/'x-ui-latest.sh', lang, str(size)], text=True)
+                self.assertEqual([line.strip() for line in result.splitlines() if label in line],
+                                 [f'{label}: 12.4 MiB', f'{label}: 12.4 MiB ({size} {unit})'])
 
     def test_installer_wrap_keeps_words_whole(self):
         words = ('сервера ' * 8 + 'обратите путь-с-дефисами ' + '/' + 'x' * 80).split()
@@ -536,8 +572,8 @@ ui_back '0. Back'
 
             menu = Path(temporary)/'menu.sh'
             for language, label, entries in (
-                    ('en', 'MAIN MENU', ('[1] Installation', '[7] How can I', '[0] Exit')),
-                    ('ru', 'ГЛАВНОЕ МЕНЮ', ('[1] Установка', '[7] Как сменить', '[0] Выход'))):
+                    ('en', 'MAIN MENU', ('[1] Installation', '[7] VPS PREMIUM MANAGER', '[0] Exit')),
+                    ('ru', 'ГЛАВНОЕ МЕНЮ', ('[1] Установка', '[7] VPS PREMIUM MANAGER', '[0] Выход'))):
                 menu.write_text('source "'+str(ROOT/'x-ui-latest.sh')+'"\n'
                                 'recover_domain_operation() { :; }\n'
                                 f'UI_LANG={language}; manager_menu\n')
@@ -846,7 +882,7 @@ entrypoint
             self.assertIn('Directory: '+str(store),text)
             size = subprocess.check_output(['bash','-c','source "$1"; ui_size "$2"', 'fixture',
                                             ROOT/'x-ui-latest.sh', str(archive.stat().st_size)],text=True)
-            self.assertIn('Size: '+size,text)
+            self.assertIn(f'Size: {size} ({archive.stat().st_size} bytes)', text)
             if count is None:
                 self.assertNotIn('Clients in archive:', text)
             else:

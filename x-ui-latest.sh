@@ -133,7 +133,10 @@ ui_size() {
 ui_archive() {
     local archive=$1 bytes=$2
     ui_text '  File: ' '  Файл: '; printf '%q\n' "${archive##*/}"
-    ui_text '  Size: %s\n' '  Размер: %s\n' "$(ui_size "$bytes")"
+    local size
+    size=$(ui_size "$bytes")
+    if [[ ${3:-} == vpm ]]; then size+=" $(ui_text '(%s bytes)' '(%s байт)' "$bytes")"; fi
+    ui_text '  Size: %s\n' '  Размер: %s\n' "$size"
     ui_text '  Directory: ' '  Каталог: '; printf '%q\n' "${archive%/*}"
 }
 
@@ -4287,7 +4290,7 @@ backup_action() (
             bytes=$(stat -c %s -- "$archive") || exit 1
             ui_title "$(ui_text 'BACKUP CREATED' 'РЕЗЕРВНАЯ КОПИЯ СОЗДАНА')"
             msg_ok "$(ui_text '  [OK] Archive created and verified' '  [OK] Архив создан и проверен')"
-            ui_archive "$archive" "$bytes" || exit 1
+            ui_archive "$archive" "$bytes" "${2:-}" || exit 1
             if [[ ${2:-} == vpm ]]; then
                 local count
                 if count=$(vpm_client_count "$archive" 2>/dev/null) && [[ $count =~ ^[0-9]+$ ]]; then
@@ -4497,7 +4500,7 @@ recover_saved_update() (
         exit 1
     fi
     if [[ ! -L /var/lib/3x-ui-auto-nginx/update/source || ! -f $driver || ! -r $driver ]]; then
-        msg_err "$(ui_text 'Local Update recovery driver unavailable at %s.' 'Локальный обработчик восстановления Update недоступен по пути %s.' "$driver")" >&2
+        msg_err "$(ui_text 'Local Update recovery driver unavailable at %s.' 'Недоступен локальный обработчик Update %s.' "$driver")" >&2
         status=1
     else
         if msg_color_enabled; then color=1; fi
@@ -5419,8 +5422,13 @@ vpm_link() {
 }
 
 vpm_pitch() {
-    ui_wrap '1;38;5;172' "${1:-}$(ui_text 'How can I change the exit country for all devices at once?' 'Как сменить страну выхода сразу для всех устройств?')" "$width"
-    ui_wrap '' "${2:-}$(ui_text 'Two VPSs, one 3X-UI panel. Keep your profiles.' 'Два VPS, одна панель 3X-UI. Профили менять не нужно.')" "$width"
+    local indent=${1:-} join=' '
+    if (( width < 60 )); then join=$'\n'"$indent"; fi
+    ui_wrap '' "$indent$(ui_text '3X-UI, Telegram Proxy and%sAdGuard Home in one menu.' '3X-UI, Telegram Proxy и%sAdGuard Home в одном меню.' "$join")" "$width"
+    ui_wrap '' "$indent$(ui_text 'One place for updates%sand backups.' 'Единый центр обновлений%sи резервного копирования.' "$join")" "$width"
+    if [[ $indent ]]; then
+        ui_wrap '38;5;172' "$indent$(ui_text 'Try the demo in your browser.%sNo installation needed →' 'Попробуйте демо в браузере%sбез установки →' "$join")" "$width"
+    fi
 }
 
 vpm_after_install() {
@@ -5428,7 +5436,6 @@ vpm_after_install() {
     width=$(ui_columns)
     vpm_logo compact
     vpm_pitch
-    vpm_line '' 'Swap the exit server in the VPM cascade menu.' 'В меню «Каскады» VPM замените выходной сервер.'
     vpm_link compare
     vpm_link demo
 }
@@ -5447,8 +5454,8 @@ manager_home() {
     ui_text '  [1] Installation\n  [2] Change Domains\n  [3] Backups\n' '  [1] Установка\n  [2] Смена доменов\n  [3] Резервные копии\n'
     printf '  [4] Telegram Web Proxy Manager\n'
     ui_text '  [5] Cascade\n  [6] My server details\n\n' '  [5] Каскад\n  [6] Данные моего сервера\n\n'
-    vpm_pitch '  [7] ' '    '
-    vpm_line '38;5;172' '    VPS PREMIUM MANAGER › Proxy and DNS management · Demo' '    VPS PREMIUM MANAGER › Управление прокси и DNS · Демо'
+    ui_wrap '1;38;5;172' '  [7] VPS PREMIUM MANAGER' "$width"
+    vpm_pitch '      '
     printf '\n'
     case ${1:-none} in
         recover:*|close-retained:*) ui_text '  [R] Recover interrupted Update\n' '  [R] Восстановление после Update\n' ;;
@@ -5459,19 +5466,25 @@ manager_home() {
     ui_text '  Select an option: ' '  Выберите пункт: '
 }
 
+vpm_safety() {
+    vpm_line '1;38;5;172' 'Reinstalling Ubuntu erases all data on that VPS. First save the archive and other data you need off the source VPS.' 'Переустановка Ubuntu удалит данные сервера. Сначала сохраните архив и нужные данные вне исходного VPS.'
+    vpm_line '' 'If you have a second VPS, keep the old installation until you verify the transfer.' 'Если есть второй VPS, сохраните старую установку до проверки переноса.'
+}
+
 vpm_screen() {
     local accent='1;38;5;172'
     [[ $1 == archive ]] || vpm_logo
     case "$1" in
         info)
-            vpm_line '1' 'One subscription · 3X-UI or Xray, Telegram Proxy and AdGuard Home' 'Одна подписка · 3X-UI или Xray, Telegram Proxy и AdGuard Home'
-            printf '\n'
-            vpm_line "$accent" 'Two VPSs, one 3X-UI panel' 'Два VPS, одна панель 3X-UI'
-            vpm_line '' 'Switch the exit country for every device without replacing profiles. The exit server only needs Xray.' 'Меняйте страну выхода для всех устройств без замены профилей. На выходном VPS достаточно Xray.'
-            vpm_line "$accent" 'Independent updates' 'Независимые обновления'
+            vpm_line "$accent" 'App management and independent updates' 'Управление приложениями и независимые обновления'
+            vpm_line '' 'Manage 3X-UI, Telegram Proxy and AdGuard Home in one menu.' 'Управляйте 3X-UI, Telegram Proxy и AdGuard Home в одном меню.'
             vpm_line '' 'Update 3X-UI, Xray and Nginx settings separately.' 'Обновляйте 3X-UI, Xray и настройки Nginx по отдельности.'
-            vpm_line "$accent" 'Keep subscription links' 'Переезд без замены ссылок'
-            vpm_line '' 'Transfer your clients and point your existing panel domain to the new VPS.' 'Перенесите клиентов и направьте прежний домен панели на новый VPS. Ссылки на подписки сохранятся.'
+            vpm_line "$accent" 'One backup for all VPM apps' 'Общая резервная копия приложений VPM'
+            vpm_line '' 'Save clients, settings, sites and certificates together.' 'Сохраните клиентов, настройки, сайты и сертификаты в одном архиве.'
+            vpm_line "$accent" 'Cascades with two VPSs and one 3X-UI panel' 'Каскады с двумя VPS и одной панелью 3X-UI'
+            vpm_line '' 'Connect your own servers. The exit VPS only needs Xray.' 'Соедините свои серверы. На выходном VPS достаточно Xray.'
+            vpm_line "$accent" 'Transfer clients and keep subscription links' 'Перенос клиентов с сохранением ссылок на подписки'
+            vpm_line '' 'Point your existing panel domain to the new VPS.' 'Направьте прежний домен панели на новый VPS.'
             printf '\n'
             vpm_link demo
             printf '\n'
@@ -5496,27 +5509,29 @@ vpm_screen() {
             vpm_line '' 'Use Backup v3 from AUTO NGINX 3.1.0 or later.' 'Нужен Backup v3 из AUTO NGINX версии 3.1.0 или новее.'
             vpm_line '' 'The target VPS needs a clean Ubuntu 24.04 or 26.04 amd64 installation, public IPv4, root SSH access and DNS access.' 'Для целевого VPS нужны чистая Ubuntu 24.04 или 26.04 amd64, публичный IPv4, доступ по SSH от root и доступ к DNS.'
             vpm_line '' 'Keep the panel domain to preserve subscription links.' 'Чтобы сохранить ссылки на подписки, используйте прежний домен панели.'
-            vpm_line '' 'Available connections will change. Restore individual restrictions and set up cascades again.' 'Набор подключений изменится. Восстановите индивидуальные ограничения по подключениям и заново настройте каскады.'
             printf '\n'
-            vpm_line "$accent" 'Backups may briefly interrupt 3X-UI and AdGuard Home. Never share the archive. It contains passwords and private keys.' 'При копировании возможен краткий перерыв в работе 3X-UI и AdGuard Home. В архиве есть пароли и закрытые ключи. Никому его не передавайте.'
+            vpm_line '' 'Record each client’s connection assignments. All clients will get the same set of connections on the new panel. Some may gain additional connections until you restore individual restrictions.' 'Запишите индивидуальные привязки клиентов к подключениям. На новой панели все получат общий набор подключений. Пока вы не вернёте ограничения, некоторым клиентам могут стать доступны дополнительные подключения.'
+            vpm_line '' 'Expiry dates, traffic limits and disabled status remain in effect. Set up cascades again.' 'Сроки, лимиты трафика и статус клиентов сохранятся. Настройте каскады заново.'
+            printf '\n'
+            vpm_line "$accent" 'Backups may briefly interrupt 3X-UI and AdGuard Home. Never share the archive. It contains passwords and private keys.' 'Копирование может ненадолго прервать работу 3X-UI и AdGuard Home. Никому не передавайте архив с паролями и закрытыми ключами.'
             printf '\n'
             vpm_line '1' '[1] Create a backup' '[1] Создать резервную копию'
-            vpm_line '1' '[2] I already have a recent backup' '[2] Свежая копия уже есть'
-            vpm_line '' '[0] Back' '[0] Назад'
-            return ;;
+            vpm_line '1' '[2] I already have a recent backup' '[2] Свежая копия уже есть' ;;
         archive)
             vpm_line '' 'VPM checks transfer eligibility on the target VPS.' 'Возможность переноса проверит VPM на целевом VPS.'
-            vpm_line "$accent" 'Download the archive and verify its size before reinstalling Ubuntu.' 'Скачайте архив на компьютер и сверьте размер до переустановки Ubuntu.'
+            vpm_line "$accent" 'Download the archive and verify its size in bytes.' 'Скачайте архив на компьютер и сверьте размер в байтах.'
+            vpm_safety
             vpm_line '1' '[1] How to transfer clients' '[1] Как перенести клиентов' ;;
         guide)
             vpm_line "$accent" 'TRANSFER CLIENTS' 'ПЕРЕНОС КЛИЕНТОВ'
-            vpm_line "$accent" 'Reinstalling Ubuntu erases the source VPS. If you have a second VPS, keep the original installation until you verify the transfer.' 'Переустановка Ubuntu удалит данные исходного VPS. Если есть второй VPS, сохраните исходную установку до проверки переноса.'
-            vpm_line '' '1. Download the archive to your computer. Verify its name and size.' '1. Скачайте архив на компьютер. Сверьте имя и размер.'
-            vpm_line '' '2. Install and activate VPM on a clean Ubuntu system.' '2. Установите и активируйте VPM на чистой Ubuntu.'
+            vpm_safety
+            vpm_line '' '1. Check the downloaded archive name and size in bytes.' '1. Сверьте имя скачанного архива и размер в байтах.'
+            vpm_line '' '2. Install and activate VPM on clean Ubuntu. Leave the apps uninstalled.' '2. На чистой Ubuntu установите и активируйте VPM. Приложения пока не ставьте.'
             vpm_line '' '3. Upload the archive to /var/backups/vpm/ with its original name.' '3. Загрузите архив в /var/backups/vpm/ под исходным именем.'
-            vpm_line '' '4. In VPM on the target VPS, use [6] → [4] to check transfer eligibility. Archive integrity alone does not confirm it.' '4. В VPM на целевом VPS выберите [6] → [4] для проверки возможности переноса. Проверки целостности архива недостаточно.'
+            vpm_line '' '   Set root:root on both. Use 0700 for the directory and 0600 for the file.' '   Для файла и каталога укажите root:root. Права каталога 0700, архива 0600.'
+            vpm_line '' '4. On the target VPS, check transfer eligibility in VPM [6] → [4]. Archive integrity alone is insufficient. Compare the client count with the old panel. Resolve any errors or differences before continuing.' '4. В VPM на целевом VPS откройте [6] → [4]. Проверьте возможность переноса. Проверки целостности недостаточно. Сверьте число клиентов со старой панелью. При ошибке или расхождении сначала выясните причину.'
             vpm_line '' '5. Set up DNS. During 3X-UI setup, select [2] Transfer clients from a backup.' '5. Настройте DNS. При установке 3X-UI выберите [2] Перенести клиентов из резервной копии.'
-            vpm_line '' '6. Check clients and connections, restore individual restrictions and refresh subscriptions in the apps.' '6. Проверьте клиентов и подключения, восстановите индивидуальные ограничения и обновите подписки в приложениях.'
+            vpm_line '' '6. Check clients and connections, restore individual restrictions and refresh subscriptions in the apps.' '6. Проверьте клиентов и подключения, верните индивидуальные ограничения и обновите подписки в приложениях.'
             vpm_link guide
             printf '\n'
             vpm_line '1' '[1] Subscription and setup' '[1] Подписка и установка' ;;
@@ -5557,9 +5572,9 @@ manager_menu() {
             r|R)
                 case $pending in
                     close-retained:*)
-                        ui_wrap '' "$(ui_text 'The failed Update kept the target installation. Closing it briefly stops 3X-UI, saves the current database and binaries and unlocks Backup and Restore.' 'После неудачного Update сохранена целевая установка. При закрытии 3X-UI ненадолго остановится. Менеджер сохранит текущую базу и бинарники и откроет доступ к Backup и Restore.')" ;;
+                        ui_wrap '' "$(ui_text 'The failed Update kept the target installation. Closing it briefly stops 3X-UI, saves the current database and binaries and unlocks Backup and Restore.' 'После неудачного Update сохранена целевая установка. При закрытии 3X-UI ненадолго остановится. Менеджер сохранит текущую БД и бинарники, разблокирует Backup и Restore.')" "$(ui_columns)" ;;
                     recover:*)
-                        ui_wrap '' "$(ui_text 'Recovery may stop services and roll back the database and files.' 'При восстановлении возможны остановка служб и откат базы данных и файлов.')" ;;
+                        ui_wrap '' "$(ui_text 'Recovery may stop services and roll back the database and files.' 'При восстановлении возможны остановка служб и откат базы данных и файлов.')" "$(ui_columns)" ;;
                     *) ui_text 'Invalid selection.\n' 'Неверный выбор.\n'; continue ;;
                 esac
                 ui_note 'Type YES to proceed: ' 'Для продолжения введите YES: '
