@@ -1060,7 +1060,7 @@ def change_domains(single=False, panel_target='panel-next.example.test'):
             db.row_factory=sqlite3.Row
             return {table:[dict(row) for row in db.execute('SELECT * FROM '+table+' ORDER BY rowid')]
                     for table in ('users','clients','client_inbounds','inbounds','hosts','settings')}
-    original_hashes=hashes();agh=adguard_state();before=database();result={}
+    original_hashes=hashes();agh=adguard_state();result={}
     agh_metadata=Path('/opt/AdGuardHome/managed.json')
     agh_snippet=Path('/etc/nginx/snippets/x-ui-auto-optional/adguard.conf')
     original_metadata=json.loads(agh_metadata.read_text())
@@ -1075,6 +1075,16 @@ def change_domains(single=False, panel_target='panel-next.example.test'):
                   ('3','panel-final.example.test','reality-final.example.test'))
     for choice,new_panel,new_reality in (operations[:1] if single else operations):
         marker=json.loads(Path('/etc/x-ui/auto-nginx-managed.json').read_text());roles=marker['inbound_roles']
+        cdn = marker['xhttp_cdn']
+        host = cdn['host']
+        before_hosts = {row['id']: row for row in before['hosts']}
+        assert before_hosts[host['id']] == host, 'Initial CDN Host differs from the manifest'
+        assert host['inbound_id'] == roles['xhttp_cdn']
+        assert next(row['enable'] for row in before['inbounds'] if row['id'] == host['inbound_id']) == 0
+        assert host['address'] == host['sni'] == panel
+        names = json.loads(host['snis']) if host.get('snis') not in (None, '') else []
+        # Only the single-switch historical scenarios may start without an SNI list.
+        assert names == [panel] or (single and names == []), 'Unexpected initial CDN Host SNI list'
         old_certificates={name:hashlib.sha256((Path('/etc/letsencrypt/live')/name/'fullchain.pem').read_bytes()).hexdigest() for name in (panel,reality)}
         original=set(Path('/var/backups/x-ui').glob('*.tar.gz'))
         language='1' if choice=='1' else '2'
@@ -1094,15 +1104,21 @@ def change_domains(single=False, panel_target='panel-next.example.test'):
         allowed={'webCertFile','webKeyFile','subCertFile','subKeyFile','subURI','subJsonURI','webDomain','subDomain'} if new_panel!=panel else set()
         for key,value in old_settings.items():
             if key not in allowed:assert new_settings[key]==value,'Unrelated panel setting changed'
-        for previous,current in zip(before['hosts'],after['hosts']):
-            for key in previous:
-                if key in ('address','sni') and previous['inbound_id']==roles['xhttp_cdn']:
-                    assert current[key]==new_panel
-                elif key=='address' and previous['inbound_id']==roles['hysteria2']:
-                    assert current[key]==new_reality
-                elif key=='address' and previous['inbound_id'] in [roles[n] for n in ('reality','ws','grpc','xhttp')]:
-                    assert current[key]==new_panel
-                else:assert previous[key]==current[key],'Host ID, metadata or v3.11 field changed'
+        after_hosts = {row['id']: row for row in after['hosts']}
+        assert before_hosts.keys() == after_hosts.keys(), 'Host IDs changed'
+        for hid, previous in before_hosts.items():
+            expected = previous.copy()
+            current = after_hosts[hid].copy()
+            if hid == host['id'] and new_panel != panel:
+                expected.update(address=new_panel, sni=new_panel)
+                if names:
+                    expected['snis'] = [new_panel]
+                    current['snis'] = json.loads(current['snis'])
+            elif previous['inbound_id'] == roles['hysteria2']:
+                expected['address'] = new_reality
+            elif previous['inbound_id'] in (roles['reality'], roles['ws'], roles['grpc'], roles['xhttp']):
+                expected['address'] = new_panel
+            assert current == expected, 'Unexpected Host address or metadata change'
         changed_roles = set()
         if new_panel != panel:
             changed_roles.update(('ws','grpc','amneziawg'))
@@ -1141,6 +1157,7 @@ def change_domains(single=False, panel_target='panel-next.example.test'):
                 else:assert previous[key]==current[key],'Unexpected inbound field change: '+key
         marker=json.loads(Path('/etc/x-ui/auto-nginx-managed.json').read_text())
         assert marker['domains']==dict(panel=new_panel,reality=new_reality,vision='vision.example.test')
+        assert marker['xhttp_cdn'] == dict(cdn, host=after_hosts[host['id']]), 'CDN snapshot differs from SQLite'
         assert marker['inbound_roles']==roles and not Path('/var/lib/3x-ui-auto-nginx/change-domains/journal.json').exists()
         assert hashes()==original_hashes and adguard_state()==agh,'Vision, binaries, SSH/firewall or AGH state changed'
         assert json.loads(agh_metadata.read_text())==dict(original_metadata,domain=new_panel)
