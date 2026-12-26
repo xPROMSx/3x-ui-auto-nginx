@@ -263,6 +263,13 @@ class DomainFixture:
         self.write('/usr/local/lib/3x-ui-pro/managed-adguard.sh','# fixture installed helper; never executed\n',0o600)
         self.services['AdGuardHome'] = 'active'
 
+    def updater_sandbox(self):
+        self.dropin = '/etc/systemd/system/x-ui.service.d/10-xui-sandbox.conf'
+        paths = '-/etc/x-ui -/var/log/x-ui -/usr/local/x-ui/bin -/usr/local/x-ui'
+        self.write(self.dropin, f'# generated\n[Service]\nReadWritePaths={paths}\nReadWriteDirectories={paths}\n'
+                   'SystemCallFilter=@system-service\nSystemCallErrorNumber=EPERM\n')
+        return self.p(self.dropin)
+
     def worker(self):
         fixture = self
         class Worker(self.module.Operation):
@@ -274,6 +281,9 @@ class DomainFixture:
                 if fixture.fault and not fixture.fault_used and (fixture.fault == key or fixture.fault == self.stage):
                     fixture.fault_used = True
                     raise subprocess.CalledProcessError(1,args)
+                if args[:2] == ['bash', '-c'] and args[3] == 'sandbox':
+                    args[4] = ROOT/'assets/backup/x-ui-backup.sh'
+                    return super().run(*args)
                 if args[0] == 'bash' and args[2:] == ['baseline']:
                     return json.dumps(baseline()).encode()
                 if args[0] == 'bash':
@@ -290,12 +300,16 @@ class DomainFixture:
                     return b''
                 if args[0] == 'systemctl':
                     if args[1] == 'show':
+                        if 'NeedDaemonReload' in args:
+                            return b'no'
                         if 'UnitFileState' in args:
                             return ('ActiveState='+fixture.services[args[2]]+'\nUnitFileState=enabled\n').encode()
-                        return (b'/etc/systemd/system/x-ui.service\n' if 'FragmentPath' in args else b'\n' if 'DropInPaths' in args else b'54321\n' if 'MainPID' in args else b'inactive\n')
+                        return (b'/etc/systemd/system/x-ui.service\n' if 'FragmentPath' in args else getattr(fixture,'dropin','').encode() if 'DropInPaths' in args else b'54321\n' if 'MainPID' in args else b'inactive\n')
                     if args[1] in ('stop','start'):
                         fixture.services[args[2]] = 'inactive' if args[1] == 'stop' else 'active'
                     return b''
+                if args[0] == 'ss':
+                    return b'LISTEN 0 128 127.0.0.1:10001 *:* pid=54321\nLISTEN 0 128 127.0.0.1:10002 *:* pid=54321\n'
                 if args[0] == 'nginx':
                     if args[1]=='-T':
                         text=''
@@ -360,6 +374,54 @@ class Domains(unittest.TestCase):
                 self.assertEqual(f.state(),before)
                 self.assertFalse(any(args[:3]==['bash','fixture-backup','backup'] or args[0]=='certbot' for _,args in f.calls))
                 self.assertFalse(f.p(f.module.STATE+'/journal.json').exists())
+
+    def test_change_domains_checks_only_enabled_vision_endpoint(self):
+        f = self.fixture(optional=True)
+        op = f.operation
+        op.https_checks = f.module.Operation.https_checks.__get__(op)
+        def request(name, path, cert, **kwargs):
+            if name == 'vision.example':
+                return 503, b''
+            if path.startswith('/jsonsub/'):
+                return 200, b'[{"outbounds":[{}]}]'
+            if path.startswith('/subscription/'):
+                if kwargs['headers']['User-Agent'] == 'mihomo':
+                    return 200, f'proxy-providers: https://{name}/'.encode()
+                return 200, b'vless://fixture'
+            return 200, b'page'
+        op.request = request
+        with self.assertRaisesRegex(f.module.Refusal, 'Vision TLS fallback'):
+            f.change('new.example')
+        self.assertFalse(any(args[:3] == ['bash','fixture-backup','backup'] for _,args in f.calls))
+        with op.connection(False) as db:
+            db.execute('UPDATE inbounds SET enable=0 WHERE id=99')
+        f.change('new.example')
+        context = op.discover()
+        self.assertEqual(context['domains']['panel'], 'new.example')
+        self.assertEqual(context['rows'][99]['enable'], 0)
+        f.p('/etc/nginx/sites-available/vision.conf').write_text('invalid')
+        with self.assertRaisesRegex(f.module.Refusal, 'Vision artifacts'):
+            f.change('next.example')
+
+    def test_updater_sandbox_and_service_overrides(self):
+        f = self.fixture()
+        path = f.updater_sandbox()
+        original = path.read_bytes()
+        f.change('new.example')
+        self.assertEqual(path.read_bytes(), original)
+        for override in ('ExecStart=\nExecStart=/other', 'Environment=XUI_DB_FOLDER=/other',
+                         'User=nobody', 'ReadWritePaths=/other', 'EnvironmentFile=/other'):
+            with self.subTest(override=override):
+                path.write_bytes(original + override.encode() + b'\n')
+                with self.assertRaisesRegex(f.module.Refusal, 'sandbox directives'):
+                    f.operation.version_and_layout()
+        path.write_bytes(original)
+        unit = f.p('/etc/systemd/system/x-ui.service')
+        before = unit.read_text()
+        for override in (' User = nobody', ' ExecStart = /other', 'EnvironmentFile = /other'):
+            unit.write_text(before + override + '\n')
+            with self.assertRaises(f.module.Refusal):
+                f.operation.version_and_layout()
 
     def test_scoped_domain_edits_preserve_disabled_core_roles(self):
         # Scoped edits preserve Disable; native listener health is independently
@@ -1292,6 +1354,8 @@ class Domains(unittest.TestCase):
         for phase in ('prepared','switching'):
             with self.subTest(phase=phase):
                 f=self.fixture(); before=f.state()
+                if phase == 'switching':
+                    f.updater_sandbox()
                 pid=os.fork()
                 if pid==0:
                     if phase=='switching':

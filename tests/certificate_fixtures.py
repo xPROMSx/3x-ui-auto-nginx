@@ -15,6 +15,7 @@ INSTALLER_OPTION_STUBS = '''declare -F select_warp_ru >/dev/null || select_warp_
 declare -F select_additional_connections >/dev/null || select_additional_connections() {
     select_vision && select_amneziawg && select_xhttp_cdn
 }
+declare -F check_fresh_https >/dev/null || check_fresh_https() { :; }
 declare -F prepare_install_acme_account >/dev/null || prepare_install_acme_account() { :; }
 '''
 CERTBOT_SERVER = 'https://acme-v02.api.letsencrypt.org/directory'

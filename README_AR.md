@@ -173,6 +173,8 @@ curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-l
 
 أدخل النطاق الذي ستُتاح عبره لوحة الإدارة والاشتراكات وخدمات الويب الإضافية.
 
+لتسجيل الدخول استخدم عنوان HTTPS الكامل مع المسار الظاهر في **6. My server details**. يفتح العنوان الرئيسي للنطاق موقع التمويه.
+
 <a id="2--vless-reality-domain"></a>
 <a id="2-️-vless-reality-domain"></a>
 
@@ -218,6 +220,8 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 #### 4.2. 🔗 VLESS XTLS Vision
 
 **يتطلّب XTLS Vision نطاقًا ثالثًا مستقلًا** يختلف عن نطاقَي اللوحة وREALITY. يجب أن يشير سجل DNS الخاص به إلى IP الخادم. يجري إعداد شهادة HTTPS وتوجيه nginx تلقائيًا.
+
+عند تعطيل Vision من اللوحة يتوقف موقعه إلى أن تعيد تفعيله. في التثبيتات الجديدة يظل موقع REALITY متاحًا عند تعطيل REALITY.
 
 <a id="5--amnezia-wg"></a>
 
@@ -320,6 +324,8 @@ AdGuard Home مستقل عن DNS الخاص بنظام VPS. لا يؤدي تثب
 <a id="installation-vs-update"></a>
 
 ## 🔄 تحديث المشروع أو الانتقال إلى إصدار جديد
+
+يبقى الخيار **7. Update** في المدير الحالي. سيكون الإصدار المخطط له v3.3.0 آخر إصدار يتضمن Project Update. احفظ نسخة Backup v3 خارج الخادم قبل استخدام أداة تحديث 3x-ui الرسمية أو تغيير إصدار Xray من اللوحة. يُختبر التوافق لإصدارات محددة تستخدم SQLite والمسارات القياسية.
 
 <a id="تحديث-المشروع"></a>
 <a id="update-in-place"></a>

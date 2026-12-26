@@ -20,6 +20,7 @@ PACKAGES=(nginx-full certbot sqlite3 curl wget jq ufw
 RUNTIME_PATHS=(/etc/x-ui /usr/local/x-ui /usr/bin/x-ui)
 TREE_PATHS=(/opt/AdGuardHome /etc/nginx /etc/letsencrypt /root/cert /usr/local/lib/3x-ui-pro
             /var/www/html /var/www/subpage)
+XUI_SANDBOX=/etc/systemd/system/x-ui.service.d/10-xui-sandbox.conf
 EXTRA_PATHS=(/etc/systemd/system/x-ui.service /etc/systemd/system/mtr-backend.service
              /var/www/diagnostics/index.html /var/www/diagnostics/speedtest.js
              /var/www/diagnostics/speedtest_worker.js "$SYSCTL_FILE")
@@ -292,7 +293,7 @@ validate_archive() {
     else gzip -t -- "$1" || die 'Archive gzip integrity check failed.'; fi
     "${runner[@]}" python3 - "$1" "${2:-restore}" "${3:-}" "$DB" "$XRAY_DIR" "${REQUIRED_PATHS[@]}" -- \
         "${RUNTIME_PATHS[@]:0:2}" "${TREE_PATHS[@]}" -- \
-        /usr/bin/x-ui "${EXTRA_PATHS[@]}" <<'PY'
+        /usr/bin/x-ui "${EXTRA_PATHS[@]}" "$XUI_SANDBOX" <<'PY'
 import errno, gzip, ipaddress, json, os, posixpath, re, shutil, signal, stat, sys, tarfile
 from contextlib import contextmanager
 from pathlib import PurePosixPath
@@ -616,6 +617,32 @@ copy_nginx_tree() {
     fi
 }
 
+# Only upstream's default SQLite sandbox belongs with the panel unit. Ignore
+# comments and ordering, but never import an arbitrary systemd override.
+check_xui_sandbox() {
+    python3 - "$1" <<'PY'
+from pathlib import Path
+import stat, sys
+file = Path(sys.argv[1])
+for path, kind in ((file.parent, stat.S_ISDIR), (file, stat.S_ISREG)):
+    info = path.lstat()
+    if not kind(info.st_mode) or info.st_uid or info.st_mode & 0o022:
+        sys.exit(1)
+paths = {'-' + p for p in ('/etc/x-ui', '/var/log/x-ui', '/usr/local/x-ui/bin', '/usr/local/x-ui')}
+expected = {'ReadWritePaths': paths, 'ReadWriteDirectories': paths,
+            'SystemCallFilter': {'@system-service'}, 'SystemCallErrorNumber': {'EPERM'}}
+lines = [line.strip() for line in file.read_text().splitlines()
+         if line.strip() and not line.lstrip().startswith(('#', ';'))]
+if lines[:1] != ['[Service]']:
+    sys.exit(1)
+for line in lines[1:]:
+    key, _, value = line.partition('=')
+    if expected.pop(key.strip(), None) != set(value.split()):
+        sys.exit(1)
+sys.exit(bool(expected))
+PY
+}
+
 collect_path() {
     local path=$1
     if [[ -e "$path" || -L "$path" ]]; then
@@ -853,6 +880,13 @@ cmd_backup() {
         systemctl start AdGuardHome && systemctl is-active --quiet AdGuardHome || die 'Cannot recover AdGuard Home after snapshot.'
         RESUME_AGH=0
     fi
+    if [[ -e "$XUI_SANDBOX" || -L "$XUI_SANDBOX" ]]; then
+        if check_xui_sandbox "$XUI_SANDBOX"; then
+            collect_path "$XUI_SANDBOX"
+        else
+            warn "Nonstandard x-ui override excluded from Backup: $XUI_SANDBOX"
+        fi
+    fi
     exclude_staged_telemt backup
     write_metadata
     stage 'Compressing and verifying archive'
@@ -939,6 +973,11 @@ replace_managed_state() {
         rm -f -- "$path"
         cp -a -- "$STAGING/files$path" "$path"
     done
+    if [[ -f "$ROLLBACK_DIR/files/xui-sandbox.new" ]]; then
+        mkdir -p -m 0755 "${XUI_SANDBOX%/*}"
+        cp -anT -- "$STAGING/files$XUI_SANDBOX" "$XUI_SANDBOX"
+        check_xui_sandbox "$XUI_SANDBOX" || die "Cannot restore x-ui sandbox: $XUI_SANDBOX"
+    fi
     if [[ -f "$STAGING/files$SYSCTL_FILE" ]]; then
         mkdir -p "$(dirname "$SYSCTL_FILE")"
         install -o root -g root -m 0644 "$STAGING/files$SYSCTL_FILE" "$SYSCTL_FILE"
@@ -2553,6 +2592,11 @@ snapshot_restore_target() {
             -exec cp -a --reflink=auto -t "$ROLLBACK_DIR/files/var/www/diagnostics" -- {} + ||
             die 'Cannot copy rollback state: /var/www/diagnostics'
     fi
+    # Only a clean target needs a new file. Keep its bytes in the verified
+    # snapshot so rollback never removes a pre-existing or edited override.
+    if [[ -f "$STAGING/files$XUI_SANDBOX" && ! -e "$XUI_SANDBOX" ]]; then
+        cp -- "$STAGING/files$XUI_SANDBOX" "$ROLLBACK_DIR/files/xui-sandbox.new"
+    fi
     # Clean-host recovery has no previous objects to copy.
     for path in "$DB" /usr/local/x-ui/x-ui /etc/nginx/nginx.conf; do
         [[ ! -e "$path" || -f "$ROLLBACK_DIR/files$path" ]] || die "Missing rollback file: $path"
@@ -2644,6 +2688,11 @@ recover_restore_target() {
             fi
             verify_restored_path "$path" || { warn "Cannot verify restored files at $path"; failed=1; }
         done
+        if [[ -f "$ROLLBACK_DIR/files/xui-sandbox.new" && -e "$XUI_SANDBOX" ]]; then
+            [[ ! -L "${XUI_SANDBOX%/*}" && ! -L "$XUI_SANDBOX" ]] &&
+                cmp -s "$ROLLBACK_DIR/files/xui-sandbox.new" "$XUI_SANDBOX" &&
+                rm -- "$XUI_SANDBOX" || { warn "Cannot roll back x-ui sandbox: $XUI_SANDBOX"; failed=1; }
+        fi
         # The snapshot has no testfiles; failing to create them again must not fail the rollback.
         if [[ -d "$ROLLBACK_DIR/files/var/www/diagnostics" ]]; then
             create_diagnostics_testfiles
@@ -2880,6 +2929,13 @@ cmd_restore() {
     prepare_store restore
     tar -xzf "$archive" -C "$STAGING" --same-owner
     check_compatibility
+    if [[ -e "$STAGING/files$XUI_SANDBOX" || -L "$STAGING/files$XUI_SANDBOX" ]]; then
+        check_xui_sandbox "$STAGING/files$XUI_SANDBOX" || die "Invalid archived sandbox: $XUI_SANDBOX"
+        [[ ! -L "${XUI_SANDBOX%/*}" ]] || die "Cannot restore through symlink: ${XUI_SANDBOX%/*}"
+        if [[ -e "$XUI_SANDBOX" || -L "$XUI_SANDBOX" ]]; then
+            check_xui_sandbox "$XUI_SANDBOX" || die "Conflicting target override: $XUI_SANDBOX"
+        fi
+    fi
     install_missing_packages "${PACKAGES[@]}"
     check_python_dependencies
     stage 'Проверка архива / Checking the archive'

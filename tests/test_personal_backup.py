@@ -1380,6 +1380,36 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(binary.read_text(), download.read_text())
 
+    def test_updater_sandbox_round_trip_preserves_local_dropins(self):
+        path = '/etc/systemd/system/x-ui.service.d/10-xui-sandbox.conf'
+        local = self.path(path).with_name('20-local.conf')
+        paths = ' '.join('-' + str(self.path(p)) for p in
+                         ('/etc/x-ui', '/var/log/x-ui', '/usr/local/x-ui/bin', '/usr/local/x-ui'))
+        sandbox = (f'[Service]\nReadWritePaths={paths}\nReadWriteDirectories={paths}\n'
+                   'SystemCallFilter=@system-service\nSystemCallErrorNumber=EPERM\n')
+        self.write(path, sandbox)
+        local.write_text('[Service]\nNice=5\n')
+        archive = self.backup()
+        with tarfile.open(archive) as tar:
+            self.assertIn(self.member(path), tar.getnames())
+            self.assertFalse(any(name.endswith('/20-local.conf') for name in tar.getnames()))
+        self.path(path).unlink()
+        failed = self.run_tool('restore', archive, FAIL_HEALTH_SERVICE='mtr-backend', FAIL_ONCE='1')
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn('Previous managed state/service states restored and checked', failed.stderr)
+        self.assertFalse(self.path(path).exists())
+        self.assertEqual(local.read_text(), '[Service]\nNice=5\n')
+        for _ in range(2):
+            result = self.run_tool('restore', archive)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.path(path).read_text(), sandbox)
+            self.assertEqual(local.read_text(), '[Service]\nNice=5\n')
+        foreign = '[Service]\nEnvironment=XUI_DB_FOLDER=/other\n'
+        self.path(path).write_text(foreign)
+        result = self.run_tool('restore', archive)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.path(path).read_text(), foreign)
+
     def test_archive_scope_permissions_and_active_service(self):
         archive = self.backup()
         self.assertEqual(stat.S_IMODE(archive.parent.stat().st_mode), 0o700)

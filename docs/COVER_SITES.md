@@ -11,6 +11,14 @@ The private /etc/x-ui/cover-sites.json records selections, never credentials.
 Backup v3 preserves the sites and selections; Restore and Change Domains do not
 regenerate content. Existing legacy sites are not migrated automatically.
 
+The final Fresh check compares each HTTPS homepage with its prepared index
+through the local nginx stream on TCP/443. A mismatch identifies the role and
+leaves the running stack in place. With REALITY disabled, the stream backup
+on 9443 serves its cover. Disabling Vision removes its only TLS listener.
+Its local HTTP fallback still has the site files, but cannot accept a TLS
+handshake. Change Domains checks the saved route and skips the live Vision
+request only for an explicitly disabled inbound.
+
 Templates A1–A3 are selected for the panel; B1–B3 for REALITY, with Vision
 choosing one of the two remaining B templates. Brand (6), palette (4), artwork
 (3), and copy kit (2) are selected independently using standard-library secrets.

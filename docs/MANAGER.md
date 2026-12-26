@@ -165,6 +165,13 @@ Foreign/ambiguous lineages, certificate or SNI overrides, custom SQLite storage,
 unknown service/layout or contradictory manifest cause refusal before switching.
 Known local SQLite layouts are 3x-ui **v3.10.2/v3.11.0/v3.12.0** and the current verified baseline on the supported OSes.
 
+Change Domains and recovery recognize the official updater's
+`x-ui.service.d/10-xui-sandbox.conf` with standard writable paths and the
+system call filter. Backup v3 includes only this recognized drop-in alongside
+the unit. Restore adds it when missing and preserves existing local additions.
+An incompatible file in the same slot blocks replacement. Keep a separate copy
+of custom systemd settings.
+
 A consistent `/etc/x-ui/auto-nginx-managed.json` is checked against the real
 inbounds, Hosts, nginx, certificates and optional components. A missing manifest
 is supported for an unambiguously recognized v2.1.7 project layout: standard
@@ -297,6 +304,10 @@ on the server where you open it.
 
 ## 6. My server details / Данные моего сервера
 
+Use the complete panel HTTPS address including the base path. The domain
+root serves the cover site. With an expired session, a protected page on the
+verified panel returns the login form at the bookmarked URL.
+
 Open this option as root to see the 3x-ui panel address and login, the network
 diagnostics address and the domains used for REALITY and Vision connections.
 It shows the base addresses of regular subscriptions and JSON subscriptions,
@@ -359,5 +370,10 @@ No 3X-UI lock is held across this handoff; existing pending Change Domains
 recovery still runs before menu actions.
 
 ## 7. Update
+
+Option 7 remains available. The planned v3.3.0 is the last release scheduled
+to include Project Update. Back up the installation off-host before using the
+official panel updater or switching Xray versions in the panel. Compatibility
+with future versions has to be verified separately.
 
 Open the current release manager on a compatible installation and select **7. Update**. Confirm once with **y**. The manager verifies a Backup v3 before applying changed resources. Client profiles may need refreshing. A retained recovery journal includes the location of the data needed to investigate an incomplete rollback. If the manager reports that the installation has no confirmed Update contract, create a Backup v3 and save it off the VPS, then use Installation followed by **Restore clients and subscriptions**.

@@ -339,6 +339,20 @@ def fresh_agh_external_outage():
     return dict(local_health_and_admin=True, external_dns_warning=True, credentials_preserved=True)
 
 
+def cover_sites(domains):
+    for role, domain in domains.items():
+        site=Path('/var/www/html')/('cover-'+role)
+        args=('curl','-q','-sS','--noproxy','*','--resolve',domain+':443:127.0.0.1','--max-time','10')
+        assert run(*args,'-f','https://'+domain+'/') == (site/'index.html').read_text()
+        headers=run(*args,'-f','-I','https://'+domain+'/')
+        assert '200' in headers.splitlines()[0] and '<!doctype' not in headers.lower()
+        assert 'text/css' in run(*args,'-f','-I','https://'+domain+'/static/site.css')
+        for asset in ('static/site.css', 'static/hero.svg', 'favicon.svg'):
+            assert run(*args,'-f','https://'+domain+'/'+asset) == (site/asset).read_text()
+        missing = run(*args,'-w','%{http_code}','https://'+domain+'/absent-cover-page')
+        assert missing == (site/'404.html').read_text() + '404'
+
+
 def cover_rate_limits(domains):
     connection=http.client.HTTPConnection('127.0.0.1',80,timeout=5,source_address=('127.0.0.42',0))
     path='/rate-limit-probe?fresh=1'
@@ -455,16 +469,10 @@ def installed(cold=False, restored=False):
     assert selections['reality']['template'] in ('B1','B2','B3')
     assert selections['vision']['template'] in ('B1','B2','B3')
     assert selections['vision']['template'] != selections['reality']['template']
-    for role,domain in (('panel','panel.example.test'),('reality','reality.example.test'),('vision','vision.example.test')):
-        site=Path('/var/www/html')/('cover-'+role)
-        args=('curl','-q','-sS','--noproxy','*','--resolve',domain+':443:127.0.0.1','--max-time','10')
-        assert run(*args,'-f','https://'+domain+'/') == (site/'index.html').read_text()
-        headers=run(*args,'-f','-I','https://'+domain+'/')
-        assert '200' in headers.splitlines()[0] and '<!doctype' not in headers.lower()
-        assert 'text/css' in run(*args,'-f','-I','https://'+domain+'/static/site.css')
-        assert run(*args,'-o','/dev/null','-w','%{http_code}','https://'+domain+'/absent-cover-page') == '404'
+    domains = dict(panel='panel.example.test',reality='reality.example.test',vision='vision.example.test')
+    cover_sites(domains)
     checks['independent_static_cover_sites']=True
-    cover_rate_limits(dict(panel='panel.example.test',reality='reality.example.test',vision='vision.example.test'))
+    cover_rate_limits(domains)
     checks['cover_rate_limits']=True
     credentials=test_credentials()
     with sqlite3.connect('file:/etc/x-ui/x-ui.db?mode=ro',uri=True) as db:
@@ -1137,6 +1145,7 @@ def change_domains(single=False, panel_target='panel-next.example.test'):
         assert hashes()==original_hashes and adguard_state()==agh,'Vision, binaries, SSH/firewall or AGH state changed'
         assert json.loads(agh_metadata.read_text())==dict(original_metadata,domain=new_panel)
         assert hashlib.sha256(agh_snippet.read_bytes()).hexdigest()==original_snippet
+        cover_sites(marker['domains'])
         cover_rate_limits(marker['domains'])
         if choice=='1':core_enable(True,panel_domain=new_panel)
         transports(panel_domain=new_panel,positive_only=True)
