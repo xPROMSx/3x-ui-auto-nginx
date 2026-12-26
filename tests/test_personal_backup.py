@@ -1380,7 +1380,7 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(binary.read_text(), download.read_text())
 
-    def test_updater_sandbox_round_trip_preserves_local_dropins(self):
+    def sandbox_archive(self):
         path = '/etc/systemd/system/x-ui.service.d/10-xui-sandbox.conf'
         local = self.path(path).with_name('20-local.conf')
         paths = ' '.join('-' + str(self.path(p)) for p in
@@ -1394,21 +1394,160 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
             self.assertIn(self.member(path), tar.getnames())
             self.assertFalse(any(name.endswith('/20-local.conf') for name in tar.getnames()))
         self.path(path).unlink()
+        return archive, self.path(path), local, sandbox
+
+    def test_updater_sandbox_round_trip_preserves_local_dropins(self):
+        legacy = self.backup().rename(self.root/'without-sandbox.tar.gz')
+        archive, path, local, sandbox = self.sandbox_archive()
         failed = self.run_tool('restore', archive, FAIL_HEALTH_SERVICE='mtr-backend', FAIL_ONCE='1')
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn('Previous managed state/service states restored and checked', failed.stderr)
-        self.assertFalse(self.path(path).exists())
+        self.assertFalse(path.exists())
         self.assertEqual(local.read_text(), '[Service]\nNice=5\n')
-        for _ in range(2):
-            result = self.run_tool('restore', archive)
+        for index, source in enumerate((archive, archive, legacy)):
+            result = self.run_tool('restore', source)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(self.path(path).read_text(), sandbox)
+            self.assertEqual(path.read_text(), sandbox)
             self.assertEqual(local.read_text(), '[Service]\nNice=5\n')
+            self.assertEqual(path.stat().st_nlink, 1)
+            if index == 0:
+                sandbox = '# Local comment\n' + sandbox
+                path.write_text(sandbox)
         foreign = '[Service]\nEnvironment=XUI_DB_FOLDER=/other\n'
-        self.path(path).write_text(foreign)
+        path.write_text(foreign)
         result = self.run_tool('restore', archive)
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.path(path).read_text(), foreign)
+        self.assertEqual(path.read_text(), foreign)
+
+    def interrupt_sandbox(self, archive, fault):
+        # Interpose only in the relocated script. Exercise the real copy destination
+        # and the command creating the active name, including the original direct cp.
+        source = self.script.read_text()
+        injected = source
+        if fault == 'early':
+            anchor = '    snapshot_restore_target\n'
+            self.assertEqual(source.count(anchor), 1)
+            injected = source.replace(anchor, '    cp -aT -- "$STAGING/files$XUI_SANDBOX" "$XUI_SANDBOX"\n'+anchor)
+        self.script.write_text(injected + r"""
+sandbox_io() {
+    local dest=${!#}
+    if [[ $1 == cp && ${dest%/*} == "${XUI_SANDBOX%/*}" && $FAULT =~ ^[0-9]+$ ]]; then
+        head -c "$FAULT" "$STAGING/files$XUI_SANDBOX" > "$dest"
+        stat -c %s "$dest" > "$FIXTURE_ROOT/interrupted-size"
+        kill -KILL "$BASHPID"
+    fi
+    if [[ $dest == "$XUI_SANDBOX" ]]; then
+        case "$FAULT" in
+            before) kill -KILL "$BASHPID" ;;
+            identical) command cp -aT "$STAGING/files$XUI_SANDBOX" "$dest" ;;
+            symlink) command ln -s 20-local.conf "$dest" ;;
+        esac
+        command "$@" || return 1
+        if [[ $FAULT == after ]]; then kill -KILL "$BASHPID"; fi
+    else
+        command "$@"
+    fi
+}
+cp() { sandbox_io cp "$@"; }
+ln() { sandbox_io ln "$@"; }
+""")
+        try:
+            return self.run_tool('restore', archive, FAULT=fault)
+        finally:
+            self.script.write_text(source)
+
+    def test_interrupted_sandbox_publication_recovers_installation(self):
+        for fault in ('0', '64', 'before', 'after'):
+            with self.subTest(fault=fault):
+                f = PersonalBackup('runTest')
+                f.setUp()
+                self.addCleanup(f.doCleanups)
+                archive, path, local, sandbox = f.sandbox_archive()
+                db = f.path('/etc/x-ui/x-ui.db')
+                with sqlite3.connect(db) as connection:
+                    connection.execute("INSERT INTO settings VALUES ('restore-crash', 'previous')")
+                previous = db.read_bytes()
+                states, enabled = f.root/'services.json', f.root/'enabled.json'
+                states.write_text(json.dumps({**json.loads(states.read_text()), 'mtr-backend': 'inactive'}))
+                enabled.write_text(json.dumps({**json.loads(enabled.read_text()), 'mtr-backend': False}))
+                old = [json.loads(p.read_text()) for p in (states, enabled)]
+                pending = f.path('/var/backups/x-ui/.restore-pending')
+                result = f.interrupt_sandbox(archive, fault)
+                self.assertEqual(result.returncode, -signal.SIGKILL)
+                self.assertTrue(pending.exists())
+                if fault.isdigit():
+                    self.assertEqual((f.root/'interrupted-size').read_text().strip(), fault)
+                active_size = path.stat().st_size if path.exists() else None
+                if fault == 'after':
+                    self.assertEqual(path.read_text(), sandbox)
+                    source = f.script.read_text()
+                    anchor = '        local files_failed=$failed'
+                    self.assertEqual(source.count(anchor), 1)
+                    f.script.write_text(source.replace(anchor, '        kill -KILL "$$" "$BASHPID"\n'+anchor))
+                    self.assertEqual(f.run_tool('backup').returncode, -signal.SIGKILL)
+                    self.assertTrue(pending.read_text().startswith('rolling-back '))
+                    self.assertFalse(path.exists())
+                    f.script.write_text(source)
+                (f.root/'commands').write_text('')
+                recovered = f.run_tool('backup')
+                self.assertNotEqual(recovered.returncode, 0)
+                started = [s for s in ('nginx', 'x-ui') if ['systemctl', 'start', s] in f.commands()]
+                self.assertIn('Interrupted Restore recovery completed and verified', recovered.stderr,
+                              f'active bytes={active_size}, restarted={len(started)}/2')
+                self.assertEqual(active_size, len(sandbox) if fault == 'after' else None)
+                self.assertEqual(len(started), 2)
+                self.assertNotIn(['systemctl', 'start', 'mtr-backend'], f.commands())
+                self.assertEqual([json.loads(p.read_text()) for p in (states, enabled)], old)
+                self.assertTrue(db.read_bytes() == previous)
+                self.assertFalse(pending.exists())
+                self.assertFalse(list(pending.parent.glob('.rollback-*')))
+                self.assertEqual(list(path.parent.glob('*.conf')), [local])
+                self.assertEqual(local.read_text(), '[Service]\nNice=5\n')
+                self.assertNotIn('Backup completed', recovered.stdout)
+                if fault == 'after':
+                    f.check_manager_after_recovery(archive, path, sandbox)
+
+    def check_manager_after_recovery(self, archive, path, sandbox):
+        from test_manager import tty_run
+        # Other root shards scan /proc for the production helper's basename.
+        helper = '/usr/local/bin/fixture-backup'
+        self.write(helper, self.script.read_text(), 0o755)
+        manager = self.root/'menu.sh'
+        source = relocated(INSTALLER.replace('/usr/local/bin/x-ui-backup', helper), self.root)
+        source = source.replace(str(self.root)+'/proc/', '/proc/')
+        source = source.replace('/run/3x-ui-auto-nginx', str(self.root/'run/3x-ui-auto-nginx'))
+        manager.write_text(source.replace(' /usr ', ' '+str(self.root/'usr')+' '))
+        code, output = tty_run(manager, b'1\n3\n1\n0\n0\n', timeout=60, env=self.env)
+        self.assertEqual(code, 0)
+        self.assertIn('Archive created and verified', output)
+        self.assertEqual(len(list(archive.parent.glob('*.tar.gz'))), 2)
+        code, output = tty_run(manager, b'1\n3\n3\n'+os.fsencode(archive)+b'\nn\nn\nYES\n', timeout=90, env=self.env)
+        self.assertEqual(code, 0)
+        self.assertIn('Restore: SUCCESS', output)
+        self.assertEqual(path.read_text(), sandbox)
+        self.assertFalse((archive.parent/'.restore-pending').exists())
+
+    def test_sandbox_publication_preserves_conflicts_and_edits(self):
+        for fault in ('early', 'identical', 'symlink', 'after'):
+            with self.subTest(fault=fault):
+                f = PersonalBackup('runTest')
+                f.setUp()
+                self.addCleanup(f.doCleanups)
+                archive, path, local, sandbox = f.sandbox_archive()
+                result = f.interrupt_sandbox(archive, fault)
+                if fault == 'after':
+                    self.assertEqual(result.returncode, -signal.SIGKILL)
+                    path.write_text('# administrator edit\n'+sandbox)
+                    result = f.run_tool('recover-restore')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Cannot roll back x-ui sandbox', result.stderr)
+                self.assertIn('Changes are blocked', result.stderr)
+                self.assertTrue((archive.parent/'.restore-pending').is_file())
+                if fault == 'symlink':
+                    self.assertEqual(os.readlink(path), local.name)
+                else:
+                    self.assertEqual(path.read_text(), ('# administrator edit\n' if fault == 'after' else '')+sandbox)
+                self.assertEqual(local.read_text(), '[Service]\nNice=5\n')
 
     def test_archive_scope_permissions_and_active_service(self):
         archive = self.backup()

@@ -952,6 +952,18 @@ replace_nginx_state() {
     fi
 }
 
+restore_sandbox_identity() {
+    [[ -f "$1" && ! -L "$1" && ! -L "${1%/*}" ]] && stat -c '%d:%i:%u:%g:%a' -- "$1"
+}
+
+matches_restore_sandbox() {
+    # A concurrent creator can have identical contents but a different inode.
+    local expected
+    read -r expected < "$ROLLBACK_DIR/files/xui-sandbox.id" &&
+        [[ -n "$expected" && $(restore_sandbox_identity "$1") == "$expected" ]] &&
+        cmp -s "$ROLLBACK_DIR/files/xui-sandbox.new" "$1"
+}
+
 replace_managed_state() {
     local path source
     for path in "${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" /var/www/diagnostics; do
@@ -973,10 +985,12 @@ replace_managed_state() {
         rm -f -- "$path"
         cp -a -- "$STAGING/files$path" "$path"
     done
-    if [[ -f "$ROLLBACK_DIR/files/xui-sandbox.new" ]]; then
-        mkdir -p -m 0755 "${XUI_SANDBOX%/*}"
-        cp -anT -- "$STAGING/files$XUI_SANDBOX" "$XUI_SANDBOX"
-        check_xui_sandbox "$XUI_SANDBOX" || die "Cannot restore x-ui sandbox: $XUI_SANDBOX"
+    if [[ -n "$sandbox_temp" ]]; then
+        matches_restore_sandbox "$sandbox_temp" || die "Prepared x-ui sandbox changed: $sandbox_temp"
+        # link(2) creates the complete drop-in or fails without replacing any object.
+        ln -T -- "$sandbox_temp" "$XUI_SANDBOX" || die "Cannot publish x-ui sandbox: $XUI_SANDBOX"
+        [[ ! -L "$sandbox_temp" && ! -L "$XUI_SANDBOX" && "$sandbox_temp" -ef "$XUI_SANDBOX" ]] &&
+            rm -- "$sandbox_temp" || die "Cannot retire prepared x-ui sandbox: $sandbox_temp"
     fi
     if [[ -f "$STAGING/files$SYSCTL_FILE" ]]; then
         mkdir -p "$(dirname "$SYSCTL_FILE")"
@@ -2592,10 +2606,16 @@ snapshot_restore_target() {
             -exec cp -a --reflink=auto -t "$ROLLBACK_DIR/files/var/www/diagnostics" -- {} + ||
             die 'Cannot copy rollback state: /var/www/diagnostics'
     fi
-    # Only a clean target needs a new file. Keep its bytes in the verified
-    # snapshot so rollback never removes a pre-existing or edited override.
-    if [[ -f "$STAGING/files$XUI_SANDBOX" && ! -e "$XUI_SANDBOX" ]]; then
-        cp -- "$STAGING/files$XUI_SANDBOX" "$ROLLBACK_DIR/files/xui-sandbox.new"
+    # Prepare before arming replacement. A crash here leaves at most a hidden
+    # non-.conf file, ignored by systemd. Bind rollback to this inode and its bytes.
+    if [[ -n "$sandbox_source" ]]; then
+        cp -- "$sandbox_source" "$ROLLBACK_DIR/files/xui-sandbox.new"
+        mkdir -p -m 0755 -- "${XUI_SANDBOX%/*}"
+        sandbox_temp=$(mktemp "${XUI_SANDBOX%/*}/.xui-sandbox.XXXXXXXX")
+        cp -aT -- "$sandbox_source" "$sandbox_temp"
+        check_xui_sandbox "$sandbox_temp" || die "Invalid prepared x-ui sandbox: $sandbox_temp"
+        sync -- "$sandbox_temp" || die "Cannot synchronize prepared x-ui sandbox: $sandbox_temp"
+        restore_sandbox_identity "$sandbox_temp" > "$ROLLBACK_DIR/files/xui-sandbox.id"
     fi
     # Clean-host recovery has no previous objects to copy.
     for path in "$DB" /usr/local/x-ui/x-ui /etc/nginx/nginx.conf; do
@@ -2688,9 +2708,8 @@ recover_restore_target() {
             fi
             verify_restored_path "$path" || { warn "Cannot verify restored files at $path"; failed=1; }
         done
-        if [[ -f "$ROLLBACK_DIR/files/xui-sandbox.new" && -e "$XUI_SANDBOX" ]]; then
-            [[ ! -L "${XUI_SANDBOX%/*}" && ! -L "$XUI_SANDBOX" ]] &&
-                cmp -s "$ROLLBACK_DIR/files/xui-sandbox.new" "$XUI_SANDBOX" &&
+        if [[ -f "$ROLLBACK_DIR/files/xui-sandbox.new" && ( -e "$XUI_SANDBOX" || -L "$XUI_SANDBOX" ) ]]; then
+            matches_restore_sandbox "$XUI_SANDBOX" &&
                 rm -- "$XUI_SANDBOX" || { warn "Cannot roll back x-ui sandbox: $XUI_SANDBOX"; failed=1; }
         fi
         # The snapshot has no testfiles; failing to create them again must not fail the rollback.
@@ -2914,7 +2933,7 @@ PYCONNTRACK
 cmd_restore() {
     stage 'Restore preflight'
     preflight_target_telemt
-    local archive=${1:-} service path
+    local archive=${1:-} service path sandbox_source='' sandbox_temp=''
     [[ -n "$archive" && -f "$archive" ]] || die 'Usage: x-ui-backup restore <existing archive.tar.gz>'
     archive=$(readlink -f -- "$archive")
     for path in "${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]}" /var/www/diagnostics; do
@@ -2934,6 +2953,9 @@ cmd_restore() {
         [[ ! -L "${XUI_SANDBOX%/*}" ]] || die "Cannot restore through symlink: ${XUI_SANDBOX%/*}"
         if [[ -e "$XUI_SANDBOX" || -L "$XUI_SANDBOX" ]]; then
             check_xui_sandbox "$XUI_SANDBOX" || die "Conflicting target override: $XUI_SANDBOX"
+        else
+            # Only a file seen and validated here may count as pre-existing.
+            sandbox_source="$STAGING/files$XUI_SANDBOX"
         fi
     fi
     install_missing_packages "${PACKAGES[@]}"
