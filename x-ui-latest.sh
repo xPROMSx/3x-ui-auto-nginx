@@ -238,7 +238,6 @@ LEGACY_CERTBOT_CRON='@monthly certbot renew --non-interactive --pre-hook "system
 domain=""
 reality_domain=""
 INSTALL="y"
-AUTODOMAIN="n"
 CFALLOW="n"
 PANEL_VERSION=""
 INSTALL_AGH=n
@@ -254,17 +253,7 @@ vision_domain=''
 
 # ─── Stop & clean previous install (called from main, after domain validation) ─
 clean_previous_install() {
-    # A confirmed full rebuild removes only the exact previously owned route.
-    # Preserve an unknown or independently modified optional snippet.
-    local cdn_route=/etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf
-    if [[ -e $cdn_route || -L $cdn_route ]]; then
-        [[ -f $cdn_route && ! -L $cdn_route && $(stat -c '%u:%a:%h' "$cdn_route") == 0:600:1 &&
-           -n ${XHTTP_CDN_PREVIOUS_SHA:-} && $(sha256sum "$cdn_route" | cut -d ' ' -f1) == "$XHTTP_CDN_PREVIOUS_SHA" ]] || {
-            msg_err 'XHTTP CDN route ownership changed; rebuild stopped before cleanup.'; return 1;
-        }
-        rm -f "$cdn_route" || return 1
-    fi
-    systemctl stop x-ui 2>/dev/null || true
+    rm -f /etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf || return 1
     if [[ -n ${VISION_PREVIOUS_DOMAIN:-} &&
           ( ${INSTALL_VISION:-n} != y || "$VISION_PREVIOUS_DOMAIN" != "${vision_domain:-}" ) ]]; then
         rm -f /etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx-vision || return 1
@@ -275,12 +264,10 @@ clean_previous_install() {
     fi
     local had_awg=n
     if [[ ${INSTALL_AWG:-n} != y ]] && has_managed_awg_inbound "${XUIDB:-/etc/x-ui/x-ui.db}"; then had_awg=y; fi
-    rm -rf /etc/systemd/system/x-ui.service || return 1
-    rm -rf /usr/local/x-ui || return 1
-    rm -rf /etc/x-ui || return 1
-    # Cover-site state lived in /etc/x-ui (removed above); preflight_cover_sites already
-    # confirmed these exact directories as owned, so remove them for a fresh publish.
-    rm -rf /var/www/html/cover-panel /var/www/html/cover-reality /var/www/html/cover-vision || return 1
+    if [[ -e /etc/x-ui/cover-sites.json ]]; then
+        python3 -I "$PANEL_STAGE/cover-source/managed.py" clean "$PANEL_STAGE/cover-prepared" || return 1
+    fi
+    rm -rf /etc/systemd/system/x-ui.service /usr/local/x-ui /etc/x-ui || return 1
     rm -rf /etc/nginx/sites-enabled/* || return 1
     rm -rf /etc/nginx/sites-available/* || return 1
     rm -rf /etc/nginx/stream-enabled/* || return 1
@@ -485,8 +472,12 @@ cleanup_adguard() {
         local fragment
         fragment=$(systemctl show -p FragmentPath --value AdGuardHome) || return 1
         [[ "$fragment" == /etc/systemd/system/AdGuardHome.service ]] || return 1
-        systemctl stop AdGuardHome && systemctl disable AdGuardHome || return 1
-        systemctl is-active --quiet AdGuardHome && return 1
+        local was_active=n
+        if systemctl is-active --quiet AdGuardHome; then was_active=y; fi
+        if ! systemctl stop AdGuardHome || systemctl is-active --quiet AdGuardHome || ! systemctl disable AdGuardHome; then
+            [[ $was_active != y ]] || systemctl start AdGuardHome || msg_warn 'Cannot restart AdGuard Home.'
+            return 1
+        fi
         rm -f /etc/systemd/system/AdGuardHome.service || return 1
         systemctl daemon-reload || return 1
     fi
@@ -993,18 +984,6 @@ issue_install_certificate() {
 }
 
 get_ssl_certs() {
-    if [[ ${AUTODOMAIN} == *"y"* ]]; then
-        local resolve_ok=true
-        for d in "$domain" "$reality_domain"; do
-            local a
-            a=$(getent ahostsv4 "$d" 2>/dev/null | awk 'NR==1{print $1}')
-            if [[ "$a" != "$IP4" ]]; then
-                msg_err "$(ui_text 'Auto-domain %s does not resolve to %s. Fix DNS and retry.' 'Домен %s не разрешается в %s. Исправьте DNS и повторите попытку.' "$d" "$IP4")"
-                resolve_ok=false
-            fi
-        done
-        [[ $resolve_ok == false ]] && return 1
-    fi
     # Rebuild only our hook after runtime configuration; preserve all lineages.
     rm -f /etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx || return 1
     local d
@@ -1642,6 +1621,11 @@ VERIFIED_RELEASE_JSON
 
 bootstrap_panel_dependencies() {
     local binary missing=0
+    local -a tls=()
+    if [[ -d /etc/letsencrypt/live ]] && ! python3 -c 'import cryptography, configobj' 2>/dev/null; then
+        tls=(python3-cryptography python3-configobj)
+        missing=1
+    fi
     for binary in curl python3 tar gzip sha256sum ip ss; do
         command -v "$binary" >/dev/null 2>&1 || missing=1
     done
@@ -1649,7 +1633,7 @@ bootstrap_panel_dependencies() {
     if (( missing )); then
         apt_system -o APT::Update::Error-Mode=any update || { msg_err "$(ui_text 'APT list refresh failed (exit %s). Package changes are not rolled back.' 'Не удалось обновить списки APT (exit %s). Изменения пакетов не откатываются.' "$?")"; return 1; }
         apt_system -y --no-install-recommends install \
-            curl ca-certificates python3 tar gzip iproute2 || return 1
+            curl ca-certificates python3 tar gzip iproute2 "${tls[@]}" || return 1
     fi
     for binary in curl python3 tar gzip sha256sum ip ss; do
         command -v "$binary" >/dev/null 2>&1 || { msg_err "Release preflight requires $binary."; return 1; }
@@ -1725,7 +1709,6 @@ PY
 preflight_panel_release() {
     bootstrap_panel_dependencies || return 1
     pin_project_source || return 1
-    prepare_backup_helper || return 1
     PANEL_STAGE=$(mktemp -d /tmp/x-ui-release.XXXXXX) || return 1
     trap release_panel_preflight EXIT
     chmod 700 "$PANEL_STAGE" || return 1
@@ -1815,7 +1798,6 @@ install_panel() {
     cd /usr/local/ || return 1
     ui_text 'Installing 3X-UI %s ...\n' 'Установка 3X-UI %s ...\n' "$tag_version"
 
-    [[ -d /usr/local/x-ui/ ]] && systemctl stop x-ui 2>/dev/null; rm -rf /usr/local/x-ui/
     prepare_panel_binaries "$archive" /usr/local || return 1
     rm -f "$archive"
     cd /usr/local/x-ui || return 1
@@ -1852,8 +1834,6 @@ configure_xui_db() {
     if [[ ! -f $XUIDB ]]; then
         msg_err "x-ui.db not found — panel may not be installed." && exit 1
     fi
-
-    x-ui stop 2>/dev/null || true
 
     local output private_key public_key xray_bin
     # install_panel renames armv5/6/7 binaries to xray-linux-arm32
@@ -1944,14 +1924,14 @@ render_clash_template() {
 install_clash_sub() {
     local clash_dir="/var/www/subpage"
     mkdir -p "${clash_dir}" || return 1
-    if curl -fsSL "${GITHUB_RAW}/assets/clash/clash.yaml" -o "${clash_dir}/clash.yaml.tpl"; then
+    if cp -- "$PANEL_STAGE/clash.yaml" "${clash_dir}/clash.yaml.tpl"; then
         # Substitute domain and sub_path; leave ${EMAIL} for mtr-backend to fill per-request
         render_clash_template "${clash_dir}/clash.yaml.tpl" "$domain" "$sub_path" || return 1
         chown www-data:www-data "$clash_dir" "$clash_dir/clash.yaml.tpl" || return 1
         chmod 644 "${clash_dir}/clash.yaml.tpl" || return 1
         msg_ok "$(ui_text 'Clash subscription template installed.' 'Шаблон подписки Clash установлен.')"
     else
-        msg_err "$(ui_text 'Failed to download clash.yaml from GitHub.' 'Не удалось загрузить clash.yaml с GitHub.')"
+        msg_err "$(ui_text 'Cannot install the prepared clash.yaml.' 'Не удалось установить подготовленный clash.yaml.')"
         return 1
     fi
 }
@@ -1962,17 +1942,47 @@ preflight_cover_sites() {
     local archive="$PANEL_STAGE/cover-source.tar.gz"
     curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 \
         "https://codeload.github.com/xPROMSx/3x-ui-auto-nginx/tar.gz/$PROJECT_SOURCE_SHA" -o "$archive" || return 1
-    python3 - "$archive" "$PANEL_STAGE/cover-source" "$PROJECT_SOURCE_SHA" <<'PYCOVER' || return 1
+    local -a modules=()
+    [[ ${INSTALL_SECURITY:-n} != y ]] || modules+=(security)
+    [[ ${CREATE_CLIENT:-n} != y ]] || modules+=(client)
+    [[ ${INSTALL_WARP_RU:-n} != y ]] || modules+=(warp)
+    [[ ${INSTALL_XHTTP_CDN:-n} != y ]] || modules+=(xhttp-cdn)
+    if [[ ${INSTALL_VISION:-n} == y || -e /etc/nginx/sites-available/vision.conf || -e /etc/nginx/sites-available/vision-acme.conf ]]; then
+        modules+=(vision)
+    fi
+    if [[ ${INSTALL_AWG:-n} == y || ${INSTALL_VISION:-n} == y || ${CREATE_CLIENT:-n} == y ||
+          ${INSTALL_WARP_RU:-n} == y || ${INSTALL_XHTTP_CDN:-n} == y ]]; then
+        modules+=(amneziawg)
+    fi
+    python3 - "$archive" "$PANEL_STAGE/cover-source" "$PROJECT_SOURCE_SHA" "${INSTALL_AGH:-n}" "${modules[@]}" <<'PYCOVER' || return 1
 import ast, pathlib, sys, tarfile
-archive, target, sha = sys.argv[1:]
+archive, target, sha, agh, *modules = sys.argv[1:]
 target = pathlib.Path(target)
-prefix = '3x-ui-auto-nginx-'+sha+'/assets/cover-sites/'
+base = '3x-ui-auto-nginx-'+sha+'/assets/'
+prefix = base+'cover-sites/'
+required = {
+    'inbounds/managed.py':'inbounds.py', 'backup/x-ui-backup.sh':'x-ui-backup.sh',
+    'clash/clash.yaml':'clash.yaml', 'diagnostics/index.html':'index.html',
+    'diagnostics/librespeed/speedtest.js':'speedtest.js',
+    'diagnostics/librespeed/speedtest_worker.js':'speedtest_worker.js',
+    'diagnostics/mtr-backend.py':'mtr-backend.py'}
+if agh == 'y': required['adguard/managed.sh'] = 'managed-adguard.sh'
+for name in modules: required[name+'/managed.py'] = 'managed-'+name+'.py'
 with tarfile.open(archive, 'r:gz') as bundle:
-    core = bundle.getmember('3x-ui-auto-nginx-'+sha+'/assets/inbounds/managed.py')
-    if not core.isfile() or core.size > 1024*1024: raise ValueError('Invalid core inbound definitions')
-    code = bundle.extractfile(core).read()
-    ast.parse(code)
-    (target.parent/'inbounds.py').write_bytes(code)
+    for name, dest in required.items():
+        member = bundle.getmember(base+name)
+        if not member.isfile() or not 0 < member.size <= 1024*1024:
+            raise ValueError('Invalid project file: '+name)
+        data = bundle.extractfile(member).read()
+        text = data.decode()
+        if dest.endswith('.py'): ast.parse(text, filename=name)
+        if dest == 'clash.yaml' and not all(key in text for key in ('${DOMAIN}','${SUB_PATH}','${SUB_ID}','rules:')):
+            raise ValueError('Incomplete Clash template')
+        if dest == 'index.html' and not all(key in text for key in ('__SERVER_DOMAIN__','__SERVER_IP__','__DIAG_PATH__','</html>')):
+            raise ValueError('Incomplete diagnostics page')
+        if dest.endswith('.js') and ('LibreSpeed' not in text or not text.rstrip().endswith(('}', '};'))):
+            raise ValueError('Incomplete LibreSpeed asset: '+name)
+        (target.parent/dest).write_bytes(data)
     selected = [m for m in bundle.getmembers() if m.name.startswith(prefix) and not m.isdir()]
     if not selected or len(selected) > 400 or sum(m.size for m in selected) > 8*1024*1024:
         raise ValueError('Invalid cover source bundle')
@@ -1986,6 +1996,15 @@ with tarfile.open(archive, 'r:gz') as bundle:
 for name in ('managed.py','tools/generate.py','tools/check.py','data/variants.json'):
     if not (target/name).is_file(): raise ValueError('Missing cover source: '+name)
 PYCOVER
+    local backup="$PANEL_STAGE/x-ui-backup.sh" hook=/etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx
+    bash -n "$backup" && chmod 0755 "$backup" && backup_helper_compatible "$backup" || return 1
+    [[ ${INSTALL_AGH:-n} != y ]] || bash -n "$PANEL_STAGE/managed-adguard.sh" || return 1
+    if [[ -e $hook || -L $hook ]]; then
+        ( . "$backup" && restored_certificate_domains "$hook" >/dev/null ) || {
+            msg_err "$(ui_text 'Unrecognized deploy hook retained at %s.' 'Сохранён неопознанный deploy hook %s.' "$hook")"
+            return 1
+        }
+    fi
     python3 -I "$PANEL_STAGE/cover-source/managed.py" check "$PANEL_STAGE/cover-prepared" || return 1
     local -a roles=(panel reality)
     [[ ${INSTALL_VISION:-n} != y ]] || roles+=(vision)
@@ -2055,29 +2074,18 @@ install_diagnostics() {
 
     # Diagnostics HTML page
     mkdir -p "${diag_webroot}" || return 1
-    curl -fsSL "${GITHUB_RAW}/assets/diagnostics/index.html" -o "${diag_webroot}/index.html" || return 1
+    cp -- "$PANEL_STAGE/index.html" "${diag_webroot}/index.html" || return 1
     render_diagnostics_page "$diag_webroot/index.html" "$diag_path" "$domain" "$IP4" || return 1
 
     # LibreSpeed engine (speed test frontend, LGPL — github.com/librespeed/speedtest)
-    curl -fsSL "${GITHUB_RAW}/assets/diagnostics/librespeed/speedtest.js" \
-        -o "${diag_webroot}/speedtest.js" || return 1
-    curl -fsSL "${GITHUB_RAW}/assets/diagnostics/librespeed/speedtest_worker.js" \
-        -o "${diag_webroot}/speedtest_worker.js" || return 1
-
-    # Test download files
-    local testfiles="${diag_webroot}/testfiles"
-    mkdir -p "${testfiles}" || return 1
-    [[ -f "${testfiles}/test-15k.bin"  ]] || dd if=/dev/zero bs=1024    count=15   of="${testfiles}/test-15k.bin"  status=none || return 1
-    [[ -f "${testfiles}/test-17k.bin"  ]] || dd if=/dev/zero bs=1024    count=17   of="${testfiles}/test-17k.bin"  status=none || return 1
-    [[ -f "${testfiles}/test-100m.bin" ]] || dd if=/dev/zero bs=1048576 count=100  of="${testfiles}/test-100m.bin" status=none || return 1
-    [[ -f "${testfiles}/test-1g.bin"   ]] || dd if=/dev/zero bs=1048576 count=1024 of="${testfiles}/test-1g.bin"   status=none || return 1
-    rm -f "${testfiles}/test-512m.bin" || return 1   # only used by the old single-stream speed test
-    chown www-data:www-data "$diag_webroot" "$diag_webroot"/{index.html,speedtest.js,speedtest_worker.js} \
-        "$testfiles" "$testfiles"/test-{15k,17k,100m,1g}.bin 2>/dev/null || return 1
+    cp -- "$PANEL_STAGE"/{speedtest.js,speedtest_worker.js} "$diag_webroot/" || return 1
+    chown www-data:www-data "$diag_webroot" "$diag_webroot"/{index.html,speedtest.js,speedtest_worker.js} || return 1
+    chmod 0644 "$diag_webroot"/{index.html,speedtest.js,speedtest_worker.js} || return 1
+    ( . "$PANEL_STAGE/x-ui-backup.sh" && create_diagnostics_testfiles "$diag_webroot/testfiles" ) || return 1
 
     # MTR backend Python script
     mkdir -p "$(dirname "${backend_script}")" || return 1
-    curl -fsSL "${GITHUB_RAW}/assets/diagnostics/mtr-backend.py" -o "${backend_script}" || return 1
+    cp -- "$PANEL_STAGE/mtr-backend.py" "${backend_script}" || return 1
     chmod 755 "${backend_script}" || return 1
 
     # Grant mtr raw socket capability (runs as restricted user, no root needed)
@@ -2170,9 +2178,10 @@ install_backup_tool() {
            $(stat -c '%u:%g:%a' /usr/local/bin/x-ui-backup) == 0:0:755 ]] || return 1
     fi
     temporary=$(mktemp /usr/local/bin/.x-ui-backup.XXXXXX) || return 1
-    if ! curl -q -fsSL --connect-timeout 10 --max-time 45 "${GITHUB_RAW}/assets/backup/x-ui-backup.sh" -o "$temporary"; then
+    if [[ ${1:-} != optional ]]; then
+        cp -- "$PANEL_STAGE/x-ui-backup.sh" "$temporary" || { rm -f "$temporary"; return 1; }
+    elif ! curl -q -fsSL --connect-timeout 10 --max-time 45 "${GITHUB_RAW}/assets/backup/x-ui-backup.sh" -o "$temporary"; then
         rm -f "$temporary"
-        [[ ${1:-} == optional ]] || msg_err "$(ui_text 'Failed to download a valid backup tool.' 'Не удалось загрузить корректную утилиту Backup.')"
         return 69
     fi
     if ! bash -n "$temporary" || [[ $(bash "$temporary" capabilities) != 'xui-backup:1 inspect backup-json lock-fd9' ]]; then
@@ -2219,10 +2228,23 @@ try:
     live = Path('/etc/letsencrypt/live') / domain
     cert = x509.load_pem_x509_certificate((live / 'fullchain.pem').read_bytes())
     names = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
-    if set(names) != {domain} or not (live / 'privkey.pem').is_file():
-        raise ValueError('expected a separate exact-domain certificate and key')
-except (OSError, ValueError, x509.ExtensionNotFound) as exc:
-    print('[FAIL] Existing certificate identity mismatch: ' + str(exc), file=sys.stderr)
+    if set(names) != {domain}:
+        raise ValueError('expected a separate exact-domain certificate')
+    import datetime
+    from cryptography.hazmat.primitives import serialization
+    key = serialization.load_pem_private_key((live / 'privkey.pem').read_bytes(), password=None)
+    def public(obj):
+        return obj.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    if public(key) != public(cert):
+        raise ValueError('privkey.pem does not match fullchain.pem')
+    zone = datetime.timezone.utc
+    before = getattr(cert, 'not_valid_before_utc', None) or cert.not_valid_before.replace(tzinfo=zone)
+    after = getattr(cert, 'not_valid_after_utc', None) or cert.not_valid_after.replace(tzinfo=zone)
+    now = datetime.datetime.now(zone)
+    if now < before: raise ValueError('certificate is not valid yet')
+    if now >= after: raise ValueError('certificate expired')
+except (OSError, TypeError, ValueError, x509.ExtensionNotFound) as exc:
+    print('[FAIL] '+domain+': сертификат нельзя использовать. Existing certificate identity mismatch: '+str(exc), file=sys.stderr)
     sys.exit(1)
 PYIDENTITY
 }
@@ -2525,7 +2547,6 @@ check_installation() {
         systemctl is-active --quiet "$service" || { msg_err "$service is not active."; return 1; }
     done
     check_certificate_renewal "$domain" "$reality_domain" || return 1
-    nginx -t || return 1
     case "${1:-fresh}" in
         fresh) check_xray_runtime ;;
         maintenance) check_configured_xray_runtime ;;
@@ -2746,15 +2767,8 @@ PYCDNOWNER
         [[ /$prefix != "/${xhttp_path:-}" ]] && break
     done
     xhttp_cdn_path=/$prefix/cookie
-    curl -fsSL --connect-timeout 15 --max-time 60 "$GITHUB_RAW/assets/xhttp-cdn/managed.py" -o "$PANEL_STAGE/managed-xhttp-cdn.py" || return 1
     AWG_HELPER="$PANEL_STAGE/managed-amneziawg.py"
-    if [[ ! -s $AWG_HELPER ]]; then
-        curl -fsSL --connect-timeout 15 --max-time 60 "$GITHUB_RAW/assets/amneziawg/managed.py" -o "$AWG_HELPER" || return 1
-    fi
-    python3 - "$PANEL_STAGE/managed-xhttp-cdn.py" <<'PYCDN'
-import ast, sys
-ast.parse(open(sys.argv[1]).read())
-PYCDN
+    [[ -s $AWG_HELPER && -s $PANEL_STAGE/managed-xhttp-cdn.py ]]
 }
 
 install_xhttp_cdn() {
@@ -2842,11 +2856,39 @@ PYOWNER
 }
 
 prepare_awg_reinstall() {
-    [[ "${AWG_REINSTALL:-n}" == y ]] || return 0
-    check_awg_reinstall_owner || { msg_err 'AWG ownership changed before cleanup; existing deployment preserved.'; return 1; }
-    systemctl stop x-ui || { msg_err 'Cannot stop owned 3X-UI before AWG reinstall; configuration preserved.'; return 1; }
-    if ! awg_port_available; then
-        systemctl start x-ui || msg_warn 'Previous 3X-UI restart failed; inspect services. Configuration retained.'
+    # A confirmed full rebuild removes only the exact previously owned route.
+    # Preserve an unknown or independently modified optional snippet.
+    local cdn_route=/etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf
+    if [[ -e $cdn_route || -L $cdn_route ]]; then
+        [[ -f $cdn_route && ! -L $cdn_route && $(stat -c '%u:%a:%h' "$cdn_route") == 0:600:1 &&
+           -n ${XHTTP_CDN_PREVIOUS_SHA:-} && $(sha256sum "$cdn_route" | cut -d ' ' -f1) == "$XHTTP_CDN_PREVIOUS_SHA" ]] || {
+            msg_err 'XHTTP CDN route ownership changed; rebuild stopped before cleanup.'; return 1;
+        }
+    fi
+    local state
+    if [[ ${AWG_REINSTALL:-n} == y ]]; then
+        check_awg_reinstall_owner || { msg_err 'AWG ownership changed before cleanup; existing deployment preserved.'; return 1; }
+    fi
+    state=$(systemctl is-active x-ui) || :
+    case $state in
+        inactive|failed) ;;
+        active)
+            if ! systemctl stop x-ui; then
+                systemctl is-active --quiet x-ui || systemctl start x-ui || msg_warn 'Previous x-ui restart failed.'
+                msg_err "$(ui_text 'Cannot stop x-ui before cleanup.' 'Не удалось остановить x-ui перед очисткой.')"
+                return 1
+            fi
+            state=$(systemctl is-active x-ui) || :
+            if [[ $state != inactive && $state != failed ]]; then
+                systemctl is-active --quiet x-ui || systemctl start x-ui || msg_warn 'Previous x-ui restart failed.'
+                msg_err "$(ui_text 'Cannot confirm x-ui stopped. State %s.' 'Остановка x-ui не подтверждена. Состояние %s.' "${state:-unknown}")"
+                return 1
+            fi
+            previous_xui_stopped=y ;;
+        *) msg_err "$(ui_text 'Unknown x-ui state before cleanup.' 'Не удалось определить состояние x-ui до очистки.')"; return 1 ;;
+    esac
+    if [[ ${AWG_REINSTALL:-n} == y ]] && ! awg_port_available; then
+        [[ ${previous_xui_stopped:-n} != y ]] || systemctl start x-ui || msg_warn 'Previous 3X-UI restart failed; inspect services. Configuration retained.'
         msg_err 'UDP/8443 did not become available after stopping owned 3X-UI/Xray; reinstall stopped before cleanup.'
         return 1
     fi
@@ -2869,7 +2911,7 @@ preflight_amneziawg() {
         AWG_REINSTALL=y
     fi
     AWG_HELPER="${PANEL_STAGE:?Release preflight is required}/managed-amneziawg.py"
-    curl -fsSL --connect-timeout 15 --max-time 60 "${GITHUB_RAW}/assets/amneziawg/managed.py" -o "$AWG_HELPER" || return 1
+    [[ -s $AWG_HELPER ]]
 }
 
 install_amneziawg() {
@@ -3003,10 +3045,7 @@ configure_adguard_dot() {
 }
 
 adguard_stage() {
-    # The shared helper is conditional and uses the same validated project ref.
-    curl -fsSL "${GITHUB_RAW}/assets/adguard/managed.sh" -o "$AGH_TEMP/helper" &&
-        bash -n "$AGH_TEMP/helper" || return 1
-    install -o root -g root -m 0600 "$AGH_TEMP/helper" /usr/local/lib/3x-ui-pro/managed-adguard.sh || return 1
+    install -o root -g root -m 0600 "$PANEL_STAGE/managed-adguard.sh" /usr/local/lib/3x-ui-pro/managed-adguard.sh || return 1
     . /usr/local/lib/3x-ui-pro/managed-adguard.sh
     agh_release "$(uname -m)" || return 1
     apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends gnupg gpgv || return 1
@@ -3573,13 +3612,13 @@ preflight_vision_artifacts() {
             msg_err "$(ui_text 'For Vision domain %s, an existing certificate or configuration on this server cannot be safely used by the installer. Your data is unchanged. Choose a different Vision domain or, if you no longer need the certificate, delete it: sudo certbot delete --cert-name %s --non-interactive' \
                 'Для домена Vision %s на сервере уже есть сертификат или конфигурация, которые установщик не может безопасно использовать. Данные не изменены. Выберите другой домен Vision или, если сертификат вам не нужен, удалите его: sudo certbot delete --cert-name %s --non-interactive' "$vision_domain" "$vision_domain")"; return 1;
         }
-        check_webroot_lineage "$vision_domain" || return 1
+        check_certificate_identity "$vision_domain" && check_webroot_lineage "$vision_domain" || return 1
         VISION_OWNED_LINEAGE=$vision_domain
     fi
 }
 
 preflight_integrated_features() {
-    local LC_ALL=C feature
+    local LC_ALL=C
     if [[ "${INSTALL_VISION:-n}" == y ]]; then
         vision_domain=${vision_domain,,}
         valid_hostname "$vision_domain" && [[ "$vision_domain" != "${domain,,}" && "$vision_domain" != "${reality_domain,,}" ]] || {
@@ -3595,23 +3634,8 @@ preflight_integrated_features() {
     if [[ "${INSTALL_VISION:-n}" == y || "${CREATE_CLIENT:-n}" == y || "${INSTALL_WARP_RU:-n}" == y ]]; then
         # Reuse the existing authenticated local HTTPS/CSRF implementation.
         AWG_HELPER="$PANEL_STAGE/managed-amneziawg.py"
-        if [[ ! -s "$AWG_HELPER" ]]; then
-            curl -fsSL --connect-timeout 15 --max-time 60 "$GITHUB_RAW/assets/amneziawg/managed.py" -o "$AWG_HELPER" || { msg_err "Panel API helper download failed; stopped before cleanup."; return 1; }
-        fi
+        [[ -s $AWG_HELPER ]] || return 1
     fi
-    for feature in security vision client warp; do
-        case "$feature" in
-            security) [[ "${INSTALL_SECURITY:-n}" == y ]] || continue ;;
-            vision) [[ "${INSTALL_VISION:-n}" == y || -e /etc/nginx/sites-available/vision.conf || -e /etc/nginx/sites-available/vision-acme.conf ]] || continue ;;
-            client) [[ "${CREATE_CLIENT:-n}" == y ]] || continue ;;
-            warp) [[ "${INSTALL_WARP_RU:-n}" == y ]] || continue ;;
-        esac
-        curl -fsSL --connect-timeout 15 --max-time 60 "$GITHUB_RAW/assets/$feature/managed.py" -o "$PANEL_STAGE/managed-$feature.py" || { msg_err "$feature helper download failed; stopped before cleanup."; return 1; }
-        python3 - "$PANEL_STAGE/managed-$feature.py" <<'PYCHECK' || { msg_err "$feature helper syntax is invalid; stopped before cleanup."; return 1; }
-import ast, sys
-ast.parse(open(sys.argv[1]).read())
-PYCHECK
-    done
     preflight_vision_artifacts || return 1
 }
 
@@ -3829,7 +3853,7 @@ main() {
     local -a ports=(sub_port panel_port)
     if [[ ${INSTALL_WS_GRPC:-n} == y ]]; then ports+=(ws_port trojan_port); fi
     make_port "${ports[@]}" mtr_backend_port || exit 1
-    preflight_cover_sites || { msg_err 'Cover site preparation failed before cleanup.'; exit 1; }
+    preflight_cover_sites || { msg_err "$(ui_text 'Project assets failed validation before cleanup.' 'Проверка ресурсов проекта не пройдена до очистки.')"; exit 1; }
     preflight_amneziawg || { msg_err "$(ui_text 'AmneziaWG preflight failed; existing deployment was not removed.' 'Предварительная проверка AmneziaWG не пройдена; существующая установка не удалена.')"; exit 1; }
     preflight_integrated_features || { msg_err "$(ui_text 'Feature preparation stopped before cleanup; see the component error above.' 'Подготовка компонентов остановлена до удаления данных; проверьте ошибку компонента выше.')"; exit 1; }
     prepare_install_acme_account || exit 1
@@ -3838,14 +3862,19 @@ main() {
     [[ ${UI_INTERACTIVE:-0} != 1 ]] || ui_section "$(ui_text '[2] BASE OS AND DNS' '[2] БАЗОВАЯ ОС И DNS')"
     prepare_base_os || { msg_err "$(ui_text 'OS preparation failed; deployment was not removed, package changes may remain.' 'Подготовка ОС завершилась ошибкой; установка не удалена, но изменения пакетов могли сохраниться.')"; exit 1; }
     prepare_system_dns || { msg_err "$(ui_text 'DNS preparation failed; existing deployment was not removed.' 'Подготовка DNS завершилась ошибкой; существующая установка не удалена.')"; exit 1; }
-    local awg_xui_stopped=n
-    if [[ "${AWG_REINSTALL:-n}" == y ]]; then
-        prepare_awg_reinstall || { msg_err "$(ui_text 'AWG reinstall preparation failed; deployment was not removed.' 'Подготовка переустановки AWG завершилась ошибкой; установка не удалена.')"; exit 1; }
-        awg_xui_stopped=y
+    local previous_xui_stopped=n
+    if [[ -e /opt/AdGuardHome || -L /opt/AdGuardHome || -e /etc/systemd/system/AdGuardHome.service ||
+          -e /etc/nginx/snippets/x-ui-auto-optional/adguard.conf || -e /etc/nginx/snippets/adguard.conf ]]; then
+        [[ ! -L /opt/AdGuardHome && -f /opt/AdGuardHome/managed.json && ! -L /opt/AdGuardHome/managed.json &&
+           -f /usr/local/lib/3x-ui-pro/managed-adguard.sh && ! -L /usr/local/lib/3x-ui-pro/managed-adguard.sh ]] || {
+            msg_err "$(ui_text 'Cannot confirm ownership of /opt/AdGuardHome. Files retained.' 'Не подтверждена принадлежность /opt/AdGuardHome. Файлы сохранены.')"
+            exit 1
+        }
     fi
+    prepare_awg_reinstall || exit 1
     cleanup_adguard || {
         msg_err "$(ui_text 'Cannot clean AdGuard Home; core deployment was not removed.' 'Не удалось удалить управляемый AdGuard Home; основной стек не удалён.')"
-        if [[ "$awg_xui_stopped" == y ]]; then
+        if [[ "$previous_xui_stopped" == y ]]; then
             if systemctl start x-ui && systemctl is-active --quiet x-ui; then
                 msg_warn "$(ui_text 'Reinstall aborted; previous x-ui is active and its configuration retained. AdGuard Home may require inspection.' 'Переустановка прервана; прежний x-ui работает, его конфигурация сохранена. Может потребоваться проверка AdGuard Home.')"
             else

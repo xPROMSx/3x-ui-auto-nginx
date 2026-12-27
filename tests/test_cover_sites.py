@@ -63,7 +63,19 @@ class CoverResources(unittest.TestCase):
                     prefix='3x-ui-auto-nginx-'+('b'*40 if kind=='wrong-tree' else sha)+'/assets/cover-sites/'
                     if kind != 'missing-core':
                         item = tarfile.TarInfo(prefix.replace('cover-sites/', 'inbounds/managed.py'))
-                        out.addfile(item, io.BytesIO(b''))
+                        item.size=5
+                        out.addfile(item, io.BytesIO(b'pass\n'))
+                    for name in ('backup/x-ui-backup.sh','clash/clash.yaml','diagnostics/index.html',
+                                 'diagnostics/librespeed/speedtest.js','diagnostics/librespeed/speedtest_worker.js',
+                                 'diagnostics/mtr-backend.py','adguard/managed.sh'):
+                        if kind == 'missing' and name.endswith('speedtest.js'): continue
+                        if name.startswith('adguard/') and kind != 'agh': continue
+                        if name.endswith('mtr-backend.py') and kind == 'broken':
+                            item=tarfile.TarInfo(prefix.replace('cover-sites/', name))
+                            item.size=1
+                            out.addfile(item, io.BytesIO(b'!'))
+                            continue
+                        out.add(ROOT/'assets'/name,arcname=prefix.replace('cover-sites/',name))
                     for relative in ('managed.py','tools/generate.py','tools/check.py','data/variants.json'):
                         name=prefix+relative
                         if kind=='escape' and relative=='managed.py':name=prefix+'../../outside'
@@ -73,16 +85,17 @@ class CoverResources(unittest.TestCase):
                             item.type=tarfile.SYMTYPE;item.linkname='/etc/passwd';out.addfile(item)
                         else:item.size=len(data);out.addfile(item,io.BytesIO(data))
             script=function('preflight_cover_sites')+'''
+backup_helper_compatible() { bash -n "$1"; }
 pin_project_source() { PROJECT_SOURCE_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; PROJECT_REF=$PROJECT_SOURCE_SHA; }
 curl() { printf '%s\n' "$*" > "$URL_LOG"; cp "$FIXTURE_ARCHIVE" "${@: -1}"; }
 preflight_cover_sites
 '''
-            for kind in ('valid','symlink','escape','wrong-tree','missing-core'):
+            for kind in ('valid','agh','missing-agh','symlink','escape','wrong-tree','missing-core','missing','broken'):
                 stage=root/kind;stage.mkdir();bundle(kind);marker.unlink(missing_ok=True)
                 result=subprocess.run(['bash','-c',script],capture_output=True,text=True,env={**os.environ,
-                    'PANEL_STAGE':str(stage),'PROJECT_REF':'main','FIXTURE_ARCHIVE':str(archive),'URL_LOG':str(log)})
-                self.assertEqual(result.returncode==0,kind=='valid',result.stderr)
-                self.assertEqual(marker.exists(),kind=='valid')
+                    'INSTALL_AGH':'y' if 'agh' in kind else 'n','PANEL_STAGE':str(stage),'PROJECT_REF':'main','FIXTURE_ARCHIVE':str(archive),'URL_LOG':str(log)})
+                self.assertEqual(result.returncode==0,kind in ('valid','agh'),result.stderr)
+                self.assertEqual(marker.exists(),kind in ('valid','agh'))
                 self.assertIn('/tar.gz/'+sha,log.read_text())
             self.assertFalse((root/'outside').exists())
 
@@ -127,6 +140,62 @@ class CoverPublication(unittest.TestCase):
             files=self.m.tree(self.web/('cover-'+role))
             self.assertFalse(any(name.endswith(('.py','.json')) for name in files))
             self.assertEqual(files,before[role])
+
+    def test_interrupted_publication_recovers_core_and_vision(self):
+        import signal
+        for roles in (['panel','reality'], ['vision']):
+            stage=self.prepare(roles[0], roles)
+            def kill(*args):
+                os.kill(os.getpid(),signal.SIGKILL)
+            pid=os.fork()
+            if not pid:
+                try:
+                    writer=self.m.write_state
+                    def save(path, data):
+                        if path == self.state: kill()
+                        writer(path, data)
+                    with patch.object(self.m,'write_state',save):
+                        self.m.publish(stage,self.web,self.state,roles)
+                finally:
+                    os._exit(2)
+            self.assertEqual(os.waitpid(pid,0)[1],signal.SIGKILL)
+            self.m.check_paths(self.web,self.state)
+            self.m.publish(stage,self.web,self.state,roles)
+            for role in roles:
+                self.assertEqual(self.m.tree(self.web/('cover-'+role)), self.m.tree(stage/('cover-'+role)))
+        edited=self.web/'cover-vision/index.html'
+        edited.write_text('independent')
+        with self.assertRaises(ValueError):
+            self.m.clean(self.web,self.state)
+        self.assertEqual(edited.read_text(),'independent')
+
+    def test_sigkill_between_role_renames_and_during_cleanup(self):
+        import signal
+        stage = self.prepare('core',['panel','reality'])
+        for removing in (False,True):
+            rename = Path.rename
+            def interrupt(path, target):
+                result = rename(path, target)
+                if path.name == 'cover-panel':
+                    os.kill(os.getpid(), signal.SIGKILL)
+                return result
+            pid = os.fork()
+            if not pid:
+                try:
+                    with patch.object(Path, 'rename', interrupt):
+                        if removing:
+                            self.m.clean(self.web,self.state)
+                        else:
+                            self.m.publish(stage,self.web,self.state,['panel','reality'])
+                finally:
+                    os._exit(2)
+            self.assertEqual(os.waitpid(pid,0)[1],signal.SIGKILL)
+            self.m.check_paths(self.web,self.state)
+            if not removing:
+                self.m.publish(stage,self.web,self.state,['panel','reality'])
+        self.m.clean(self.web,self.state)
+        self.assertFalse(self.state.exists())
+        self.assertEqual(list(self.web.iterdir()),[])
 
     def test_saved_selection_reproduces_every_public_file(self):
         roles = ['panel', 'reality']

@@ -1101,46 +1101,58 @@ sleep() { :; }
 
     def test_all_project_assets_follow_selected_ref(self):
         from certificate_fixtures import relocate
-        mock = r'''
-backup_helper_compatible() { :; }
+        for ref in ('main','a1'*20,'v1.4.1'):
+            with self.subTest(ref=ref), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root/'etc/systemd/system').mkdir(parents=True)
+                (root/'stage').mkdir()
+                sha = 'a1'*20
+                with tarfile.open(root/'source.tar.gz','w:gz') as archive:
+                    for name in ('cover-sites','inbounds','diagnostics','clash','backup','adguard'):
+                        archive.add(ROOT/'assets'/name, arcname='3x-ui-auto-nginx-'+sha+'/assets/'+name)
+                script = r'''
+backup_helper_compatible() { [[ $(bash "$1" capabilities recover-restore) == restore-recovery:2 ]]; }
 backup_helper_path_safe() { :; }
-stat() { echo 0; }
 msg_err() { echo "$*" >&2; }
 msg_ok() { :; }
 chown() { :; }
 setcap() { :; }
 id() { return 0; }
 systemctl() { :; }
-dd() { local arg; for arg in "$@"; do [[ "$arg" != of=* ]] || : > "${arg#of=}"; done; return 0; }
+pin_project_source() { [[ $PROJECT_REF == "$REF" ]] || return 1; PROJECT_SOURCE_SHA=$SHA; PROJECT_REF=$SHA; }
 curl() {
-    local url='' output='' previous='' arg
-    for arg in "$@"; do
-        [[ "$arg" != https://* ]] || url=$arg
-        [[ "$previous" != -o ]] || output=$arg
-        previous=$arg
-    done
-    printf '%s\n' "$url" >> "$ASSET_LOG"
-    printf '#!/usr/bin/env bash\necho \"xui-backup:1 inspect backup-json lock-fd9\"\n' > "$output"
+    [[ "$*" == *"/tar.gz/$SHA "* ]] || return 1
+    echo source >> "$ROOT/urls"
+    cp "$ROOT/source.tar.gz" "${!#}"
+}
+python3() {
+    if [[ $1 == -I && $2 == */cover-source/managed.py ]]; then return 0; fi
+    command python3 "$@"
 }
 '''
-        initialization = SOURCE[SOURCE.index('PROJECT_REF='):SOURCE.index('PROJECT_SOURCE_SHA=')]
-        names = ('install_clash_sub','install_diagnostics','install_backup_tool')
-        expected = {'assets/clash/clash.yaml',
-                    'assets/diagnostics/index.html','assets/diagnostics/librespeed/speedtest.js',
-                    'assets/diagnostics/librespeed/speedtest_worker.js','assets/diagnostics/mtr-backend.py',
-                    'assets/backup/x-ui-backup.sh'}
-        for ref in ('main','a1' * 20,'v1.4.1'):
-            with self.subTest(ref=ref), tempfile.TemporaryDirectory() as tmp:
-                root = Path(tmp); (root/'etc/systemd/system').mkdir(parents=True)
-                script = mock + initialization + '\n'
+                names=('preflight_cover_sites','install_clash_sub','install_diagnostics','install_backup_tool')
                 script += '\n'.join(relocate(function(name),root) for name in names)
-                script += '\n' + '\n'.join(names)
-                log = root/'urls'
+                script += r'''
+preflight_cover_sites
+[[ ! -e $ROOT/usr/local/bin/x-ui-backup ]]
+curl() { echo blocked >> "$ROOT/urls"; return 22; }
+install_clash_sub
+install_diagnostics
+install_backup_tool
+'''
                 result = subprocess.run(['bash','-eu','-c',script],text=True,capture_output=True,env={
-                    **os.environ, **FIXTURE,'XUI_AUTO_REF':ref,'ASSET_LOG':str(log),'IP4':'192.0.2.10'})
+                    **os.environ, **FIXTURE,'PANEL_STAGE':str(root/'stage'),'ROOT':tmp,'IP4':'192.0.2.10',
+                    'REF':ref,'SHA':sha,'PROJECT_REF':ref,'INSTALL_AGH':'y','GITHUB_RAW':'https://example.invalid/'+sha})
                 self.assertEqual(result.returncode,0,result.stderr)
-                self.assertCountEqual(log.read_text().splitlines(),[
-                    f'https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/{ref}/{path}' for path in expected])
+                self.assertEqual((root/'urls').read_text().splitlines(),['source'])
+                for target,source in (('usr/local/bin/x-ui-backup','backup/x-ui-backup.sh'),
+                                      ('usr/local/lib/3x-ui-pro/mtr-backend.py','diagnostics/mtr-backend.py'),
+                                      ('stage/managed-adguard.sh','adguard/managed.sh'),
+                                      ('var/www/diagnostics/speedtest.js','diagnostics/librespeed/speedtest.js'),
+                                      ('var/www/diagnostics/speedtest_worker.js','diagnostics/librespeed/speedtest_worker.js')):
+                    self.assertTrue((root/target).read_bytes()==(ROOT/'assets'/source).read_bytes(), target)
+                self.assertIn(FIXTURE['domain'],(root/'var/www/subpage/clash.yaml.tpl').read_text())
+                self.assertIn(FIXTURE['domain'],(root/'var/www/diagnostics/index.html').read_text())
 
     def test_panel_bootstrap_uses_final_random_config_without_starting_services(self):
         self.assertNotIn("asdfasdf", SOURCE)

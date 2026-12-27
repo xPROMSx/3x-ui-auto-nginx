@@ -332,11 +332,10 @@ elif name == 'cp':
     if os.environ.get('FAIL_COPY') and any(a == str(root / 'usr/local/x-ui') for a in args):
         sys.exit(1)
     os.execv(os.environ['REAL_CP'], [os.environ['REAL_CP'], *args])
-elif name == 'dd':
-    if os.environ.get('FAIL_DD_AFTER_FAULT') and (root/'fault-used').exists():
+elif name == 'truncate':
+    if os.environ.get('FAIL_TRUNCATE_AFTER_FAULT') and (root/'fault-used').exists():
         sys.exit(1)
-    # Real zero data with sparse allocation keeps repetitive fixture tests small.
-    os.execv(os.environ['REAL_DD'], [os.environ['REAL_DD'], *args, 'conv=sparse'])
+    os.execv(os.environ['REAL_TRUNCATE'], [os.environ['REAL_TRUNCATE'], *args])
 elif name == 'install':
     # Non-root runs keep real copy/mode semantics while skipping root chown.
     filtered = []
@@ -387,7 +386,7 @@ class PersonalBackup(unittest.TestCase):
         self.bin = Path(self.temp.name) / "mock-bin"
         self.bin.mkdir()
         commands = ['systemctl', 'crontab', 'ip', 'curl', 'dpkg-query', 'apt-get',
-                    'ufw', 'nginx', 'ss', 'cp', 'dd', 'tar', 'python3', 'id', 'useradd', 'setcap', 'sysctl', 'mtr', 'mtr-packet']
+                    'ufw', 'nginx', 'ss', 'cp', 'truncate', 'tar', 'python3', 'id', 'useradd', 'setcap', 'sysctl', 'mtr', 'mtr-packet']
         if os.geteuid() != 0:
             commands += ['chown', 'install']
         for name in commands:
@@ -409,7 +408,7 @@ class PersonalBackup(unittest.TestCase):
         self.env = {**os.environ, 'PATH': str(self.bin) + ':' + os.environ['PATH'],
                     'FIXTURE_ROOT': str(self.root), 'REAL_CP': shutil.which('cp'),
                     'REAL_PYTHON3': sys.executable,
-                    'REAL_DD': shutil.which('dd'), 'REAL_INSTALL': shutil.which('install'), 'REAL_TAR': shutil.which('tar')}
+                    'REAL_TRUNCATE': shutil.which('truncate'), 'REAL_INSTALL': shutil.which('install'), 'REAL_TAR': shutil.which('tar')}
         self.write('/etc/os-release', Path('/etc/os-release').read_text())
         self.write('/etc/nginx/nginx.conf', f'pid {self.root}/nginx.pid;\nerror_log stderr;\nevents {{}}\nhttp {{}}\n')
         for path in ('/usr/local/x-ui/bin', '/etc/letsencrypt/live/example.com',
@@ -1361,20 +1360,20 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
         self.assertIn('${GITHUB_RAW}/assets/backup/x-ui-backup.sh', tool)
         self.assertNotIn('mozaroc', tool)
         self.assertRegex(function('main'), r'    install_backup_tool \|\| \{ msg_err [^\n]*; exit 1; \}')
-        download = Path(self.temp.name) / 'download.sh'
+        download = Path(self.temp.name) / 'x-ui-backup.sh'
         download.write_text('#!/bin/bash\necho \"xui-backup:1 inspect backup-json lock-fd9\"\n')
         mock = ('backup_helper_compatible() { :; }; curl() { [[ "$*" == *"$GITHUB_RAW/assets/backup/x-ui-backup.sh"* ]] || return 9; '
                 'cp "$DOWNLOAD" "${@: -1}"; }\nmsg_err() { echo "$*" >&2; }\n')
         install = relocated(function('backup_helper_path_safe')+'\n'+tool, self.root)
         result = subprocess.run(['bash', '-eu', '-c', mock + install + '\ninstall_backup_tool\n'],
-                                env={**self.env, 'GITHUB_RAW': 'https://fixture.example/personal', 'DOWNLOAD': str(download)},
+                                env={**self.env, 'GITHUB_RAW': 'https://fixture.example/personal', 'PANEL_STAGE':self.temp.name, 'DOWNLOAD': str(download)},
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         binary = self.path('/usr/local/bin/x-ui-backup')
         self.assertEqual(binary.read_text(), download.read_text())
         self.assertEqual(stat.S_IMODE(binary.stat().st_mode), 0o755)
         # Failed downloads preserve an already installed executable.
-        result = subprocess.run(['bash', '-eu', '-c', mock + install + '\ncurl() { return 22; }; install_backup_tool\n'],
+        result = subprocess.run(['bash', '-eu', '-c', mock + install + '\ncurl() { return 22; }; install_backup_tool optional\n'],
                                 env={**self.env, 'GITHUB_RAW': 'https://fixture.example/personal'},
                                 capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
@@ -2543,6 +2542,29 @@ systemctl() {
         self.assertEqual(clear.returncode, 0, clear.stderr)
         self.assertEqual(self.run_tool('restore', archive).returncode, 0)
 
+    def test_speedtest_replaces_short_files_atomically_and_sparsely(self):
+        directory = self.path('/var/www/diagnostics/testfiles')
+        test = directory/'test-1g.bin'
+        test.write_bytes(b'partial')
+        script = 'source "$1"; create_diagnostics_testfiles'
+        for fail in (True, False):
+            command = ('truncate() { return 1; }; ' if fail else '') + script
+            result = subprocess.run(['bash','-c',command,'fixture',self.script],env=self.env,capture_output=True)
+            self.assertEqual(result.returncode==0,not fail)
+            if fail:
+                self.assertEqual(test.read_bytes(),b'partial')
+        for label, size in (('15k',15360),('17k',17408),('100m',104857600),('1g',1073741824)):
+            path=directory/f'test-{label}.bin'
+            info=path.stat()
+            self.assertEqual(info.st_size,size)
+            self.assertLess(info.st_blocks*512, size)
+            self.assertEqual(stat.S_IMODE(info.st_mode),0o644)
+            self.assertEqual(info.st_uid,pwd.getpwnam('www-data').pw_uid)
+            with path.open('rb') as f:
+                self.assertEqual(f.read(512), bytes(512))
+                f.seek(-512,2)
+                self.assertEqual(f.read(), bytes(512))
+
     def test_rollback_snapshot_skips_testfiles_and_recreates_them(self):
         archive = self.backup()
         self.write('/etc/x-ui/target-marker', 'previous target')
@@ -2573,7 +2595,7 @@ systemctl() {
     def test_rollback_only_warns_when_testfiles_cannot_be_recreated(self):
         archive = self.backup()
         self.write('/etc/x-ui/target-marker', 'previous target')
-        result = self.run_tool('restore', archive, FAIL_HEALTH_SERVICE='mtr-backend', FAIL_ONCE='1', FAIL_DD_AFTER_FAULT='1')
+        result = self.run_tool('restore', archive, FAIL_HEALTH_SERVICE='mtr-backend', FAIL_ONCE='1', FAIL_TRUNCATE_AFTER_FAULT='1')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Previous managed state/service states restored and checked', result.stderr)
         self.assertNotIn('Automatic rollback could not be verified', result.stderr)

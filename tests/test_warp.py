@@ -327,35 +327,40 @@ code=0; install_warp_ru || code=$?; echo RESULT:$WARP_RESULT; exit "$code"
             self.assertIn('RESULT:'+expected,result.stdout); self.assertNotIn('MUTATION',result.stdout)
 
     def test_preflight_selected_ref_shared_helper_reuse_failure_and_syntax(self):
-        for requested, fault in (('n',''),('y',''),('y','reuse'),('y','download'),('y','warp-download'),('y','syntax')):
+        import tarfile
+        for requested, fault in (('n','missing'),('y',''),('y','missing'),('y','api'),('y','syntax')):
             with self.subTest(requested=requested,fault=fault), tempfile.TemporaryDirectory() as d:
-                root = Path(d); stage=root/'stage'; stage.mkdir(mode=0o700)
-                source=root/'warp.py'; source.write_text('this is invalid python !!!' if fault=='syntax' else '"""fixture helper"""\n')
-                if fault=='reuse': (stage/'managed-amneziawg.py').write_text('existing shared helper')
-                script = '''curl() {
-    local url=${@: -3:1} target=${!#}
-    echo "$url" >> "$CALLS"
-    [[ "$FAULT" != download ]] || return 1
-    [[ "$FAULT" != warp-download || "$url" != */warp/* ]] || return 1
-    if [[ "$url" == */amneziawg/* ]]; then cp "$API" "$target"
-    else cp "$WARP" "$target"; fi
-}
+                root = Path(d)
+                sha = 'a'*40
+                with tarfile.open(root/'bundle','w:gz') as tar:
+                    for name in ('cover-sites','inbounds','clash','diagnostics','backup','warp','amneziawg'):
+                        if (name,fault) in (('warp','missing'),('amneziawg','api')): continue
+                        source = ROOT/'assets'/name
+                        if name=='warp' and fault=='syntax':
+                            source=root/name
+                            source.mkdir()
+                            (source/'managed.py').write_text('this is ! invalid')
+                        tar.add(source,arcname='3x-ui-auto-nginx-'+sha+'/assets/'+name)
+                script = '''
+backup_helper_compatible() { :; }
+curl() { [[ $* == *"/tar.gz/$PROJECT_REF "* ]] && cp "$PANEL_STAGE/bundle" "${!#}"; }
+python3() { if [[ $1 != -I ]]; then command python3 "$@"; fi; }
 preflight_vision_artifacts() { :; }
-msg_err() { printf '%s\\n' "$*" >&2; }
-'''+function('preflight_integrated_features')+'\npreflight_integrated_features'
-                ref='a'*40; base='https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/'+ref
+''' + function('preflight_cover_sites')+'\n'+function('preflight_integrated_features')+'''
+preflight_cover_sites || exit 1
+curl() { exit 22; }
+preflight_integrated_features
+'''
                 result=subprocess.run(['bash','-eu','-c',script],capture_output=True,text=True,
-                    env={**os.environ,'INSTALL_WARP_RU':requested,'INSTALL_SECURITY':'n','INSTALL_VISION':'n',
-                         'CREATE_CLIENT':'n','PANEL_STAGE':str(stage),'GITHUB_RAW':base,'CALLS':str(root/'calls'),
-                         'FAULT':fault,'API':str(ROOT/'assets/amneziawg/managed.py'),'WARP':str(source)})
-                self.assertEqual(result.returncode,1 if requested=='y' and fault in ('download','warp-download','syntax') else 0,result.stderr)
-                calls=(root/'calls').read_text().splitlines() if (root/'calls').exists() else []
-                self.assertTrue(all(url.startswith(base+'/assets/') for url in calls))
-                self.assertEqual(sum('/warp/' in url for url in calls), 0 if requested=='n' or fault=='download' else 1)
-                if requested=='n': self.assertEqual(calls,[])
-                if fault=='reuse':
-                    self.assertEqual((stage/'managed-amneziawg.py').read_text(),'existing shared helper')
-                    self.assertFalse(any('/amneziawg/' in url for url in calls))
+                    env={**os.environ,'INSTALL_WARP_RU':requested,'PANEL_STAGE':str(root),
+                         'PROJECT_REF':sha, 'PROJECT_SOURCE_SHA':sha})
+                self.assertEqual(result.returncode,1 if requested=='y' and fault else 0,result.stderr)
+                if not result.returncode:
+                    for name in ('amneziawg','warp'):
+                        path = root/f'managed-{name}.py'
+                        self.assertEqual(path.is_file(),requested=='y')
+                        if path.is_file():
+                            self.assertEqual(path.read_bytes(),(ROOT/'assets'/name/'managed.py').read_bytes())
 
     def test_summary_five_states_both_languages_and_recovery_instruction(self):
         for language in ('ru','en'):

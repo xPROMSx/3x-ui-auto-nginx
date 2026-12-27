@@ -1235,20 +1235,28 @@ prepare_mtr_backend() {
 }
 
 create_diagnostics_testfiles() {
-    local directory=/var/www/diagnostics/testfiles
-    mkdir -p "$directory"
-    dd if=/dev/zero of="$directory/test-15k.bin" bs=1024 count=15 status=none
-    dd if=/dev/zero of="$directory/test-17k.bin" bs=1024 count=17 status=none
-    dd if=/dev/zero of="$directory/test-100m.bin" bs=1048576 count=100 status=none
-    dd if=/dev/zero of="$directory/test-1g.bin" bs=1048576 count=1024 status=none
+    local directory=${1:-/var/www/diagnostics/testfiles} file size temporary
+    mkdir -p "$directory" && chmod 0755 "$directory" && chown www-data:www-data "$directory" || return 1
+    for file in 15k 17k 100m 1g; do
+        case $file in
+            15k) size=15360 ;;
+            17k) size=17408 ;;
+            100m) size=104857600 ;;
+            1g) size=1073741824 ;;
+        esac
+        temporary=$(mktemp "$directory/.speedtest.XXXXXXXX") || return 1
+        if ! truncate -s "$size" "$temporary" || ! chmod 0644 "$temporary" ||
+           ! chown www-data:www-data "$temporary" || ! mv -fT -- "$temporary" "$directory/test-$file.bin"; then
+            rm -f -- "$temporary"
+            return 1
+        fi
+    done
     rm -f "$directory/test-512m.bin"
-    chmod 0755 "$directory"
-    chown -R www-data:www-data "$directory"
 }
 
 regenerate_diagnostics() {
     local current source
-    create_diagnostics_testfiles
+    create_diagnostics_testfiles || warn 'Файлы speedtest не созданы. / Cannot recreate speedtest files.'
     source=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_ipv4"])' "$STAGING/meta.json")
     if current=$(current_ipv4); then
         if [[ -n "$source" && "$source" != "$current" ]]; then
@@ -2825,8 +2833,7 @@ recover_restore_target() {
         fi
         # The snapshot has no testfiles; failing to create them again must not fail the rollback.
         if [[ -d "$ROLLBACK_DIR/files/var/www/diagnostics" ]]; then
-            create_diagnostics_testfiles
-            [[ $(stat -c %s /var/www/diagnostics/testfiles/test-1g.bin 2>/dev/null) == 1073741824 ]] ||
+            create_diagnostics_testfiles ||
                 warn $'Файлы для speedtest не созданы заново (например, нет места на диске). Остальное состояние откатано.\nspeedtest files were not recreated (for example, the disk is full). The rest of the previous state was rolled back.'
         fi
         if [[ -f "$ROLLBACK_DIR/files$DB" ]]; then (quick_check "$DB") || failed=1; fi

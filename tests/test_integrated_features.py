@@ -174,6 +174,8 @@ curl() {
         with tempfile.TemporaryDirectory() as directory, socket.socket() as occupied:
             occupied.bind(('127.0.0.1',0))
             stage=Path(directory)
+            for module in ('amneziawg','xhttp-cdn'):
+                (stage/f'managed-{module}.py').write_bytes((ROOT/'assets'/module/'managed.py').read_bytes())
             script='source "'+str(ROOT/'x-ui-latest.sh')+'"\n'
             script+='''
 get_port() { printf '%s' "$OCCUPIED"; }
@@ -956,7 +958,7 @@ sysctl() {
                     script=script.replace(path,directory+path)
                 (Path(directory)/'etc/systemd/system').mkdir(parents=True)
                 mocks='curl() { echo download-failed >&2; return 73; }; msg_ok() { echo SUCCESS; }; msg_err() { echo "$*" >&2; }; sed() { :; }; dd() { :; }; chown() { :; }; chmod() { :; }; id() { return 0; }; setcap() { :; }; systemctl() { :; };\n'
-                result=subprocess.run(['bash','-u','-c',mocks+script+'\n'+name],env={**os.environ,'GITHUB_RAW':'https://fixture.invalid','diag_path':'/diagnostics/','domain':'panel.example','IP4':'203.0.113.7','mtr_backend_port':'10005','panel_path':'panel'},capture_output=True,text=True)
+                result=subprocess.run(['bash','-u','-c',mocks+script+'\n'+name],env={**os.environ,'GITHUB_RAW':'https://fixture.invalid','PANEL_STAGE':directory,'diag_path':'/diagnostics/','domain':'panel.example','IP4':'203.0.113.7','mtr_backend_port':'10005','panel_path':'panel'},capture_output=True,text=True)
                 self.assertNotEqual(result.returncode,0,result.stdout)
                 self.assertNotIn('SUCCESS',result.stdout)
 
@@ -1547,7 +1549,7 @@ show_results() { echo "FINAL:$DOT_RESULT:$F2BAN_RESULT:$APT_RESULT:$config_usern
             stubs='stat() { case "$2" in *%a*) echo "${OWNER:-0}:0:$(/usr/bin/stat -c %a "$3")";; *) echo "${OWNER:-0}:0";; esac; }; msg_err() { echo "$*" >&2; }; msg_warn() { :; };\n'
             functions=relocated('\n'.join(function(name) for name in (
                 'render_vision_hook', 'previous_vision_hook_domain', 'preflight_vision_artifacts')),root)
-            run=lambda: subprocess.run(['bash','-eu','-c',stubs+functions+'\ncheck_webroot_lineage() { :; }; INSTALL_VISION=y; vision_domain=vision.example; preflight_vision_artifacts'],env={**os.environ,'PANEL_STAGE':str(stage)},capture_output=True,text=True)
+            run=lambda: subprocess.run(['bash','-eu','-c',stubs+functions+'\ncheck_certificate_identity() { :; }; check_webroot_lineage() { :; }; INSTALL_VISION=y; vision_domain=vision.example; preflight_vision_artifacts'],env={**os.environ,'PANEL_STAGE':str(stage)},capture_output=True,text=True)
             for language, message in (
                 ('en', 'For Vision domain vision.example, an existing certificate or configuration'),
                 ('ru', 'Для домена Vision vision.example на сервере уже есть сертификат или конфигурация'),

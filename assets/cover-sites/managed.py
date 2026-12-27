@@ -52,6 +52,14 @@ def read_state(path):
     return data
 
 
+def sync_dir(path):
+    fd = os.open(path, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def write_state(path, data):
     parents(path.parent); path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix='.cover-sites-', dir=path.parent)
@@ -60,6 +68,7 @@ def write_state(path, data):
             os.fchmod(out.fileno(), 0o600); os.fchown(out.fileno(), 0, 0)
             json.dump(data, out); out.write('\n'); out.flush(); os.fsync(out.fileno())
         os.replace(name, path)
+        sync_dir(path.parent)
     finally:
         if os.path.exists(name): os.unlink(name)
 
@@ -116,53 +125,90 @@ def tree(path):
 
 
 def check_paths(web, state):
-    data = read_state(state); parents(web)
+    data = read_state(state)
+    parents(web)
     for role in ROLES:
         path = web/('cover-'+role)
-        if role in data: tree(path)
-        elif os.path.lexists(path): raise ValueError('Foreign cover path; preserved: '+str(path))
+        if not os.path.lexists(path):
+            continue  # A publication or a removal stopped at a directory boundary.
+        if role not in data:
+            raise ValueError('Foreign cover path; preserved: '+str(path))
+        if 'render_seed' not in data[role]:
+            raise ValueError('No reproducible selection; preserved: '+str(path))
+        with tempfile.TemporaryDirectory() as directory:
+            original = Path(directory)
+            render_site(original, role, data[role], module('generate'), module('check'))
+            if tree(path) != tree(original/path.name):
+                raise ValueError('Cover changed independently; preserved: '+str(path))
+    return data
+
+
+def remove_site(path):
+    # Keep the selection until the complete tree leaves its public name.
+    with tempfile.TemporaryDirectory(dir=path.parent.parent, prefix='.xui-cover-') as tmp:
+        path.rename(Path(tmp)/path.name)
+        sync_dir(path.parent)
+
+
+def clean(web, state):
+    for role in check_paths(web, state):
+        path = web/('cover-'+role)
+        if path.exists():
+            remove_site(path)
+    state.unlink(missing_ok=True)
 
 
 def publish(stage, web, state, roles):
-    before = read_state(state); selected = read_state(stage/'selection.json')
+    before = read_state(state)
+    selected = read_state(stage/'selection.json')
     parents(web)
+    missing = []
     for role in roles:
         destination = web/('cover-'+role)
-        if role in before:
-            if before[role] != selected.get(role): raise ValueError('Cover selection changed independently')
+        if role in before and before[role] != selected.get(role):
+            raise ValueError('Cover selection changed independently')
+        if os.path.lexists(destination):
+            if role not in before:
+                raise ValueError('Foreign cover path; preserved: '+str(destination))
             tree(destination)
-        elif os.path.lexists(destination): raise ValueError('Foreign cover path; preserved: '+str(destination))
-        else: tree(stage/('cover-'+role))
-    # A private caller umask must not make the public document-root parent 0700.
-    web.mkdir(mode=0o755, exist_ok=True); web.chmod(0o755)
-    created = []
-    try:
-        for role in roles:
-            if role in before: continue
-            destination = web/('cover-'+role)
-            created.append(destination)
-            shutil.copytree(stage/('cover-'+role), destination)
-            for path in (destination, *destination.rglob('*')):
-                os.chown(path, 0, 0); path.chmod(0o755 if path.is_dir() else 0o644)
-        after = dict(before); after.update({r:selected[r] for r in roles})
+        else:
+            tree(stage/destination.name)
+            missing.append(destination)
+    web.mkdir(mode=0o755, exist_ok=True)
+    web.chmod(0o755)
+    # The existing private selection is also the durable proof of ownership.
+    # Never make a half-copied directory visible, even on SIGKILL.
+    after = dict(before)
+    after.update({role:selected[role] for role in roles})
+    if after != before:
         write_state(state, after)
-    except Exception:
-        for path in created: shutil.rmtree(path)
-        raise
+    for destination in missing:
+        with tempfile.TemporaryDirectory(dir=web.parent, prefix='.xui-cover-') as tmp:
+            ready = Path(tmp)/destination.name
+            shutil.copytree(stage/destination.name, ready)
+            for path in (ready, *ready.rglob('*')):
+                os.chown(path, 0, 0)
+                path.chmod(0o755 if path.is_dir() else 0o644)
+            if os.path.lexists(destination):
+                raise ValueError('Foreign cover path; preserved: '+str(destination))
+            ready.rename(destination)
+            sync_dir(web)
 
 
 def rollback_vision(stage, web, state):
     data = read_state(state); selected = read_state(stage/'selection.json')
     if 'vision' not in data: return
     path = web/'cover-vision'
-    if data['vision'] != selected.get('vision') or tree(path) != tree(stage/'cover-vision'):
+    if data['vision'] != selected.get('vision') or (os.path.lexists(path) and tree(path) != tree(stage/'cover-vision')):
         raise ValueError('Vision cover changed independently; retained')
-    shutil.rmtree(path); del data['vision']; write_state(state, data)
+    if path.exists(): remove_site(path)
+    del data['vision']
+    write_state(state, data)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('prepare','publish','rollback-vision','check'))
+    parser.add_argument('action', choices=('prepare','publish','rollback-vision','check','clean'))
     parser.add_argument('stage', type=Path)
     parser.add_argument('--web', type=Path, default=Path('/var/www/html'))
     parser.add_argument('--state', type=Path, default=Path('/etc/x-ui/cover-sites.json'))
@@ -171,6 +217,7 @@ def main():
     args = parser.parse_args()
     if os.geteuid() != 0: raise ValueError('Cover publication requires root')
     if args.action == 'check': check_paths(args.web, args.state)
+    elif args.action == 'clean': clean(args.web, args.state)
     elif args.action == 'prepare': prepare(args.stage, args.state, args.roles, from_saved=args.from_saved)
     elif args.action == 'publish': publish(args.stage, args.web, args.state, args.roles)
     else: rollback_vision(args.stage, args.web, args.state)

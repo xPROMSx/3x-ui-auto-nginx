@@ -209,7 +209,7 @@ class AdGuardInstaller(unittest.TestCase):
         self.calls = self.root / 'calls'
         for directory in ('opt', 'usr/local/lib/3x-ui-pro', 'etc/nginx/snippets/x-ui-auto-optional'):
             (self.root / directory).mkdir(parents=True)
-        self.helper = self.root / 'helper'
+        self.helper = self.root / 'managed-adguard.sh'
         # Change only the trusted expected digest in the private test copy, not sha256 execution.
         self.helper.write_text(relocate(HELPER, self.root).replace(OFFICIAL_AMD64_SHA, FIXTURE_BINARY_SHA))
         self.certificate_state = self.root / 'etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx'
@@ -219,7 +219,7 @@ class AdGuardInstaller(unittest.TestCase):
         with tarfile.open(self.archive, 'w:gz') as tar:
             d = tarfile.TarInfo('./AdGuardHome'); d.type = tarfile.DIRTYPE; tar.addfile(d)
             f = tarfile.TarInfo('./AdGuardHome/AdGuardHome'); b = INSTALL_BINARY.encode(); f.size = len(b); f.mode = 0o755; tar.addfile(f, io.BytesIO(b))
-        self.env = {**os.environ, 'ROOT': str(self.root), 'CALLS': str(self.calls), 'HELPER_FIXTURE': str(self.helper),
+        self.env = {**os.environ, 'ROOT': str(self.root), 'CALLS': str(self.calls), 'HELPER_FIXTURE': str(self.helper), 'PANEL_STAGE': str(self.root),
                     'ARCHIVE_FIXTURE': str(self.archive), 'GITHUB_RAW': 'https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/' + 'a' * 40,
                     'domain': 'example.com', 'INSTALL_AGH': 'n'}
 
@@ -274,7 +274,7 @@ class AdGuardInstaller(unittest.TestCase):
         log = self.calls.read_text()
         self.assertNotIn('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',log)
         self.assertIn('bcrypt -niB -C 12 admin',log)
-        self.assertIn(self.env['GITHUB_RAW'] + '/assets/adguard/managed.sh', log)
+        self.assertNotIn(self.env['GITHUB_RAW'], log)
         self.assertLess(log.index('--check-config'),log.index('-s install'))
         self.assertNotIn('--no-check-update',log)
         self.assertIn('--resolve example.com:443:127.0.0.1',log)

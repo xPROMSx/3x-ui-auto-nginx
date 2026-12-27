@@ -1013,7 +1013,9 @@ EOF
         public=self.root/'www/diagnostics'; public.mkdir(parents=True)
         for name in ('index.html','librespeed/speedtest.js','librespeed/speedtest_worker.js'):
             shutil.copyfile(ROOT/'assets/diagnostics'/name,public/Path(name).name)
-        (public/'testfiles').mkdir(); (public/'testfiles/probe.bin').write_bytes(b'diagnostics-download')
+        subprocess.run(['bash','-ec','source "$1"; chown() { :; }; create_diagnostics_testfiles "$2"',
+                        'fixture', ROOT/'assets/backup/x-ui-backup.sh', public/'testfiles'],check=True)
+        (public/'testfiles/probe.bin').write_bytes(b'diagnostics-download')
         backend=self.launch([sys.executable,ROOT/'assets/diagnostics/mtr-backend.py',
                              '--port',self.backends['api']],'diagnostics-backend')
         self.ready(backend,('127.0.0.1',self.backends['api']))
@@ -1023,13 +1025,14 @@ EOF
         panel=self.launch([self.xui],'diagnostics-panel',env)
         self.ready(panel,('127.0.0.1',self.backends['panel']))
         options=['--cacert',str(self.cert),'--resolve',f'deploy.example:{self.public}:127.0.0.1']
-        def request(path,jar,protocol,method='GET',follow=False):
+        def request(path,jar,protocol,method='GET',follow=False,byte_range=None):
             headers,body=self.root/'diag-headers',self.root/'diag-body'
             for file in (headers,body): file.touch(mode=0o600)
             command=['curl','-q','-sS','--noproxy','*',*options,protocol,
                      '--cookie',str(jar),'--cookie-jar',str(jar),'--max-time','15',
                      '--dump-header',str(headers),'--output',str(body),
                      '--write-out','%{http_code}\n%{url_effective}\n%{http_version}']
+            if byte_range: command += ['--range',byte_range,'--max-filesize','4096']
             if follow: command+=['--location','--max-redirs','4']
             if method=='HEAD': command+=['--head']
             elif method=='POST': command+=['--data','packet_count=1']
@@ -1062,6 +1065,17 @@ EOF
                                      'integration',self.auth,self.root,options)
         self.assertEqual(request('/panel/diag',api.cookie,'--http2')[0],302)
         self.assertTrue('\tdiag_key\t' in api.cookie.read_text(),'Authenticated SSO did not issue diagnostics access')
+        for label,size in (('15k',15360),('17k',17408),('100m',104857600),('1g',1073741824)):
+            endpoint = '/diagnostics/testfiles/test-'+label+'.bin'
+            self.assertEqual(request(endpoint,jar,'--http2','HEAD')[0],404)
+            code,headers,_,_=request(endpoint,api.cookie,'--http2','HEAD')
+            self.assertEqual(code,200)
+            self.assertIn(f'content-length: {size}'.encode(),headers.lower())
+            for span in ('0-31','-32'):
+                code,headers,body,_=request(endpoint,api.cookie,'--http2',byte_range=span)
+                self.assertEqual((code,body),(206,bytes(32)))
+                self.assertIn(f'/{size}'.encode(),headers)
+            self.assertEqual(request(endpoint,api.cookie,'--http2',byte_range=str(size)+'-')[0],416)
         with self.saturated_cover():
             for protocol in ('--http1.1','--http2'):
                 code,headers,body,_=request('/diagnostics/',api.cookie,protocol)

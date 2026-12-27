@@ -16,6 +16,7 @@ declare -F select_additional_connections >/dev/null || select_additional_connect
     select_vision && select_amneziawg && select_xhttp_cdn
 }
 declare -F check_fresh_https >/dev/null || check_fresh_https() { :; }
+declare -F prepare_awg_reinstall >/dev/null || prepare_awg_reinstall() { :; }
 declare -F prepare_install_acme_account >/dev/null || prepare_install_acme_account() { :; }
 '''
 CERTBOT_SERVER = 'https://acme-v02.api.letsencrypt.org/directory'
