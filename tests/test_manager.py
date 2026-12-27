@@ -1654,6 +1654,8 @@ esac
                     target.mkdir()
                 elif kind in ('link','dangling'):
                     target.symlink_to(self.f.script if kind=='link' else 'missing')
+                    # A stat through this symlink changes atime under relatime.
+                    os.utime(target,(1,2),follow_symlinks=False)
                 elif kind!='absent':
                     target.write_text('old')
                     target.chmod(0o750 if kind=='mode' else 0o755)
@@ -1664,6 +1666,7 @@ esac
                 self.assertEqual(result.returncode==0,kind in ('absent','normal'),result.stderr)
                 if before:
                     self.assertEqual(target.lstat(), before)
+                    self.assertEqual(target.lstat().st_atime_ns,before.st_atime_ns)
                     target.rmdir() if kind=='directory' else target.unlink()
                 else:
                     self.assertFalse(target.exists())

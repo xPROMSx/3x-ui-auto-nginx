@@ -2263,7 +2263,7 @@ backup_helper_path_safe() {
     local directory mode
     for directory in / /usr /usr/local /usr/local/bin; do
         if [[ ! -L "$directory" && ! -e "$directory" ]]; then continue; fi
-        if [[ ! -d "$directory" || -L "$directory" || $(stat -c %u "$directory") != 0 ]]; then
+        if [[ -L "$directory" || ! -d "$directory" || $(stat -c %u "$directory") != 0 ]]; then
             msg_err "Unsafe Backup helper directory: $directory; not changed."
             return 1
         fi
@@ -2274,11 +2274,13 @@ backup_helper_path_safe() {
         fi
     done
     local helper=/usr/local/bin/x-ui-backup
-    if [[ -e $helper || -L $helper ]]; then
-        [[ -f $helper && ! -L $helper && $(stat -c '%u:%g:%a' "$helper") == 0:0:755 ]] || {
-            msg_err "$(ui_text 'Expected a regular root:root 0755 file at %s. File retained.' 'Ожидается обычный файл root:root 0755 по пути %s. Файл сохранён.' "$helper")"
-            return 1
-        }
+    if [[ -L $helper ]]; then
+        msg_err "$(ui_text 'Backup helper path is a symlink: %s. Link retained.' 'Путь Backup-helper является ссылкой: %s. Ссылка сохранена.' "$helper")"
+        return 1
+    fi
+    if [[ -e $helper && ( ! -f $helper || $(stat -c '%u:%g:%a' "$helper") != 0:0:755 ) ]]; then
+        msg_err "$(ui_text 'Expected a regular root:root 0755 file at %s. File retained.' 'Ожидается обычный файл root:root 0755 по пути %s. Файл сохранён.' "$helper")"
+        return 1
     fi
 }
 
