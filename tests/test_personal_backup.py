@@ -1657,6 +1657,54 @@ ln() { sandbox_io ln "$@"; }
             self.script.write_text(source)
         return archive.parent / '.restore-pending'
 
+    def test_interrupted_path_change_blocks_backup_until_reconciled(self):
+        from test_client_restore import restore, reader, FORMATS, ARCHIVED
+        from unittest.mock import Mock, patch
+        root=self.root
+        (root/'var/lib').mkdir(exist_ok=True)
+        self.write('/var/www/subpage/clash.yaml.tpl',(ROOT/'assets/clash/clash.yaml').read_text()
+                   .replace('${DOMAIN}','example.com').replace('${SUB_PATH}','subscription'))
+        panel=Mock()
+        panel.request.side_effect=lambda *args,**kw:{'obj':{**FORMATS,**restore.local_settings(root)}}
+        active={'x-ui':True,'nginx':True}
+        def command(_,action,name):
+            if action in ('start','stop'): active[name]=action=='start'
+        with sqlite3.connect(root/restore.DB) as db:
+            db.execute('ALTER TABLE settings ADD COLUMN id INTEGER')
+            db.execute('UPDATE settings SET id=rowid')
+        before=self.backup()
+        for cut in ('database','first','second','start','reload'):
+            with self.subTest(cut=cut), patch.object(restore,'service_active',side_effect=active.__getitem__), \
+                    patch.object(restore,'candidate_nginx'), patch.object(restore,'run',side_effect=command):
+                write=restore.atomic_write
+                def save_file(path,*args):
+                    if cut=='database': os.kill(os.getpid(),signal.SIGKILL)
+                    write(path,*args)
+                    if cut=='first' or (cut=='second' and path.name==restore.CLASH.name):
+                        os.kill(os.getpid(),signal.SIGKILL)
+                def fault(_,action,name):
+                    command(_,action,name)
+                    if action==cut: os.kill(os.getpid(),signal.SIGKILL)
+                pid=os.fork()
+                if not pid:
+                    try:
+                        with patch.object(restore,'atomic_write',save_file), patch.object(restore,'run',fault):
+                            restore.apply_paths(root,reader,panel,'https://example.com',ARCHIVED,
+                                                restore.local_settings(root),FORMATS,[])
+                    finally: os._exit(3)
+                self.assertEqual(os.waitpid(pid,0)[1],signal.SIGKILL)
+                active['x-ui']=cut in ('start','reload')
+                for op in (('backup','--json'),('restore',before)):
+                    blocked=self.run_tool(*op)
+                    self.assertNotEqual(blocked.returncode,0)
+                    self.assertIn('[3]',blocked.stderr)
+                self.assertEqual(set(before.parent.glob('*.tar.gz')),{before})
+                self.assertEqual(self.run_tool('list').returncode,0)
+                self.assertEqual(restore.recover_paths(root),[])
+        after=self.backup()
+        result=self.run_tool('restore',after)
+        self.assertEqual(result.returncode,0,result.stderr)
+
     def test_failed_effect_retries_preserve_foreign_changes(self):
         archive = self.backup()
         pending = self.interrupt_restore(archive, "    stage 'Restoring saved service states'")

@@ -1523,11 +1523,10 @@ activate_install_nginx() {
     rm -f "$tree/sites-enabled/default" || return 1
     if [[ $phase == acme ]]; then
         sites=(80.conf)
-        required=(sites-enabled/80.conf)
     else
         sites=(00-maps.conf "$domain" "$reality_domain" hysteria-cover.conf)
         changed+=(sites-available/default stream-enabled/stream.conf nginx.conf)
-        required=(stream-enabled/stream.conf)
+        required=(stream-enabled/stream.conf snippets/includes.conf)
         rm -f "$tree/sites-available/default" || return 1
         install -d -o root -g root -m 0755 "$tree/snippets/x-ui-auto-optional" || return 1
         install -d -o root -g root -m 0755 "$tree/stream-sni.d" "$tree/stream-upstreams.d" "$tree/stream-enabled" || return 1
@@ -1545,6 +1544,7 @@ activate_install_nginx() {
             cp --remove-destination -- "$stage/sites-available/$site" "$tree/sites-available/$site" || return 1
         fi
         ln -sfT "$live/sites-available/$site" "$tree/sites-enabled/$site" || return 1
+        required+=("sites-enabled/$site")
         changed+=("sites-available/$site" "sites-enabled/$site")
     done
     test_install_nginx "$tree" "${required[@]}" || return 1
@@ -2230,17 +2230,19 @@ backup_helper_path_safe() {
             return 1
         fi
     done
+    local helper=/usr/local/bin/x-ui-backup
+    if [[ -e $helper || -L $helper ]]; then
+        [[ -f $helper && ! -L $helper && $(stat -c '%u:%g:%a' "$helper") == 0:0:755 ]] || {
+            msg_err "$(ui_text 'Expected a regular root:root 0755 file at %s. File retained.' 'Ожидается обычный файл root:root 0755 по пути %s. Файл сохранён.' "$helper")"
+            return 1
+        }
+    fi
 }
 
 install_backup_tool() {
     local temporary
     backup_helper_path_safe || return 1
     mkdir -p /usr/local/bin || return 1
-    backup_helper_path_safe || return 1
-    if [[ -e /usr/local/bin/x-ui-backup || -L /usr/local/bin/x-ui-backup ]]; then
-        [[ -f /usr/local/bin/x-ui-backup && ! -L /usr/local/bin/x-ui-backup &&
-           $(stat -c '%u:%g:%a' /usr/local/bin/x-ui-backup) == 0:0:755 ]] || return 1
-    fi
     temporary=$(mktemp /usr/local/bin/.x-ui-backup.XXXXXX) || return 1
     if [[ ${1:-} != optional ]]; then
         cp -- "$PANEL_STAGE/x-ui-backup.sh" "$temporary" || { rm -f "$temporary"; return 1; }
@@ -3900,6 +3902,12 @@ acquire_stack_lock() {
                 esac ;;
         esac
     done
+    local paths=/var/lib/xui-client-paths-pending
+    if [[ ${1:-} != restore-clients && ${1:-} != lock-check && ( -e $paths || -L $paths ) ]]; then
+        printf '%s\n' 'Повторите перенос клиентов [3] → [4], чтобы восстановить пути подписок.' \
+            'Resume client restore [3] → [4] to recover subscription paths.' >&2
+        return 1
+    fi
     local pending=/var/backups/x-ui/.restore-pending
     [[ ${1:-} == lock-check || ( ! -e "$pending" && ! -L "$pending" ) ]] || recover_pending_restore "$pending" "${1:-}"
 }
@@ -4753,7 +4761,7 @@ restore_clients_action() (
     IFS= read -r answer || exit 0
     case "$answer" in ''|Y|y) ;; *) exit 0 ;; esac
 
-    acquire_stack_lock || exit $?
+    acquire_stack_lock restore-clients || exit $?
     if ! no_pending_domain_operation; then
         ui_text '  FAILED — finish recovery of the pending operation first.\n' '  FAILED — сначала завершите восстановление прерванной операции.\n'
         exit 1

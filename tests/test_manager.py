@@ -1601,6 +1601,71 @@ acquire_stack_lock
                                   else 'helper unavailable', result.stderr)
                     self.assertTrue(pending.exists())
 
+    def test_pending_client_paths_block_writes_before_helper_dispatch(self):
+        from test_personal_backup import relocated
+        f = self.f
+        marker = f.path('/var/lib/xui-client-paths-pending')
+        marker.mkdir(mode=0o700, parents=True)
+        manager = f.root/'menu.sh'
+        source = relocated((ROOT/'x-ui-latest.sh').read_text(), f.root)
+        manager.write_text(source.replace(str(f.root)+'/proc/', '/proc/').replace(
+            '/run/3x-ui-auto-nginx', str(f.root/'run/3x-ui-auto-nginx')))
+        shell = r"""
+source "$1"
+prepare_backup_helper() { echo MUTATED; return 1; }
+check_os() { echo MUTATED; return 1; }
+pin_project_source() { echo REACHED; return 1; }
+select_backup_archive() { archive=fixture; }
+case "$2" in
+    backup|restore|list) backup_action "$2" ;;
+    vpm) vpm_menu <<< $'1\n1' ;;
+    domains) change_domains_action ;;
+    install) run_installation -install y ;;
+    clients) restore_clients_action <<< y ;;
+esac
+"""
+        for action in ('backup','restore','vpm','domains','install','list','clients'):
+            with self.subTest(action=action):
+                result = subprocess.run(['bash','-c',shell,'fixture',manager,action],
+                                        env=f.env, text=True, capture_output=True,timeout=10)
+                self.assertNotIn('MUTATED', result.stdout)
+                if action == 'list':
+                    self.assertEqual(result.returncode,0,result.stderr)
+                elif action == 'clients':
+                    self.assertIn('REACHED',result.stdout)
+                else:
+                    self.assertNotEqual(result.returncode,0)
+                    self.assertIn('[3]',result.stderr)
+                    self.assertNotIn('REACHED',result.stdout)
+                self.assertTrue(marker.exists())
+
+    def test_helper_target_preflight_checks_file_itself(self):
+        from test_personal_backup import function, relocated
+        target=self.f.path('/usr/local/bin/x-ui-backup')
+        target.parent.mkdir(parents=True,exist_ok=True)
+        body=relocated(function('backup_helper_path_safe'),self.f.root).replace(' /usr ', ' '+str(self.f.root/'usr')+' ')
+        for kind in ('absent','normal','mode','owner','directory','link','dangling'):
+            with self.subTest(kind=kind):
+                if target.is_symlink() or target.is_file(): target.unlink()
+                elif target.is_dir(): target.rmdir()
+                if kind == 'directory':
+                    target.mkdir()
+                elif kind in ('link','dangling'):
+                    target.symlink_to(self.f.script if kind=='link' else 'missing')
+                elif kind!='absent':
+                    target.write_text('old')
+                    target.chmod(0o750 if kind=='mode' else 0o755)
+                    if kind=='owner': os.chown(target,1,1)
+                before = target.lstat() if kind!='absent' else None
+                result=subprocess.run(['bash','-c','msg_err() { echo "$*" >&2; };\n'+body+'\nbackup_helper_path_safe'],
+                                      capture_output=True,text=True)
+                self.assertEqual(result.returncode==0,kind in ('absent','normal'),result.stderr)
+                if before:
+                    self.assertEqual(target.lstat(), before)
+                    target.rmdir() if kind=='directory' else target.unlink()
+                else:
+                    self.assertFalse(target.exists())
+
     def test_pending_restore_blocks_all_locked_manager_changes(self):
         store = self.f.path('/var/backups/x-ui')
         store.mkdir(mode=0o700, parents=True)

@@ -287,7 +287,12 @@ def apply_paths(root, reader, panel, origin, archived, current, settings, existi
             failed = rollback_paths(root, panel, old, target, files, changed_db, replaced, reloaded)
             retain = bool(failed)
             return stage, failed, snapshot if retain else None
-        retain = False
+        # The switch completed. A cleanup failure must not start an import or
+        # report unchanged paths while the live panel serves the new ones.
+        try:
+            retire_paths(snapshot)
+        except OSError:
+            return 'applied', ['cannot retire subscription path snapshot'], snapshot if snapshot.exists() else None
         return 'applied', [], None
     finally:
         if not retain:
@@ -658,6 +663,7 @@ MESSAGES = {
     'rollback unverified': 'откат не подтверждён',
     'already applied': 'уже действовали',
     'applied': 'применены',
+    'cannot retire subscription path snapshot': 'не удалось закрыть снимок путей подписок',
     'not checked': 'не выполнена',
     'subscription service disabled': 'служба подписок выключена',
     'HTTP probe would occupy a device slot': 'для HTTP-проверки пришлось бы занять слот устройства',
@@ -749,6 +755,8 @@ def restore(root, reader, session, archive, backup, directory, ru):
     except Exception:
         return report(ru, 'FAILED', 'not applied', issues=(stage,))
 
+    if paths == 'applied' and rollback:
+        return report(ru, 'STATE_UNVERIFIED', paths, issues=rollback, recovery=recovery)
     if paths not in ('applied', 'already applied'):
         if paths == 'candidate nginx -t failed':
             return report(ru, 'FAILED', 'not applied', issues=(paths,))

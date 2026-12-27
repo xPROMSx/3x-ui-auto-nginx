@@ -240,8 +240,10 @@ def configure(panel, domain, port, fallback, stream, site, enabled, cert, key, f
             shutil.copytree(enabled.parent, candidate/'sites', symlinks=True)
             (candidate/'sites'/enabled.name).write_text(fallback_text)
             run('unshare','--mount','--propagation','private','--','sh','-ec',
-                'mount --bind "$1" "$2" && mount --bind "$3" "$4" && exec nginx -t',
-                'sh', str(candidate/'stream'), str(stream), str(candidate/'sites'), str(enabled.parent))
+                'mount --bind "$1" "$2" && mount --bind "$3" "$4" && nginx -T >"$1.dump" && '
+                'grep -Fxq "# configuration file $2:" "$1.dump" && '
+                'grep -Fxq "# configuration file $4/$0:" "$1.dump"',
+                enabled.name, str(candidate/'stream'), str(stream), str(candidate/'sites'), str(enabled.parent))
         stage = 'writing Vision nginx fallback and SNI route'
         site.write_text(fallback_text)
         site.chmod(0o644)

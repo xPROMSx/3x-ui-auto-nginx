@@ -3279,6 +3279,12 @@ acquire_stack_lock() {
                 esac ;;
         esac
     done
+    local paths=/var/lib/xui-client-paths-pending
+    if [[ ${1:-} != restore-clients && ${1:-} != lock-check && ( -e $paths || -L $paths ) ]]; then
+        printf '%s\n' 'Повторите перенос клиентов [3] → [4], чтобы восстановить пути подписок.' \
+            'Resume client restore [3] → [4] to recover subscription paths.' >&2
+        return 1
+    fi
     local pending=/var/backups/x-ui/.restore-pending
     [[ ${1:-} == lock-check || ( ! -e "$pending" && ! -L "$pending" ) ]] || recover_pending_restore "$pending" "${1:-}"
 }
