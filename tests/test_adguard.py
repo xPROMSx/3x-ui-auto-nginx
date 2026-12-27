@@ -718,12 +718,12 @@ stat() {
 ufw() {
     if [[ $* == status ]]; then echo 'Status: active'; return 0; fi
     if [[ $* == 'show added' ]]; then return 0; fi
-    if [[ $* == 'allow 853/tcp' ]]; then
+    if [[ $* == 'allow 853/tcp comment 3x-ui-auto-nginx' ]]; then
         [[ -f "$ROOT/etc/nginx/stream-dot.d/adguard-dot.conf" ]] || return 2
         grep -Fq 'stream-dot.d/*.conf;' "$ROOT/etc/nginx/nginx.conf" || return 2
     fi
     echo "ufw $*" >> "$CALLS"
-    [[ "$*" != 'allow 853/tcp' || "$FAIL" != dot-ufw ]]
+    [[ "$*" != 'allow 853/tcp comment 3x-ui-auto-nginx' || "$FAIL" != dot-ufw ]]
 }
 CORE_CHECKS=0
 check_installation() {
@@ -767,7 +767,7 @@ main
                 self.assertEqual(fragment.exists(), enabled)
                 firewall = [line for line in self.calls.read_text().splitlines() if line.startswith('ufw ')]
                 self.assertEqual(firewall, ['ufw allow 80/tcp', 'ufw allow 443/tcp', 'ufw allow 443/udp']
-                                 + (['ufw allow 853/tcp'] if enabled else []))
+                                 + (['ufw allow 853/tcp comment 3x-ui-auto-nginx'] if enabled else []))
                 self.assertEqual(router.read_bytes(), previous[1])
                 if not enabled:
                     self.assertEqual(main.read_bytes(), previous[0])
@@ -811,7 +811,7 @@ main
                 self.assertFalse((directory/'adguard-dot.conf').exists())
                 self.assertEqual(directory.exists(), preexisting)
                 log = self.calls.read_text().splitlines()
-                failure = log.index('ufw allow 853/tcp')
+                failure = log.index('ufw allow 853/tcp comment 3x-ui-auto-nginx')
                 self.assertLess(log.index('systemctl reload nginx'), failure)
                 self.assertLess(log.index('nginx-test', failure), log.index('systemctl reload nginx', failure))
                 self.assertIn('UFW could not allow 853/tcp for DNS-over-TLS.', result.stdout + result.stderr)

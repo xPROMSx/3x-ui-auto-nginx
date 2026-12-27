@@ -142,8 +142,10 @@ def configure(panel, domain):
     try:
         rules = subprocess.run(['ufw','show','added'], text=True, capture_output=True,
                                timeout=20, check=True, env={**os.environ, 'LC_ALL':'C'}).stdout
-        if not re.search(r'^ufw (allow|deny|reject|limit)( log(-all)?)? (8443/udp|proto udp from any to any port 8443)( |$)', rules, re.M):
-            subprocess.run(['ufw','allow','8443/udp'],capture_output=True,timeout=20,check=True)
+        if re.search(r'^ufw (allow|deny|reject|limit)( log(-all)?)? (8443(/udp)?|proto udp from any to any port 8443)( |$)', rules, re.M):
+            print('UFW: сохранена политика 8443/udp, проверьте доступ извне. / Existing 8443/udp policy retained. Check external access.',file=sys.stderr)
+        else:
+            subprocess.run(['ufw','allow','8443/udp','comment','3x-ui-auto-nginx'],capture_output=True,timeout=20,check=True)
     except Exception:
         # A failed allow does not establish ownership of a firewall rule. Never
         # compensate with delete: it can remove an equivalent administrator rule.

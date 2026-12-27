@@ -271,7 +271,8 @@ def dot_verified(domain, query):
     run('nginx', '-t')
     assert any(line.split()[3].endswith(':853') and '"nginx"' in line
                for line in run('ss', '-H', '-lntp').splitlines())
-    assert 'ufw allow 853/tcp' in run('ufw', 'show', 'added').splitlines()
+    assert any(line in ("ufw allow 853/tcp comment '3x-ui-auto-nginx'", 'ufw allow 853/tcp')
+               for line in run('ufw', 'show', 'added').splitlines())
     ident = os.urandom(2)
     labels = b''.join(bytes([len(label)])+label.encode() for label in query.split('.'))
     packet = ident+struct.pack('!5H', 0x100, 1, 0, 0, 0)+labels+b'\0'+struct.pack('!HH', 1, 1)
@@ -653,7 +654,8 @@ def debian_stack(cold=False, restored=False):
     if not restored:
         ports.add('22/tcp')
         security.verify_dns()
-    assert {'ufw allow '+port for port in ports} <= rules
+    assert {'ufw allow '+port+(" comment '3x-ui-auto-nginx'" if port in ('8443/udp','853/tcp') else '')
+            for port in ports} <= rules
     assert run('ufw', 'status').splitlines()[0] == ('Status: inactive' if restored else 'Status: active')
     if restored and cold:
         checks.update(restore_dot_verified(debian=True, cold=True))

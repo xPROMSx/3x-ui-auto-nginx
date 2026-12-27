@@ -287,17 +287,24 @@ clean_previous_install() {
             '$0 == old { $0 = new } { print }' "$nginx_conf" && printf '.'); then
         printf '%s' "${restored_config%.}" > "$nginx_conf" || true
     fi
-    local rules
-    # UFW also deletes an equivalent commented rule if no comment is supplied.
-    if [[ $had_awg == y || $had_dot == y ]] && rules=$(LC_ALL=C ufw show added); then
-        if [[ $had_awg == y ]] && grep -Fxq 'ufw allow 8443/udp' <<< "$rules" &&
-           ! grep -q '^ufw allow 8443/udp comment ' <<< "$rules"; then
-            ufw delete allow 8443/udp || true
+    # UFW ignores comments when deleting by selector. Require the exact
+    # project rule and no alternative policy for the other address family.
+    local rules matches port
+    if [[ $had_awg == y || $had_dot == y ]]; then
+        if ! rules=$(LC_ALL=C ufw show added); then
+            msg_warn "$(ui_text 'Cannot inspect UFW. Rules retained.' 'Не удалось проверить UFW. Правила сохранены.')"
+            return 0
         fi
-        if [[ $had_dot == y ]] && grep -Fxq 'ufw allow 853/tcp' <<< "$rules" &&
-           ! grep -q '^ufw allow 853/tcp comment ' <<< "$rules"; then
-            ufw delete allow 853/tcp || true
-        fi
+        for port in 8443/udp 853/tcp; do
+            [[ ( $port == 8443/udp && $had_awg == y ) || ( $port == 853/tcp && $had_dot == y ) ]] || continue
+            matches=$(grep -E "^ufw (allow|deny|reject|limit)( log(-all)?)? ($port|proto ${port#*/} from any to any port ${port%/*})( |$)" <<< "$rules") || continue
+            if [[ $matches == "ufw allow $port comment '3x-ui-auto-nginx'" ]]; then
+                ufw delete allow "$port" comment 3x-ui-auto-nginx ||
+                    msg_warn "$(ui_text 'Cannot delete the managed UFW rule for %s.' 'Не удалось удалить правило UFW проекта для %s.' "$port")"
+            else
+                msg_warn "$(ui_text 'UFW rule for %s retained. Ownership is unconfirmed.' 'Правило UFW для %s сохранено. Принадлежность не подтверждена.' "$port")"
+            fi
+        done
     fi
 }
 
@@ -2665,11 +2672,12 @@ setup_firewall() {
     if [[ ${1:-} == adguard-dot ]]; then
         [[ ${INSTALL_AGH_DOT:-n} == y ]] || return 0
         rules=$(LC_ALL=C ufw show added) || return 1
-        if grep -Eq '^ufw (allow|deny|limit|reject)( log(-all)?)? 853/tcp( |$)' <<< "$rules"; then
+        if grep -Eq '^ufw (allow|deny|limit|reject)( log(-all)?)? (853(/tcp)?|proto tcp from any to any port 853)( |$)' <<< "$rules"; then
+            AGH_DOT_POLICY=existing
             msg_warn "$(ui_text 'Existing UFW policy for 853/tcp retained. Check public DoT access.' 'Сохранена политика UFW для 853/tcp. Проверьте доступ к DoT извне.')"
             return 0
         fi
-        ufw allow 853/tcp
+        ufw allow 853/tcp comment 3x-ui-auto-nginx
         return
     fi
     local status port socket_state socket_listen='' ssh_config='' detected
@@ -3537,7 +3545,9 @@ show_results() {
         server_details_row "$(ui_text 'Password:' 'Пароль:')" "$AGH_PASSWORD" value "$columns"
         server_details_row 'DoH:' "https://${domain}/${AGH_DOH_PATH:-dns-query}" value "$columns"
         if [[ ${INSTALL_AGH_DOT:-n} == y && -f /etc/nginx/stream-dot.d/adguard-dot.conf ]]; then
-            if [[ ${AGH_DNS_READY:-no} == yes ]]; then
+            if [[ ${AGH_DOT_POLICY:-} == existing ]]; then
+                server_details_row '[!] AdGuard Home DoT' "$(ui_text 'Check UFW access on 853/tcp' 'Проверьте доступ через UFW на 853/tcp')" warn "$columns"
+            elif [[ ${AGH_DNS_READY:-no} == yes ]]; then
                 server_details_row '[✓] AdGuard Home DoT' "$(ui_text 'Ready' 'Готов')" ok "$columns"
             else
                 server_details_row '[!] AdGuard Home DoT' "$(ui_text 'External DNS unverified' 'Внешний DNS не подтверждён')" warn "$columns"

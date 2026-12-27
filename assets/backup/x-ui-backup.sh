@@ -1498,8 +1498,16 @@ recover_restore_firewall() {
 
 restore_allow() {
     local path
-    if grep -Eq "^ufw (allow|deny|limit|reject)( log(-all)?)? $1( |$)" <<< "$rules"; then return 0; fi
-    ufw allow "$1" || return 1
+    if grep -Eq "^ufw (allow|deny|limit|reject)( log(-all)?)? ($1|${1%/*}|proto ${1#*/} from any to any port ${1%/*})( |$)" <<< "$rules"; then
+        if [[ $1 == 8443/udp || $1 == 853/tcp ]]; then
+            warn "UFW: проверьте доступ / Check external access to $1."
+        fi
+        return 0
+    fi
+    case "$1" in
+        8443/udp|853/tcp) ufw allow "$1" comment 3x-ui-auto-nginx || return 1 ;;
+        *) ufw allow "$1" || return 1 ;;
+    esac
     for path in /etc/ufw/user.rules /etc/ufw/user6.rules; do
         [[ ! -e $path ]] || cp -a -- "$path" "$ROLLBACK_DIR/ufw.after/" || return 1
     done

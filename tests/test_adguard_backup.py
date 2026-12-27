@@ -285,7 +285,7 @@ enable_agh_updates
         self.assertEqual((dot.read_bytes(), main.read_bytes()), (saved_dot, saved_main))
         self.assertEqual(dot.stat().st_mode & 0o777, 0o644)
         self.assertEqual((foreign.read_text(), foreign.stat().st_ino), ('# foreign target\n', inode))
-        self.assertIn(['ufw', 'allow', '853/tcp'], f.commands())
+        self.assertIn(['ufw', 'allow', '853/tcp', 'comment', '3x-ui-auto-nginx'], f.commands())
 
     def test_dot_firewall_rollback_restores_rules_and_nginx(self):
         f = self.fixture
@@ -302,7 +302,7 @@ enable_agh_updates
         result = f.run_tool('restore', archive, UFW_STATE='active', SCOPED_EFFECTS='1',
                             FAIL_HEALTH_SERVICE='mtr-backend', FAIL_ONCE='1')
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn(['ufw', 'allow', '853/tcp'], f.commands())
+        self.assertIn(['ufw', 'allow', '853/tcp', 'comment', '3x-ui-auto-nginx'], f.commands())
         self.assertIn(['ufw', 'reload'], f.commands())
         self.assertIn('Previous managed state/service states restored and checked', result.stderr)
         self.assertEqual([path.read_bytes() for path in rules], original)
@@ -329,7 +329,7 @@ enable_agh_updates
                 self.assertEqual(result.returncode, 0, result.stdout)
                 self.assertIn('Restore completed successfully.', result.stdout)
                 self.assertTrue(dot.is_file())
-                self.assertNotIn(['ufw', 'allow', '853/tcp'], f.commands())
+                self.assertFalse(any(c[:3]==['ufw','allow','853/tcp'] for c in f.commands()))
                 self.assertTrue(all(path.read_text().startswith(existing) for path in rules))
                 warning = result.stdout.strip().splitlines()[-1]
                 self.assertIn('Private DNS' if action == 'limit' else 'firewall rule blocks 853/tcp', warning)
@@ -400,7 +400,7 @@ enable_agh_updates
         self.assertFalse(f.path('/opt/AdGuardHome').exists())
         self.assertFalse(f.path('/etc/systemd/system/AdGuardHome.service').exists())
         self.assertFalse(f.path('/etc/nginx/snippets/x-ui-auto-optional/adguard.conf').exists())
-        self.assertNotIn(['ufw', 'allow', '853/tcp'], f.commands())
+        self.assertFalse(any(c[:3]==['ufw','allow','853/tcp'] for c in f.commands()))
         self.assertNotIn('binary -c', (self.root/'binary-calls').read_text() if (self.root/'binary-calls').exists() else '')
 
     def test_stopped_adguard_restore_never_starts_it_and_preserves_data(self):

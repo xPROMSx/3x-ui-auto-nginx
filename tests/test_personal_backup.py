@@ -305,18 +305,18 @@ elif name == 'ufw':
     elif args == ['show', 'added']:
         if os.environ.get('REINSTALL_FIXTURE_RULES'):
             rules = (root/'etc/ufw/user.rules').read_text().splitlines()
-            print('\n'.join('ufw '+rule for rule in rules if rule.startswith('allow ')))
+            print('\n'.join('ufw '+rule for rule in rules if rule.startswith(('allow ','deny ','reject ','limit '))))
         else:
             print(os.environ.get('UFW_ADDED', ''))
     elif args[:1] == ['allow'] and os.environ.get('SCOPED_EFFECTS'):
         for name in ('user.rules','user6.rules'):
-            with open(root/'etc/ufw'/name,'a') as out: out.write('allow '+args[1]+'\n')
+            with open(root/'etc/ufw'/name,'a') as out: out.write('allow '+args[1]+(" comment '"+args[3]+"'" if len(args)>2 else "")+'\n')
     elif args[:2] == ['delete', 'allow'] and os.environ.get('REINSTALL_FIXTURE_RULES'):
         for name in ('user.rules', 'user6.rules'):
             path = root/'etc/ufw'/name
             if path.exists():
                 rules = path.read_text().splitlines(keepends=True)
-                path.write_text(''.join(rule for rule in rules if rule.rstrip() != 'allow '+args[2]))
+                path.write_text(''.join(rule for rule in rules if rule.split()[:2] != ['allow',args[2]]))
     elif args == ['reload'] and os.environ.get('FAIL_UFW_RECOVERY'):
         sys.exit(1)
 elif name == 'nginx':
@@ -2318,6 +2318,40 @@ systemctl() {
                        [row[k] for k in keys])
         return keys, row
 
+    def test_optional_firewall_ownership_survives_reinstall(self):
+        from test_integrated_features import helper
+        from unittest.mock import Mock, patch
+        awg=helper('amneziawg')
+        installer=self.root/'installer.sh'
+        installer.write_text(relocated(INSTALLER,self.root))
+        rules=self.path('/etc/ufw/user.rules')
+        env={**self.env,'INSTALL_AWG':'n','INSTALL_AGH_DOT':'y','REINSTALL_FIXTURE_RULES':'1','SCOPED_EFFECTS':'1'}
+        def run(action):
+            return subprocess.run(['bash','-eu','-c','source "$1"; has_managed_awg_inbound() { return 0; }; '+action,
+                                   'fixture',installer],env=env,capture_output=True,text=True,check=True)
+        native=subprocess.run
+        def firewall(argv,**kwargs):
+            kwargs['env']=env
+            return native(argv,**kwargs)
+        for kind in ('allow','deny','reject','limit','commented','new','mixed'):
+            with self.subTest(kind=kind):
+                self.write('/etc/nginx/stream-dot.d/adguard-dot.conf','# installed')
+                ports=('853/tcp','8443/udp')
+                original='allow 2222/tcp\n'
+                for port in ports:
+                    if kind=='commented': original+=f"allow {port} comment 'local policy'\n"
+                    elif kind=='mixed': original+=f"allow {port} comment '3x-ui-auto-nginx'\nallow {port}\n"
+                    elif kind!='new': original+=f'{kind} {port}\n'
+                rules.write_text(original)
+                run('setup_firewall adguard-dot')
+                with patch.object(awg.subprocess,'run',side_effect=firewall):
+                    awg.configure(Mock(),'example.com')
+                if kind!='new': self.assertEqual(rules.read_text(),original)
+                else: self.assertEqual(rules.read_text().count('3x-ui-auto-nginx'),2)
+                result=run('INSTALL_AGH_DOT=n; clean_previous_install')
+                self.assertEqual(rules.read_text(),original)
+                if kind=='allow': self.assertIn('853/tcp',result.stdout+result.stderr)
+
     def test_amneziawg_backup_restore_preserves_state_and_firewall(self):
         import hashlib
         keys, row = self.seed_amneziawg()
@@ -2330,7 +2364,7 @@ systemctl() {
                 restored = dict(zip(keys,db.execute("SELECT * FROM inbounds WHERE tag='inbound-8443-udp'").fetchone()))
                 self.assertTrue(restored == row,"AWG settings changed during restore")
                 self.assertEqual(db.execute('PRAGMA quick_check').fetchone(),('ok',))
-            self.assertIn(['ufw','allow','8443/udp'],self.commands())
+            self.assertIn(['ufw','allow','8443/udp','comment','3x-ui-auto-nginx'],self.commands())
             self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(),digest)
         db_path = self.path('/etc/x-ui/x-ui.db')
         awg_db = db_path.read_bytes()
@@ -2339,6 +2373,7 @@ systemctl() {
         for case, selected, inbound, rule in (
                 ('keep AWG', 'y', row['id'], 'allow 8443/udp'),
                 ('foreign inbound', 'n', row['id'] + 1, 'allow 8443/udp'),
+                ('administrator rule', 'n', row['id'], 'allow 8443/udp'),
                 ('commented rule', 'n', row['id'], "allow 8443/udp comment 'administrator VPN'"),
                 ('mixed rules', 'n', row['id'], "allow 8443/udp\nallow 8443/udp comment 'administrator VPN'")):
             with self.subTest(case=case):

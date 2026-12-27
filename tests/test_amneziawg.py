@@ -235,7 +235,7 @@ else: sys.exit(1)
             run.side_effect=[subprocess.CompletedProcess([],0,stdout=''),subprocess.CalledProcessError(1,['ufw'])]
             with self.assertRaises(ValueError):module.configure(panel,'panel.example.com')
             request.assert_called_once_with('panel/api/inbounds/del/42',{})
-            self.assertEqual(run.call_args.args[0],['ufw','allow','8443/udp'])
+            self.assertEqual(run.call_args.args[0],['ufw','allow','8443/udp','comment','3x-ui-auto-nginx'])
             self.assertEqual(run.call_count,2)
 
     def test_api_rejection_and_uncertain_create_are_distinct(self):
@@ -289,7 +289,7 @@ else: sys.exit(1)
                 def command(argv, **kwargs):
                     if argv[1:]==['show','added']:
                         return subprocess.CompletedProcess(argv,0,stdout='\n'.join(rules))
-                    if argv[1:]==['allow','8443/udp']:
+                    if argv[1:]==['allow','8443/udp','comment','3x-ui-auto-nginx']:
                         raise subprocess.CalledProcessError(1,argv)
                     if 'delete' in argv:
                         rules.clear()

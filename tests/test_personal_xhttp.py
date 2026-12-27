@@ -652,9 +652,10 @@ systemctl() {
         cleanup = function("clean_previous_install")
         cleanup = cleanup[cleanup.index("clean_previous_install() {"):]
         # Only the exact managed DoT and AmneziaWG rules may be deleted during rebuild.
-        dot_delete = "ufw delete allow 853/tcp || true"
-        awg_delete = "ufw delete allow 8443/udp || true"
-        source = SOURCE.replace(cleanup, cleanup.replace(dot_delete, "", 1).replace(awg_delete, "", 1), 1)
+        deletion = 'ufw delete allow "$port" comment 3x-ui-auto-nginx'
+        self.assertIn('for port in 8443/udp 853/tcp; do',cleanup)
+        self.assertEqual(cleanup.count(deletion),1)
+        source = SOURCE.replace(cleanup, cleanup.replace(deletion, "", 1), 1)
         for line in source.splitlines():
             if re.search(r"\bufw\b", line):
                 executable = " ".join(shlex.split(line, comments=True))
