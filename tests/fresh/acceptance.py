@@ -18,7 +18,7 @@ from kvm import preflight
 
 from diagnostics import VISION_STAGES, domain_failure, vision_detail, api_restart_metrics, api_restart_nginx_errors
 from diagnostics import (
-    EARLY_INSTALL_STAGES, EARLY_INSTALL_ERRORS,
+    BACKUP_FAILURES, EARLY_INSTALL_STAGES, EARLY_INSTALL_ERRORS,
     PANEL_RESTORE_EVENTS, agh_operation_failure, awg_transfer_failure, dot_restore_package_report,
     domain_failure_log, public_service_diagnostics, restore_failure, update_base_failure, update_recovery_evidence,
 )
@@ -202,6 +202,12 @@ def invoke(expression, result_name, timeout=180, tty=False):
                     if 'transport_error' in probe: assert type(probe['transport_error']) is bool
                 report[phase+'_dns_probes'] = probes
     if result.returncode:
+        if ready and phase == 'reinstall-prepare':
+            labels = [name for name in (*BACKUP_FAILURES, 'x-ui-start-limit', 'AdGuardHome-start-limit')
+                      if ('CI Backup failure: '+name).encode() in result.stdout.splitlines()]
+            if labels:
+                report['reinstall_backup_failure'] = labels
+                print('Pre-reinstall Backup failure: '+', '.join(labels), flush=True)
         if (ready and phase in ('restore-before-domains', 'native-agh-update')
                 and b'CI Pre-Change Domains Restore failed' in result.stdout.splitlines()):
             private = read_guest_diagnostics('restore-before-domains.private.log')

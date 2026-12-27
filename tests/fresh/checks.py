@@ -24,7 +24,7 @@ import uuid
 import ssl
 
 from diagnostics import (
-    require_listener, agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns,
+    BACKUP_FAILURES, require_listener, agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns,
 )
 
 ROOT = Path('/root/pilot')
@@ -1523,7 +1523,16 @@ def prepare_reinstall():
     run('ufw','allow','from','192.0.2.43','to','any','port','65432','proto','tcp','comment','pilot-operator')
     rule,=[line for line in run('ufw','show','added').splitlines() if 'pilot-operator' in line]
     result=subprocess.run(['bash','/usr/local/bin/x-ui-backup','backup','--json'],
-                          capture_output=True,check=True,timeout=150)
+                          capture_output=True,timeout=150)
+    if result.returncode:
+        error=result.stderr.decode(errors='replace')
+        for label, pattern in BACKUP_FAILURES.items():
+            if re.search(pattern,error):
+                print('CI Backup failure: '+label,flush=True)
+        for unit in ('x-ui','AdGuardHome'):
+            if run('systemctl','show',unit,'-p','Result','--value').strip()=='start-limit-hit':
+                print('CI Backup failure: '+unit+'-start-limit',flush=True)
+        result.check_returncode()
     archive=Path(json.loads(result.stdout)['archive'])
     assert archive.parent==Path('/var/backups/x-ui') and stat.S_IMODE(archive.stat().st_mode)==0o600
     meta=json.loads(run('bash','/usr/local/bin/x-ui-backup','inspect',str(archive)))

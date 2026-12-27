@@ -1090,6 +1090,18 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                 if not ready:
                     self.assertEqual(reads, [])
 
+    def test_reinstall_backup_failure_publishes_only_known_labels(self):
+        def ssh(command,*args,**kwargs):
+            if command.startswith('python3 -c'):
+                output=b'CI Fresh evidence reset\nCI Backup failure: panel-start\nCI Backup failure: sqlite private\n'
+                return subprocess.CompletedProcess([],1,output,b'private')
+            return subprocess.CompletedProcess([],1,b'',b'')
+        env=self.acceptance('reinstall-prepare',ssh)
+        with self.assertRaises(AssertionError):
+            env['invoke']('checks.prepare_reinstall()','reinstall-prepare')
+        self.assertEqual(env['report']['reinstall_backup_failure'],['panel-start'])
+        self.assertNotIn('private',json.dumps(env['report']))
+
     def test_reinstall_rejects_stale_or_failed_main(self):
         import hashlib
         digest=hashlib.sha256((ROOT/'x-ui-latest.sh').read_bytes()).hexdigest()

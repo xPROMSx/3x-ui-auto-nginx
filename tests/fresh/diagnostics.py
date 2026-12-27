@@ -126,6 +126,31 @@ def update_recovery_evidence(output):
     return evidence
 
 
+# Only these labels leave the guest. Backup diagnostics can contain paths
+# and other private data, including in an otherwise useful error message.
+BACKUP_FAILURES = {
+    'lock': 'Another stack operation|existing Backup utility|Unsafe operation lock',
+    'pending': 'Unfinished Change Domains|Resume client restore',
+    'missing': 'Required managed path is missing',
+    'agh-exec': 'AGH ExecStart|AGH unique ExecStart|AGH service',
+    'agh-route': 'AdGuard Home nginx state',
+    'agh-config': 'Partial AdGuard Home|AdGuard Home configuration/service',
+    'policy': 'Unknown initial|Cannot determine whether|Cannot save initial service',
+    'timer': 'Cannot .*certbot.timer|Certbot renewal is running',
+    'journal': 'Cannot save .* state|Cannot record Backup service recovery',
+    'space': 'Insufficient space|No space left',
+    'sqlite': 'quick_check',
+    'panel-stop': 'Cannot stop x-ui|x-ui is in a transitional',
+    'panel-start': 'Cannot return x-ui',
+    'agh-stop': 'Cannot stop AdGuard|AdGuard Home service state is transitional',
+    'agh-start': 'Cannot recover AdGuard',
+    'snapshot': 'Collecting consistent runtime snapshot',
+    'collect': 'Collecting managed configuration',
+    'compress': 'Compressing and verifying',
+    'preflight': 'Backup preflight',
+}
+
+
 def restore_failure(text):
     stages = {
         'Restore preflight': 'preflight',
