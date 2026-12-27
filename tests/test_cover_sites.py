@@ -200,6 +200,48 @@ class CoverPublication(unittest.TestCase):
         self.assertFalse(self.state.exists())
         self.assertEqual(list(self.web.iterdir()),[])
 
+    def test_legacy_cover_sites_saved_before_removal(self):
+        roles=['panel','reality','vision']
+        stage=self.prepare('historical', roles)
+        self.m.publish(stage,self.web,self.state,roles)
+        old={role:{k:value[k] for k in ('template','variants')}
+             for role,value in self.m.read_state(self.state).items()}
+        self.m.write_state(self.state,old)
+        extra=self.web/'cover-panel/notes'
+        extra.write_text('operator')
+        before={name:self.m.tree(self.web/('cover-'+name)) for name in roles}
+        self.m.check_paths(self.web,self.state)
+        with patch.object(self.m.shutil,'copytree',side_effect=OSError('no space')):
+            with self.assertRaisesRegex(ValueError,'Cannot save'): self.m.clean(self.web,self.state)
+        self.assertEqual(extra.read_text(),'operator')
+        self.assertEqual(self.m.read_state(self.state),old)
+        record=self.root/'cover-preserved'
+        self.m.preserve_legacy(self.web,self.state,old,record)
+        extra.write_text('late')
+        with self.assertRaisesRegex(ValueError,'Cover changed'): self.m.clean(self.web,self.state,record)
+        self.assertEqual(extra.read_text(),'late')
+        extra.write_text('operator')
+        import signal
+        pid=os.fork()
+        if not pid:
+            try:
+                remove=self.m.remove_site
+                def interrupt(path):
+                    remove(path)
+                    os.kill(os.getpid(),signal.SIGKILL)
+                with patch.object(self.m,'remove_site',interrupt):
+                    self.m.clean(self.web,self.state,record)
+            finally: os._exit(3)
+        self.assertEqual(os.waitpid(pid,0)[1],signal.SIGKILL)
+        self.m.clean(self.web,self.state,record)
+        saved,=[p for p in self.web.parent.glob('.xui-cover-saved-*') if (p/'cover-panel').exists()]
+        self.assertEqual(saved.stat().st_mode&0o777,0o700)
+        for name in roles:
+            self.assertEqual(self.m.tree(saved/('cover-'+name)),before[name])
+        self.assertFalse(self.state.exists())
+        self.assertEqual(list(self.web.iterdir()),[])
+        self.m.publish(stage,self.web,self.state,roles)
+
     def test_saved_selection_reproduces_every_public_file(self):
         roles = ['panel', 'reality']
         original = self.prepare('first', roles)
@@ -260,6 +302,10 @@ class CoverPublication(unittest.TestCase):
                             '    absolute_redirect off;\n','')
                         fixture.write('/etc/nginx/sites-available/vision.conf',relocated(site,fixture.root))
                         for role in roles:(web/('cover-'+role)/'429.html').unlink()
+                    if not rate_limit:
+                        # v2.9 stored only template and variant indices.
+                        self.m.write_state(state,{r:{k:v[k] for k in ('template','variants')}
+                                                  for r,v in self.m.read_state(state).items()})
                     rate_path=fixture.path('/etc/nginx/snippets/xui-cover-limit.conf')
                     saved_policy=rate_path.read_bytes() if rate_limit else None
                     before={r:self.m.tree(web/('cover-'+r)) for r in roles};selection=state.read_bytes()
@@ -273,4 +319,10 @@ class CoverPublication(unittest.TestCase):
                     self.assertEqual({r:self.m.tree(web/('cover-'+r)) for r in roles},before)
                     self.assertEqual(rate_path.read_bytes() if rate_path.exists() else None,saved_policy)
                     self.assertTrue(archive.read_bytes()==original,'Source archive changed')
+                    if not rate_limit:
+                        self.m.clean(web,state)
+                        retained,=web.parent.glob('.xui-cover-saved-*')
+                        self.assertEqual({r:self.m.tree(retained/('cover-'+r)) for r in roles},before)
+                        self.m.publish(stage,web,state,roles)
+                        self.assertEqual(set(self.m.read_state(state)),set(roles))
                 finally:fixture.doCleanups()

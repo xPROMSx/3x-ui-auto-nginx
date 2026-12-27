@@ -16,6 +16,7 @@ import secrets
 import shutil
 import stat
 import sys
+import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
@@ -134,7 +135,8 @@ def check_paths(web, state):
         if role not in data:
             raise ValueError('Foreign cover path; preserved: '+str(path))
         if 'render_seed' not in data[role]:
-            raise ValueError('No reproducible selection; preserved: '+str(path))
+            tree(path)  # Historical selection. Preserve the actual site before cleanup.
+            continue
         with tempfile.TemporaryDirectory() as directory:
             original = Path(directory)
             render_site(original, role, data[role], module('generate'), module('check'))
@@ -150,8 +152,37 @@ def remove_site(path):
         sync_dir(path.parent)
 
 
-def clean(web, state):
-    for role in check_paths(web, state):
+def preserve_legacy(web, state, data, record=None):
+    sites = [web/('cover-'+role) for role, item in data.items()
+             if 'render_seed' not in item and (web/('cover-'+role)).exists()]
+    if not sites:
+        return
+    if record and record.exists():
+        saved = Path(record.read_text())
+    else:
+        saved = Path(tempfile.mkdtemp(prefix='.xui-cover-saved-', dir=web.parent))
+        try:
+            shutil.copy2(state, saved/state.name)
+            for site in sites:
+                shutil.copytree(site, saved/site.name, symlinks=True)
+            subprocess.run(['sync', '-f', saved], check=True)
+        except (OSError, subprocess.CalledProcessError):
+            shutil.rmtree(saved, ignore_errors=True)
+            raise ValueError('Cannot save historical sites / Не удалось сохранить старые сайты: '+str(saved)) from None
+        print('Старые сайты сохранены / Historical sites saved: '+str(saved), flush=True)
+        if record:
+            record.write_text(str(saved))
+    if read_state(saved/state.name) != data:
+        raise ValueError('Cover selection changed / Изменился выбор сайтов: '+str(state))
+    for site in sites:
+        if tree(site) != tree(saved/site.name):
+            raise ValueError('Cover changed since preservation / Сайт изменён после сохранения: '+str(site))
+
+
+def clean(web, state, record=None):
+    data = check_paths(web, state)
+    preserve_legacy(web, state, data, record)
+    for role in data:
         path = web/('cover-'+role)
         if path.exists():
             remove_site(path)
@@ -216,8 +247,10 @@ def main():
     parser.add_argument('--roles', nargs='+', choices=ROLES, default=['panel','reality'])
     args = parser.parse_args()
     if os.geteuid() != 0: raise ValueError('Cover publication requires root')
-    if args.action == 'check': check_paths(args.web, args.state)
-    elif args.action == 'clean': clean(args.web, args.state)
+    record = args.stage.with_name('cover-preserved')
+    if args.action == 'check':
+        preserve_legacy(args.web, args.state, check_paths(args.web, args.state), record)
+    elif args.action == 'clean': clean(args.web, args.state, record)
     elif args.action == 'prepare': prepare(args.stage, args.state, args.roles, from_saved=args.from_saved)
     elif args.action == 'publish': publish(args.stage, args.web, args.state, args.roles)
     else: rollback_vision(args.stage, args.web, args.state)
