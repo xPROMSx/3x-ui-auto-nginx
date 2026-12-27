@@ -2,6 +2,7 @@
 import base64
 import copy
 import hashlib
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import json
@@ -22,7 +23,7 @@ from unittest.mock import patch
 
 from certificate_fixtures import function
 from test_personal_xhttp import ROOT, MAIN, SHARED, cover_rate_snippets, render, seed
-from test_integrated_features import helper
+from test_integrated_features import domain_checks, helper
 from release_contract import baseline
 
 SOURCE = 'b'*40
@@ -286,6 +287,8 @@ class DomainFixture:
                 if fixture.fault and not fixture.fault_used and (fixture.fault == key or fixture.fault == self.stage):
                     fixture.fault_used = True
                     raise subprocess.CalledProcessError(1,args)
+                if args == ['bash',self.checks,'amneziawg']:
+                    return super().run(*args, **kwargs)
                 if args[:2] == ['bash', '-c'] and args[3] == 'sandbox':
                     args[4] = ROOT/'assets/backup/x-ui-backup.sh'
                     return super().run(*args)
@@ -325,6 +328,8 @@ class DomainFixture:
                 raise AssertionError('Unexpected fixture command')
             def check(self, action, *args):
                 fixture.calls.append((self.stage,[action,*args]))
+                if action == 'amneziawg' and self.checks != 'fixture-checks':
+                    return super().check(action, *args)
                 if fixture.fault == self.stage and not fixture.fault_used:
                     fixture.fault_used=True
                     raise subprocess.CalledProcessError(1,[action])
@@ -481,36 +486,60 @@ class Domains(unittest.TestCase):
         self.assertFalse(any(any(v in p for v in ('fixture-sub','hwid','expired','disabled')) for p in calls))
 
     def test_awg_enabled_and_disabled_in_all_domain_modes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dispatcher = domain_checks(directory).read_text()
         for panel,reality in (('new.example',None),(None,'other.example'),('new.example','other.example')):
             for enabled in (0,1):
                 for foreign in (False,True):
                     with self.subTest(panel=panel,reality=reality,enabled=enabled,foreign=foreign), \
-                            socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as listener:
-                        if foreign:
-                            listener.bind(('0.0.0.0',8443))
+                            ExitStack() as stack:
                         f=self.fixture(optional=True)
                         op=f.operation
                         with op.connection(False) as db:
-                            db.execute('UPDATE inbounds SET enable=?,settings=? WHERE id=100',
+                            db.execute("UPDATE inbounds SET enable=?,tag='inbound-8443-udp',settings=? WHERE id=100",
                                        (enabled,json.dumps({'server':{'fixture':'keep'}})))
                             db.execute("INSERT INTO client_inbounds VALUES(77,100,'keep')")
+                        # Pass the socket to exactly one real process. The parent
+                        # must close its copy before the production ss/PID check.
+                        executable=f.p('/usr/local/x-ui/x-ui')
+                        shutil.copy2('/bin/cat',executable)
+                        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as listener:
+                            if enabled or foreign:
+                                listener.bind(('0.0.0.0',8443))
+                            fd=listener.fileno()
+                            process=stack.enter_context(subprocess.Popen([executable], stdin=subprocess.PIPE,
+                                pass_fds=(fd,) if enabled and not foreign else ()))
+                            if foreign:
+                                other=stack.enter_context(subprocess.Popen(['/bin/cat'],stdin=subprocess.PIPE,pass_fds=(fd,)))
+                                socket_fd=Path(f'/proc/{other.pid}/fd/{fd}')
+                                original=socket_fd.readlink()
+                        f.write('/tools/systemctl',f'''#!/bin/sh
+case "$*" in
+    'is-active --quiet x-ui') kill -0 {process.pid} ;;
+    'show x-ui -p MainPID --value') echo {process.pid} ;;
+    *) exit 1 ;;
+esac
+''',0o755)
+                        op.checks=str(f.p('/tools/checks.sh'))
+                        f.write('/tools/checks.sh',dispatcher.replace('export PATH=',f'export PATH={f.root}/tools:')
+                                .replace('/usr/local/x-ui',str(executable.parent)).replace('/etc/',str(f.root)+'/etc/'),0o600)
                         before=f.state()
-                        old=op.check
-                        probes=[]
-                        def check(action,*args):
-                            if action=='amneziawg':
-                                probes.append(True)
-                                if listener.getsockname()[1]==8443:
-                                    raise f.module.Refusal('Foreign UDP owner')
-                            return old(action,*args)
-                        op.check=check
                         if enabled and foreign:
-                            with self.assertRaisesRegex(f.module.Refusal,'Foreign UDP'):f.change(panel,reality)
+                            def files():
+                                return {p:p.readlink() if p.is_symlink() else p.read_bytes()
+                                        for p in f.root.rglob('*') if p.is_symlink() or p.is_file()}
+                            saved=files()
+                            with self.assertRaisesRegex(f.module.Refusal,'Managed amneziawg check failed'):
+                                f.change(panel,reality)
+                            self.assertEqual(op.stage,'checking original stack')
                             self.assertTrue(f.state()==before)
+                            self.assertTrue(files()==saved,'Owner refusal changed the installation')
                         else:
                             f.change(panel,reality)
-                        self.assertEqual(bool(probes),bool(enabled))
-                        if foreign: self.assertEqual(listener.getsockname()[1],8443)
+                        self.assertEqual(any(args==['bash',op.checks,'amneziawg'] for _,args in f.calls),bool(enabled))
+                        if foreign:
+                            self.assertIsNone(other.poll())
+                            self.assertEqual(socket_fd.readlink(),original)
                         context=op.discover()
                         self.assertEqual(context['inbound_roles']['amneziawg'],100)
                         row=context['rows'][100]

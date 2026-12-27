@@ -19,13 +19,10 @@ def helper(name):
     return module
 
 
-class IntegratedFeatures(unittest.TestCase):
-    def test_current_adguard_helper_builds_valid_domain_checks(self):
-        # Exercise the real generator: standalone bash -n on each download
-        # cannot detect a missing separator between concatenated shell files.
-        with tempfile.TemporaryDirectory(prefix='domains-tools-') as directory:
-            source = function('prepare_domains_tools').replace('/run/xui-domains.XXXXXXXX', directory+'/tools.XXXXXXXX')
-            body = '''
+def domain_checks(directory):
+    """Generate the production Change Domains dispatcher from this checkout."""
+    source = function('prepare_domains_tools').replace('/run/xui-domains.XXXXXXXX', directory+'/tools.XXXXXXXX')
+    body = '''
 set -eu
 PROJECT_REF=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 PROJECT_SOURCE_SHA=$PROJECT_REF
@@ -37,16 +34,25 @@ curl() {
     cp "$REPOSITORY/${url#https://fixture/}" "$target"
 }
 '''
-            body = 'source "$REPOSITORY/x-ui-latest.sh"\n' + body
-            body += source + '\nprepare_domains_tools\nbash "$DOMAINS_STAGE/checks.sh" baseline\n'
-            result = subprocess.run(['bash', '-c', body], capture_output=True, text=True,
-                                    env={**os.environ, 'REPOSITORY': str(ROOT)})
+    body = 'source "$REPOSITORY/x-ui-latest.sh"\n' + body + source + '\nprepare_domains_tools\n'
+    subprocess.run(['bash', '-c', body], capture_output=True, check=True,
+                   env={**os.environ, 'REPOSITORY': str(ROOT)})
+    checks, = Path(directory).glob('tools.*/checks.sh')
+    return checks
+
+
+class IntegratedFeatures(unittest.TestCase):
+    def test_current_adguard_helper_builds_valid_domain_checks(self):
+        # Exercise the real generator: standalone bash -n on each download
+        # cannot detect a missing separator between concatenated shell files.
+        with tempfile.TemporaryDirectory(prefix='domains-tools-') as directory:
+            checks = domain_checks(directory)
+            result = subprocess.run(['bash', checks, 'baseline'], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
             self.assertEqual(json.loads(result.stdout), baseline())
             from certificate_fixtures import certificates, relocate
             root = Path(directory)
             certificates(root)
-            checks, = root.glob('tools.*/checks.sh')
             checks.write_text(relocate(checks.read_text(),root))
             def verify():
                 return subprocess.run(['bash',checks,'lineage','example.com'],capture_output=True)
