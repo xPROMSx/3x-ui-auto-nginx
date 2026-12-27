@@ -1219,12 +1219,14 @@ paths = {p.relative_to(after) for p in after.rglob('*') if p.is_symlink() or p.i
 paths.add(Path('renewal-hooks/deploy/3x-ui-auto-nginx-vision'))
 # A replaced lineage may have more numbered versions on the old host.
 for conf in (after/'renewal').glob('*.conf'):
-    for kind in ('live','archive'):
+    for kind, version in (('live', ''), ('archive', '[0-9]+')):
         folder = before/kind/conf.stem
         if folder.is_symlink():
             sys.exit(f'Certbot: symlink / символическая ссылка {folder}')
         for p in folder.glob('*.pem'):
-            if re.fullmatch(r'(cert|chain|fullchain|privkey)\d*\.pem', p.name):
+            if kind == 'archive' and (p.is_symlink() or not p.is_file()):
+                continue
+            if re.fullmatch(rf'(cert|chain|fullchain|privkey){version}\.pem', p.name):
                 paths.add(p.relative_to(before))
 
 def state(p):
@@ -1237,33 +1239,53 @@ def state(p):
     return (info.st_mode, info.st_uid, info.st_gid, os.readlink(p) if p.is_symlink() else p.read_bytes())
 
 source, target = (before,after) if sys.argv[3]=='apply' else (after,before)
-changes = []
-for rel in sorted(paths):
-    path = live/rel
-    for parent in rel.parents:
+
+def checked_path(rel):
+    for parent in reversed(rel.parents):
         if (live/parent).is_symlink():
             sys.exit(f'Certbot: symlink / символическая ссылка {live/parent}')
-    expected, current = state(target/rel), state(path)
+    return live/rel
+
+def needs_change(rel, previous, expected):
+    path = checked_path(rel)
+    current = state(path)
     if current == expected:
-        continue
-    if current != state(source/rel):
+        return False
+    if current != previous or (rel.parts[0] == 'archive' and current and stat.S_ISLNK(current[0])):
         sys.exit(f'Certbot: independent change retained / сохранено стороннее изменение {path}')
-    changes.append((path, target/rel, expected))
-for path, original, expected in changes:
+    return True
+
+# Reject known conflicts before any write. A second check covers changes
+# during earlier writes, including a change while cp prepares this file.
+changes = []
+for rel in sorted(paths):
+    previous, expected = state(source/rel), state(target/rel)
+    if needs_change(rel, previous, expected):
+        changes.append((rel, previous, expected))
+for rel, previous, expected in changes:
+    path = live/rel
+    if not needs_change(rel, previous, expected):
+        continue
     if expected is None:
         path.unlink()
     else:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=path.parent, prefix='.xui-cert-') as tmp:
             prepared = Path(tmp)/'file'
-            subprocess.run(['cp','-aT','--',original,prepared],check=True)
-            prepared.replace(path)
-    if state(path) != expected:
+            subprocess.run(['cp','-aT','--',target/rel,prepared],check=True)
+            if needs_change(rel, previous, expected):
+                prepared.replace(path)
+# Also verify members already correct at preflight, or changed during
+# publication of a later member, before accepting the whole Certbot step.
+for rel in paths:
+    path = checked_path(rel)
+    if state(path) != state(target/rel):
         sys.exit(f'Certbot: verification failed / ошибка проверки {path}')
 if target == before:
-    for parent in sorted({d for rel in paths for d in rel.parents},key=lambda d:-len(d.parts)):
-        if not (before/parent).exists() and (live/parent).is_dir() and not any((live/parent).iterdir()):
-            (live/parent).rmdir()
+    for parent in sorted({d for rel in paths for d in rel.parents}, key=lambda d:-len(d.parts)):
+        folder = checked_path(parent)
+        if not (before/parent).exists() and not folder.is_symlink() and folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
 PYCERT
 }
 
@@ -2029,7 +2051,7 @@ def staged(path, tls_reference=False):
             parts = p.relative_to(root / letsencrypt.lstrip('/')).parts
             if len(parts) != 3 or parts[1] not in (panel, reality, *([vision] if vision else [])):
                 raise ValueError('Unowned staged Certbot TLS reference: ' + str(path))
-            # Match exactly what restore_project_certificates copies, at every link hop.
+            # Match exactly what stage_project_certificates copies, at every link hop.
             live = parts[0] == 'live' and parts[2] in ('cert.pem','chain.pem','fullchain.pem','privkey.pem')
             archive = (parts[0] == 'archive' and re.fullmatch(r'(cert|chain|fullchain|privkey)[0-9]+\.pem', parts[2])
                        and not p.is_symlink())

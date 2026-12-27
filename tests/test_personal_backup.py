@@ -1707,6 +1707,150 @@ ln() { sandbox_io ln "$@"; }
         result=self.run_tool('restore',after)
         self.assertEqual(result.returncode,0,result.stderr)
 
+    def test_certbot_rechecks_each_destination_before_publication(self):
+        # Interpose only on the fixture's cp. Change B after the bulk check,
+        # either during the first copy or after preparing B itself.
+        copy = self.root/'cp-during-restore'
+        copy.write_text("""#!/bin/bash
+set -eu
+/bin/cp "$@"
+[[ ${!#} == */.xui-cert-*/file && ${3##*/} == "$TRIGGER" ]] || exit 0
+case $EVENT in
+    parent)
+        mv "$SECOND" "$SECOND.moved"
+        ln -s "$SECOND.moved" "$SECOND" ;;
+    reached) /bin/cp -aT -- "$EXPECTED" "$SECOND"; ln "$SECOND" "$SECOND.proof" ;;
+    symlink) mv "${SECOND%/*}" "${SECOND%/*}.moved"; ln -s "${SECOND%/*}.moved" "${SECOND%/*}" ;;
+    *) printf operator > "$SECOND" ;;
+esac
+""")
+        copy.chmod(0o755)
+        for mode in ('apply','rollback'):
+            for event in ('before','first','second','delete','reached','symlink','unchanged','again','parent','kill'):
+                with self.subTest(mode=mode,event=event), tempfile.TemporaryDirectory(dir=self.root) as directory:
+                    work=Path(directory)
+                    live=work/'live-root'
+                    snapshot=work/'snapshot'
+                    old=snapshot/'files'/live.relative_to('/')
+                    new=snapshot/'files/certbot.next'
+                    source,target=(old,new) if mode=='apply' else (new,old)
+                    for base in (old,new,live):
+                        (base/'renewal').mkdir(parents=True)
+                        (base/'archive/a.test').mkdir(parents=True)
+                        (base/'renewal/a.test.conf').write_text('lineage')
+                    a,b=(('archive/a.test/cert1.pem','archive/a.test/privkey2.pem') if event=='delete'
+                         else ('renewal/a.test.conf','renewal/b.test.conf'))
+                    for base in (source,live):
+                        for name in (a,b): (base/name).write_text('original')
+                    (target/a).write_text('desired')
+                    if event!='delete': (target/b).write_text('desired')
+                    if event=='before': (live/b).write_text('operator')
+                    if event=='unchanged': (live/b).write_text('desired')
+                    if event=='parent':
+                        (old/'archive/a.test').rmdir()
+                        (old/'archive').rmdir()
+                        (new/'archive/a.test/privkey3.pem').write_text('incoming')
+                        if mode=='apply':
+                            (live/'archive/a.test/privkey3.pem').write_text('incoming')
+                    changed = live/('archive' if event=='parent' else a if event=='again' else b)
+                    script=work/'helper'
+                    script.write_text(self.script.read_text().replace(str(self.path('/etc/letsencrypt')),str(live)))
+                    if event=='kill':
+                        script.write_text(script.read_text().replace('prepared.replace(path)',
+                            'prepared.replace(path); os.kill(os.getpid(), 9)'))
+                    def execute(change):
+                        return subprocess.run(['bash','-c','source "$1"; ROLLBACK_DIR=$2; reconcile_certbot "$3"',
+                            'fixture',script,snapshot,mode],
+                            env={**self.env,'REAL_CP':str(copy) if change else self.env['REAL_CP'],
+                                 'SECOND':str(changed),'EXPECTED':str(target/b),'EVENT':event,
+                                 'TRIGGER':Path(b if event in ('second','symlink','again') else a).name},
+                            capture_output=True,text=True)
+                    result=execute(event!='kill')
+                    if event=='reached':
+                        self.assertEqual(result.returncode,0,result.stderr)
+                        self.assertTrue((live/b).samefile(str(live/b)+'.proof'))
+                        continue
+                    self.assertNotEqual(result.returncode,0)
+                    if event=='kill':
+                        self.assertIn(result.returncode,(-signal.SIGKILL,128+signal.SIGKILL))
+                        self.assertEqual((live/a).read_text(),'desired')
+                        self.assertEqual((live/b).read_text(),'original')
+                        script.write_text(script.read_text().replace('; os.kill(os.getpid(), 9)',''))
+                    elif event=='parent':
+                        self.assertIn(str(changed),result.stderr)
+                        self.assertTrue((changed/'a.test').exists())
+                        changed.unlink()
+                        changed.with_suffix('.moved').rename(changed)
+                    elif event=='symlink':
+                        self.assertIn(str((live/b).parent),result.stderr)
+                        parent=(live/b).parent
+                        self.assertTrue(parent.is_symlink())
+                        parent.unlink()
+                        parent.with_suffix('.moved').rename(parent)
+                    else:
+                        self.assertIn(str(changed),result.stderr)
+                        self.assertEqual(changed.read_text(),'operator')
+                        if event!='again':
+                            self.assertEqual((live/a).read_text(),'original' if event=='before' else 'desired')
+                        changed.write_text('desired' if event=='unchanged' else 'original')
+                    for _ in range(2):
+                        result=execute(False)
+                        self.assertEqual(result.returncode,0,result.stderr)
+                        self.assertEqual((live/a).read_text(),'desired')
+                        self.assertEqual((live/b).exists(),event!='delete')
+                        if event!='delete': self.assertEqual((live/b).read_text(),'desired')
+
+    def test_certbot_distinguishes_live_names_and_numbered_archive_versions(self):
+        cert=self.path('/etc/letsencrypt')
+        versions=cert/'archive/example.com'
+        versions.mkdir(parents=True,exist_ok=True)
+        first=versions/'fullchain1.pem'
+        first.write_text('incoming')
+        archive=self.backup()
+        link=versions/'privkey9.pem'
+        link.symlink_to('operator.key')
+        extras=[cert/'live/example.com/privkey2.pem', versions/'privkey.pem',
+                cert/'accounts/other/private_key.json',cert/'renewal-hooks/deploy/personal']
+        for early in (True,False):
+            with self.subTest(early=early):
+                first.write_text('previous')
+                old=versions/'privkey12.pem'
+                old.write_text('old version')
+                for file in extras:
+                    file.parent.mkdir(parents=True,exist_ok=True)
+                    file.write_text('unchanged')
+                if early:
+                    self.interrupt_restore(archive,"    cleanup_adguard || die 'Cannot clean target")
+                    for file in extras: file.unlink()
+                else:
+                    self.interrupt_restore(archive,"    stage 'Restoring saved service states'")
+                    self.assertEqual(first.read_text(),'incoming')
+                    self.assertFalse(old.exists())
+                    for file in extras:
+                        self.assertEqual(file.read_text(),'unchanged')
+                        file.write_text('late edit')
+                for _ in range(2):
+                    result=self.run_tool('recover-restore')
+                    self.assertEqual(result.returncode,0,result.stderr)
+                    self.assertEqual(first.read_text(),'previous')
+                    self.assertEqual(old.read_text(),'old version')
+                    for file in extras:
+                        if early:self.assertFalse(file.exists())
+                        else:self.assertEqual(file.read_text(),'late edit')
+        result=self.run_tool('restore',archive)
+        self.assertEqual(result.returncode,0,result.stderr)
+        for file in extras:self.assertEqual(file.read_text(),'late edit')
+        self.assertTrue(link.is_symlink())
+        self.assertFalse(old.exists())
+        self.assertEqual(first.read_text(),'incoming')
+        first.unlink()
+        first.symlink_to('operator.key')
+        result=self.run_tool('restore',archive)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn(first.name,result.stderr)
+        self.assertTrue(first.is_symlink())
+        self.assertFalse((archive.parent/'.restore-pending').exists())
+
     def test_early_rollback_preserves_independent_certbot_files(self):
         archive = self.backup()
         for cut in ('early','after','retry'):
