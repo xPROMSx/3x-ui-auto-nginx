@@ -20,6 +20,13 @@ import unittest
 from urllib.parse import parse_qs, urlsplit
 
 
+def install_cached_ufw():
+    if not Path('/usr/sbin/ufw').exists():
+        packages = list(Path('/opt/xui-ci/apt').glob('ufw_*.deb'))
+        assert len(packages) == 1, 'Expected one cached UFW package in /opt/xui-ci/apt'
+        subprocess.run(['dpkg', '-i', str(packages[0])], check=True, timeout=45)
+
+
 def nginx_first_install_ipv4():
     """Actual APT postinst + first systemd start, only in the disposable VM."""
     from test_installer_compatibility import complete_function
@@ -28,6 +35,9 @@ def nginx_first_install_ipv4():
     cache=Path('/opt/xui-ci/nginx')
     assert (cache/'Packages').is_file(),'Official nginx APT cache missing'
     assert not Path('/usr/sbin/policy-rc.d').exists(),'APT service activation must be real'
+    # The second boot imports only the APT policy from the first guest.
+    # UFW normally comes from prepare_base_os, before install_packages.
+    install_cached_ufw()
     with tempfile.TemporaryDirectory(prefix='nginx-first-') as directory:
         root=Path(directory);sources=root/'sources.list';config=root/'apt.conf'
         sources.write_text(f'deb [trusted=yes] file:{cache} ./\n')
@@ -333,11 +343,7 @@ apt_system() {
         import sqlite3
         run=lambda *a: subprocess.check_output(a,text=True,stderr=subprocess.STDOUT,timeout=45)
         source=(Path(__file__).resolve().parents[1]/'assets/backup/x-ui-backup.sh').read_text()
-        # Reuse the existing offline UFW package; do not depend on another test installing it.
-        if not Path('/usr/sbin/ufw').exists():
-            packages=list(Path('/opt/xui-ci/apt').glob('ufw_*.deb'))
-            self.assertEqual(len(packages),1)
-            run('dpkg','-i',str(packages[0]))
+        install_cached_ufw()
         with tempfile.TemporaryDirectory(prefix='rollback-os-') as directory:
             root=Path(directory);db=root/'x-ui.db'
             with sqlite3.connect(db) as conn:conn.execute('CREATE TABLE inbounds (protocol,tag,port,enable,listen)')
