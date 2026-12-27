@@ -329,8 +329,10 @@ if mode=='apply' and status not in ('failed', 'conflict'): (Path(sys.argv[-1])/'
 print(status)
 sys.exit(0 if status in ('applied_pending_health','restored_pending_health') else 1)
 ''')
-                script = '''health_index=0
-check_xray_runtime() { return 0; }
+                script = '''health_index=0 checked=0
+check_xray_runtime() {
+    if (( checked )); then check_installation; else checked=1; fi
+}
 check_installation() {
     local value=${HEALTH:$health_index:1}
     health_index=$((health_index+1))

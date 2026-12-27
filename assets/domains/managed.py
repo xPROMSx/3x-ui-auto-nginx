@@ -32,8 +32,6 @@ import tempfile
 import time
 from urllib.parse import quote, urlsplit, urlunsplit
 from configobj import ConfigObj
-from cryptography import x509
-from cryptography.hazmat.primitives import serialization
 
 DB = '/etc/x-ui/x-ui.db'
 MAX_DB_EDITS = 21
@@ -1038,6 +1036,8 @@ class Operation:
         return files, marker
 
     def certificate(self, name):
+        # The pinned manager verifies key, validity, SAN and webroot together.
+        # Filesystem ownership is separate from eligibility for reuse.
         self.check('lineage', name)
         directory = '/etc/letsencrypt/live/'+name
         for folder in (directory, '/etc/letsencrypt/archive/'+name):
@@ -1050,18 +1050,6 @@ class Operation:
             info = path.stat()
             require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and info.st_nlink == 1 and not info.st_mode & 0o022,
                     'Unsafe managed certificate/key file.')
-        leaf = x509.load_pem_x509_certificate(self.path(directory+'/fullchain.pem').read_bytes())
-        key = serialization.load_pem_private_key(self.path(directory+'/privkey.pem').read_bytes(), password=None)
-        public = lambda value: value.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
-        names = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
-        before = getattr(leaf, 'not_valid_before_utc', None)
-        after = getattr(leaf, 'not_valid_after_utc', None)
-        import datetime
-        now = datetime.datetime.now(datetime.timezone.utc)
-        before = before or leaf.not_valid_before.replace(tzinfo=datetime.timezone.utc)
-        after = after or leaf.not_valid_after.replace(tzinfo=datetime.timezone.utc)
-        require(set(names) == {name} and public(key.public_key()) == public(leaf.public_key()) and before <= now < after,
-                'Certificate identity, key or validity mismatch.')
 
     def account(self, previous):
         config = ConfigObj(str(self.path('/etc/letsencrypt/renewal/'+previous+'.conf')), file_error=True)['renewalparams']

@@ -62,13 +62,16 @@ class CoverResources(unittest.TestCase):
                 with tarfile.open(archive,'w:gz') as out:
                     prefix='3x-ui-auto-nginx-'+('b'*40 if kind=='wrong-tree' else sha)+'/assets/cover-sites/'
                     if kind != 'missing-core':
-                        item = tarfile.TarInfo(prefix.replace('cover-sites/', 'inbounds/managed.py'))
-                        item.size=5
-                        out.addfile(item, io.BytesIO(b'pass\n'))
+                        out.add(ROOT/'assets/inbounds/managed.py',arcname=prefix.replace('cover-sites/','inbounds/managed.py'))
                     for name in ('backup/x-ui-backup.sh','clash/clash.yaml','diagnostics/index.html',
                                  'diagnostics/librespeed/speedtest.js','diagnostics/librespeed/speedtest_worker.js',
                                  'diagnostics/mtr-backend.py','adguard/managed.sh'):
                         if kind == 'missing' and name.endswith('speedtest.js'): continue
+                        if kind == 'no-entry' and name.endswith('mtr-backend.py'):
+                            item=tarfile.TarInfo(prefix.replace('cover-sites/', name))
+                            item.size=4
+                            out.addfile(item,io.BytesIO(b'pass'))
+                            continue
                         if name.startswith('adguard/') and kind != 'agh': continue
                         if name.endswith('mtr-backend.py') and kind == 'broken':
                             item=tarfile.TarInfo(prefix.replace('cover-sites/', name))
@@ -90,7 +93,7 @@ pin_project_source() { PROJECT_SOURCE_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 curl() { printf '%s\n' "$*" > "$URL_LOG"; cp "$FIXTURE_ARCHIVE" "${@: -1}"; }
 preflight_cover_sites
 '''
-            for kind in ('valid','agh','missing-agh','symlink','escape','wrong-tree','missing-core','missing','broken'):
+            for kind in ('valid','agh','missing-agh','symlink','escape','wrong-tree','missing-core','missing','broken','no-entry'):
                 stage=root/kind;stage.mkdir();bundle(kind);marker.unlink(missing_ok=True)
                 result=subprocess.run(['bash','-c',script],capture_output=True,text=True,env={**os.environ,
                     'INSTALL_AGH':'y' if 'agh' in kind else 'n','PANEL_STAGE':str(stage),'PROJECT_REF':'main','FIXTURE_ARCHIVE':str(archive),'URL_LOG':str(log)})

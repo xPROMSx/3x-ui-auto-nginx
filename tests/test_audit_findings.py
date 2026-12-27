@@ -103,16 +103,15 @@ class AuditInstaller(unittest.TestCase):
             binary = root / 'usr/local/x-ui/x-ui'
             binary.parent.mkdir(parents=True)
             db = root / 'x-ui.db'
-            with sqlite3.connect(db) as conn:
-                conn.executescript('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT); CREATE TABLE settings(key TEXT,value TEXT);')
-            # Model the actual setting/migrate CLI DB contract, not a fictional listen option.
+            # The official CLI initializes the schema and saves the random port.
             binary.write_text('''#!/usr/bin/env python3
 import os,sqlite3,sys
 if sys.argv[1]=='setting':
-    args=sys.argv[2:]; values=dict(zip(args[::2],args[1::2]))
+    if sys.argv[2:] != ['-port',os.environ['panel_port']]:
+        sys.exit(1)
     with sqlite3.connect(os.environ['XUIDB']) as db:
-        db.execute('INSERT INTO users(username) VALUES(?)',(values['-username'],))
-        db.executemany('INSERT INTO settings VALUES(?,?)',[('webListen',''),('webPort',values['-port']),('webBasePath','/'+values['-webBasePath']+'/')])
+        db.executescript('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT,password TEXT); CREATE TABLE settings(key TEXT,value TEXT);')
+        db.executemany('INSERT INTO settings VALUES(?,?)',[('webListen',''),('webPort',sys.argv[3]),('webBasePath','/')])
 ''')
             binary.chmod(0o755)
             result = subprocess.run(['bash', '-eu', '-c', relocate(function('_panel_initial_config'), root) +
@@ -225,9 +224,13 @@ if sys.argv[1]=='cert':
         self.assertEqual(function('check_xray_runtime'), function('check_xray_runtime', BACKUP))
         self.assertEqual(function('render_certificate_hook'), function('render_certificate_hook', BACKUP))
         self.assertIn('check_xray_runtime', function('check_installation', INSTALLER))
-        for name in ('check_health','cmd_backup','cleanup','recover_restore_target'):
-            self.assertNotIn('check_xray_runtime', function(name, BACKUP))
-            self.assertIn('systemctl is-active', function(name, BACKUP))
+        for name in ('check_health','cmd_backup','cleanup','finish_pending_restore','recover_restore_target'):
+            body = function(name, BACKUP)
+            self.assertNotIn('check_xray_runtime', body)
+            if name == 'cleanup':
+                self.assertIn('finish_pending_restore', body)
+            else:
+                self.assertIn('systemctl is-active', body)
         # Historical renderings retain exact bytes; the deployed current hook does not.
         from certificate_fixtures import certificates
         with tempfile.TemporaryDirectory() as directory:

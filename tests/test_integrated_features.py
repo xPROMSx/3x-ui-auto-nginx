@@ -43,6 +43,17 @@ curl() {
                                     env={**os.environ, 'REPOSITORY': str(ROOT)})
             self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
             self.assertEqual(json.loads(result.stdout), baseline())
+            from certificate_fixtures import certificates, relocate
+            root = Path(directory)
+            certificates(root)
+            checks, = root.glob('tools.*/checks.sh')
+            checks.write_text(relocate(checks.read_text(),root))
+            def verify():
+                return subprocess.run(['bash',checks,'lineage','example.com'],capture_output=True)
+            self.assertEqual(verify().returncode,0)
+            live=root/'etc/letsencrypt/live'
+            (live/'example.com/privkey.pem').write_bytes((live/'reality.example.com/privkey.pem').read_bytes())
+            self.assertNotEqual(verify().returncode,0)
 
     def test_domain_helper_receives_selected_warning_language(self):
         with tempfile.TemporaryDirectory() as directory:

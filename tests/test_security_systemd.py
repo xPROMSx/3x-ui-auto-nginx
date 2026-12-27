@@ -343,7 +343,7 @@ apt_system() {
             with sqlite3.connect(db) as conn:conn.execute('CREATE TABLE inbounds (protocol,tag,port,enable,listen)')
             code='set -Eeuo pipefail; die() { echo "$*" >&2; exit 1; }; warn() { echo "$*" >&2; };\n'
             for name in ('restore_snapshot_digest','restore_effect_digest','arm_restore_effect',
-                         'snapshot_restore_firewall','restore_allow','restore_firewall','recover_restore_firewall',
+                         'snapshot_restore_firewall','restore_allow','restore_dot_firewall','restore_firewall','recover_restore_firewall',
                          'snapshot_restore_sysctl','recover_restore_sysctl'):
                 code+=function(name,source)+'\n'
             def apply(command,rollback):
@@ -357,13 +357,15 @@ apt_system() {
             unrelated=run('sysctl','-n','net.ipv4.tcp_sack').strip()
             try:
                 run('ufw','allow','2222/tcp');run('ufw','allow','9000/udp')
+                run('ufw','allow','853/tcp','comment','keep-operator-policy')
                 for active in (False,True):
                     run('ufw','--force','enable') if active else run('ufw','disable')
                     before={str(p):p.read_bytes() for p in Path('/etc/ufw').rglob('*') if p.is_file()}
                     metadata={p:(p.stat().st_uid,p.stat().st_gid,p.stat().st_mode) for p in files}
                     rollback=root/('active' if active else 'inactive');rollback.mkdir(mode=0o700)
-                    result=apply('restore_firewall',rollback)
+                    result=apply('restore_firewall; rules=$(ufw show added); restore_dot_firewall',rollback)
                     self.assertEqual(result.returncode,0,result.stderr)
+                    self.assertIn('keep-operator-policy',run('ufw','show','added'))
                     changed={str(p) for p in Path('/etc/ufw').rglob('*') if p.is_file() and before.get(str(p))!=p.read_bytes()}
                     self.assertEqual(changed,{str(p) for p in files},'UFW allow changed unexpected persistent files')
                     if active:

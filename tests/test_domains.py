@@ -412,6 +412,16 @@ class Domains(unittest.TestCase):
                     if mode=='limited':db.execute('UPDATE clients SET limit_hwid=2')
                     if mode=='empty':db.execute('DELETE FROM clients')
                 calls.clear()
+                run=op.run
+                def listeners(*args,**kwargs):
+                    if args[0]=='ss': return b'LISTEN 0 128 127.0.0.1:10002 *:* pid=54321\n'
+                    return run(*args,**kwargs)
+                with patch.object(op,'run',side_effect=listeners):
+                    if not enabled:
+                        op.https_checks(op.discover())
+                    else:
+                        with self.assertRaisesRegex(f.module.Refusal,'listeners'):
+                            op.https_checks(op.discover())
                 op.https_checks(op.discover())
                 self.assertEqual(bool(calls),enabled)
                 self.assertEqual(any(p.startswith('/jsonsub/') for p in calls),enabled and json_enabled)

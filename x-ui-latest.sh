@@ -2032,7 +2032,11 @@ with tarfile.open(archive, 'r:gz') as bundle:
             raise ValueError('Invalid project file: '+name)
         data = bundle.extractfile(member).read()
         text = data.decode()
-        if dest.endswith('.py'): ast.parse(text, filename=name)
+        if dest.endswith('.py'):
+            code = ast.parse(text, filename=name)
+            if dest in ('mtr-backend.py', 'inbounds.py') and not any(
+                    isinstance(node, ast.FunctionDef) and node.name == 'main' for node in code.body):
+                raise ValueError('Missing entry point: '+name)
         if dest == 'clash.yaml' and not all(key in text for key in ('${DOMAIN}','${SUB_PATH}','${SUB_ID}','rules:')):
             raise ValueError('Incomplete Clash template')
         if dest == 'index.html' and not all(key in text for key in ('__SERVER_DOMAIN__','__SERVER_IP__','__DIAG_PATH__','</html>')):
@@ -2055,7 +2059,10 @@ for name in ('managed.py','tools/generate.py','tools/check.py','data/variants.js
 PYCOVER
     local backup="$PANEL_STAGE/x-ui-backup.sh" hook=/etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx
     chmod 0755 "$backup" && backup_helper_compatible "$backup" || return 1
-    [[ ${INSTALL_AGH:-n} != y ]] || bash -n "$PANEL_STAGE/managed-adguard.sh" || return 1
+    if [[ ${INSTALL_AGH:-n} == y ]]; then
+        bash -n "$PANEL_STAGE/managed-adguard.sh" &&
+            ( . "$PANEL_STAGE/managed-adguard.sh" && agh_release "$(uname -m)" && declare -F agh_health >/dev/null ) || return 1
+    fi
     if [[ -e $hook || -L $hook ]]; then
         ( . "$backup" && restored_certificate_domains "$hook" >/dev/null ) || {
             msg_err "$(ui_text 'Unrecognized deploy hook retained at %s.' 'Сохранён неопознанный deploy hook %s.' "$hook")"
@@ -2766,7 +2773,7 @@ install_warp_ru() {
         failed|conflict) if [[ ! -e "$transaction/save-attempted" ]]; then WARP_RESULT=$output; fi ;;
     esac
     if [[ $status == 0 && "$output" == applied_pending_health ]]; then
-        if check_installation; then WARP_RESULT=configured
+        if check_xray_runtime; then WARP_RESULT=configured
         else output=failed_needs_rollback; fi
     fi
     if [[ "$WARP_RESULT" != configured && ( "$output" == failed_needs_rollback || -e "$transaction/save-attempted" ) ]]; then
