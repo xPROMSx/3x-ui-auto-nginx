@@ -469,7 +469,7 @@ def verify_versions(*, legacy=False):
     assert run('/usr/local/x-ui/bin/xray-linux-amd64', 'version').startswith('Xray ' + expected['xray'] + ' ')
 
 
-def installed(cold=False, restored=False, *, legacy=False):
+def installed(cold=False, restored=False, *, legacy=False, reinstalled=False):
     root=ROOT; checks={}
     boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip().replace('-','')
     if cold:
@@ -614,7 +614,12 @@ def installed(cold=False, restored=False, *, legacy=False):
         probe_dns('doh_'+method.lower(), ident, doh_query, publish_dns)
     checks['AGH_native_DNS_and_HTTPS_DoH_GET_POST']=True
     baseline=root/'backup-adguard.private.json'
-    if baseline.exists():
+    if reinstalled:
+        previous=json.loads(baseline.read_text())['rewrites']
+        current=adguard_state()['rewrites']
+        assert previous and not any(entry in current for entry in previous)
+        checks['new_AGH_authenticated']=True
+    elif baseline.exists():
         saved=json.loads(baseline.read_text())
         current=adguard_state()
         assert current['upstreams'].get('upstream_dns')==saved['upstreams'].get('upstream_dns'), 'AGH upstream_dns changed after Backup or reboot'
@@ -1052,13 +1057,18 @@ def renewal():
     return {'three_real_renewals':True,'REALITY_OFF_Hysteria2_ON_preserved':True, **installed()}
 
 
-def manager_backup():
-    """Actual Bash menu on a TTY, actual installed Backup, private raw output."""
-    import pty, select
+def full_installation():
     state=json.loads(Path('/etc/x-ui/auto-nginx-managed.json').read_text())
     assert state['format']==1 and re.fullmatch('[0-9a-f]{40}',state['source_ref'])
     assert state['features']==dict(adguard=True,vision=True,amneziawg=True,xhttp_cdn=True)
     assert set(state['inbound_roles'])=={'reality','ws','xhttp','grpc','hysteria2','vision','amneziawg','xhttp_cdn'}
+    return state
+
+
+def manager_backup():
+    """Actual Bash menu on a TTY, actual installed Backup, private raw output."""
+    import pty, select
+    full_installation()
     agh=adguard_state({'domain':'backup-persist-'+os.urandom(6).hex()+'.example.test','answer':'203.0.113.7'})
     (ROOT/'backup-adguard.private.json').write_text(json.dumps(agh))
     before={unit:run('systemctl','is-active',unit) for unit in ('x-ui','nginx','AdGuardHome','certbot.timer')}
@@ -1472,6 +1482,82 @@ def _native_agh_update():
                 historical_archive_restores_disabled_updates=True,native_79_to_101_systemd_exec_and_signed_health=True,
                 updated_101_Backup_Restore_Change_Domains=True,unrelated_component_binaries_unchanged=True,
                 invalid_real_signature_and_binary_refused_before_execution=True)
+
+
+def reinstall_identity():
+    state=full_installation()
+    roles=state['inbound_roles']
+    for unit in ('x-ui','nginx','AdGuardHome'):
+        run('systemctl','is-active','--quiet',unit)
+    client=json.loads(Path('/etc/x-ui/initial-client.json').read_text())['identity']
+    with sqlite3.connect('file:/etc/x-ui/x-ui.db?mode=ro',uri=True) as db:
+        assert db.execute('PRAGMA quick_check').fetchall()==[('ok',)]
+        assert db.execute('SELECT enable FROM inbounds WHERE id=?',(roles['vision'],)).fetchone()==(1,)
+        assert db.execute('SELECT enable FROM inbounds WHERE id=?',(roles['xhttp_cdn'],)).fetchone()==(0,)
+        assert db.execute('SELECT inbound_id FROM hosts WHERE id=?',
+                          (state['xhttp_cdn']['host']['id'],)).fetchone()==(roles['xhttp_cdn'],)
+        users=db.execute('SELECT username,password FROM users ORDER BY id').fetchall()
+        clients=db.execute("SELECT DISTINCT sub_id FROM clients WHERE sub_id<>''").fetchall()
+        assert users and clients==[(client['subId'],)] and client['subId']
+    return dict(source_ref=state['source_ref'], users=hashlib.sha256(json.dumps(users).encode()).hexdigest(),
+                client=hashlib.sha256(client['subId'].encode()).hexdigest())
+
+
+def reinstall_files(root):
+    return {str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest()
+            for role in ('panel','reality','vision') for p in (root/('cover-'+role)).rglob('*') if p.is_file()}
+
+
+def prepare_reinstall():
+    # native_agh_update just exercised the restored stack with real consumers.
+    previous=reinstall_identity()
+    assert adguard_state()['rewrites']
+    web=Path('/var/www/html')
+    selection=Path('/etc/x-ui/cover-sites.json')
+    data=json.loads(selection.read_text())
+    assert set(data)=={'panel','reality','vision'}
+    for role, item in data.items():
+        del item['render_seed'], item['render_date']
+        (web/('cover-'+role)/'operator.txt').write_bytes(os.urandom(32))
+    selection.write_text(json.dumps(data)+'\n')
+    run('ufw','allow','from','192.0.2.43','to','any','port','65432','proto','tcp','comment','pilot-operator')
+    rule,=[line for line in run('ufw','show','added').splitlines() if 'pilot-operator' in line]
+    result=subprocess.run(['bash','/usr/local/bin/x-ui-backup','backup','--json'],
+                          capture_output=True,check=True,timeout=150)
+    archive=Path(json.loads(result.stdout)['archive'])
+    assert archive.parent==Path('/var/backups/x-ui') and stat.S_IMODE(archive.stat().st_mode)==0o600
+    meta=json.loads(run('bash','/usr/local/bin/x-ui-backup','inspect',str(archive)))
+    assert meta['format_version']==3 and meta['adguard_home'] is True
+    previous.update(archive=str(archive),digest=hashlib.sha256(archive.read_bytes()).hexdigest(),
+                    sites=reinstall_files(web),selection=hashlib.sha256(selection.read_bytes()).hexdigest(),
+                    saved=[p.name for p in web.parent.glob('.xui-cover-saved-*')],rule=rule)
+    (ROOT/'pre-reinstall.private.json').write_text(json.dumps(previous))
+    return dict(live_stack=True,legacy_sites=True,backup_v3=True,operator_rule=True)
+
+
+def verify_reinstall():
+    old=json.loads((ROOT/'pre-reinstall.private.json').read_text())
+    new=reinstall_identity()
+    assert old['source_ref']==new['source_ref']
+    assert old['users']!=new['users'] and old['client']!=new['client']
+    web=Path('/var/www/html')
+    saved,=[p for p in web.parent.glob('.xui-cover-saved-*') if p.name not in old['saved']]
+    assert saved.stat().st_uid==0 and stat.S_IMODE(saved.stat().st_mode)==0o700
+    assert hashlib.sha256((saved/'cover-sites.json').read_bytes()).hexdigest()==old['selection']
+    assert reinstall_files(saved)==old['sites']
+    assert not list(web.glob('cover-*/operator.txt'))
+    archive=Path(old['archive'])
+    assert hashlib.sha256(archive.read_bytes()).hexdigest()==old['digest']
+    assert json.loads(run('bash','/usr/local/bin/x-ui-backup','inspect',str(archive)))['format_version']==3
+    assert old['rule'] in run('ufw','show','added').splitlines()
+    assert run('ufw','status').startswith('Status: active')
+    menu=manager_tty(b'1\n3\n2\n0\n0\n',ROOT/'reinstall-menu.private.log',90)
+    assert archive.name.encode() in menu and b'FAILED' not in menu
+    checks=installed(reinstalled=True)
+    checks.update(transports(positive_only=True))
+    checks.update(new_database_and_client=True,old_sites_saved=True,backup_and_manager=True,
+                  operator_rule=True,vision_active_cdn_disabled=True)
+    return checks
 
 
 def restore_before_domains(awg_restore='before-domains'):

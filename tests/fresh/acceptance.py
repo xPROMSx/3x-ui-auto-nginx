@@ -310,6 +310,8 @@ def install(scenario, ref, *, update_base=False):
         values = install_result(scenario)
         assert values['passed'] is True, 'Unexpected real-main result'
         main_exit, main_seconds = values['main_exit'], values['main_seconds']
+        if scenario == 'reinstall':
+            assert values['scenario'] == scenario and main_exit == 0, 'Full reinstall did not complete'
         installer = ROOT/'base-installer' if update_base else REPO/'x-ui-latest.sh'
         assert values['installer_sha256'] == hashlib.sha256(installer.read_bytes()).hexdigest()
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, AssertionError):
@@ -551,6 +553,18 @@ def fresh_acceptance(ref, group='all'):
         assert reset.returncode == 0, 'Cannot reset the start counter of the active x-ui service'
         phase = 'native-agh-update'
         invoke('checks.native_agh_update()', 'native-agh-update', 1200, tty=True)
+        started = time.monotonic()
+        phase = 'reinstall-prepare'
+        invoke('checks.prepare_reinstall()', 'reinstall-prepare')
+        phase = 'reinstall-main'
+        install('reinstall', ref)
+        phase = 'reinstall-verify'
+        assert ssh('true').returncode == 0, 'New SSH connection failed after reinstall'
+        invoke('checks.verify_reinstall()', 'reinstall-verify', 300)
+        assert all(report.get('reinstall-'+part)=='PASS' for part in ('prepare','main','verify'))
+        report['full_reinstall_seconds'] = round(time.monotonic()-started, 2)
+        report['full_reinstall'] = 'PASS'
+        print(f"Full reinstall: PASS ({report['full_reinstall_seconds']}s, same disk, new client and proxy traffic, old sites and Backup verified)", flush=True)
         poweroff()
         boot_restore_pair(ref, 'dot-restore-source', 'dot-clean-target')
         invoke('checks.restore_dot_target()', 'dot-restore-target', 1800)
@@ -677,6 +691,8 @@ if __name__ == '__main__':
             group = os.environ.get('XUI_FRESH_GROUP', 'all')
             report['scenario_group'] = group
             fresh_acceptance(ref, group)
+            if group in ('positive', 'all'):
+                assert report.get('full_reinstall') == 'PASS'
         report['result'] = 'PASS'
     except Exception as error:
         record_failure(error)

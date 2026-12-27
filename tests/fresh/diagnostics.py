@@ -281,7 +281,7 @@ def dot_restore_package_report(output):
 
 def api_restart_probe(root):
     """Observe the existing curl request; preserve its bytes, options and exit."""
-    directory = root/'api-probe'; directory.mkdir(mode=0o700)
+    directory = root/'api-probe'; directory.mkdir(mode=0o700, exist_ok=True)
     metrics = '%output{>>'+str(root/'api-restarts.metrics')+'}%{exitcode} %{http_code} %{time_total} %{time_connect} %{time_appconnect} %{time_starttransfer}\n'
     wrapper = directory/'curl'
     wrapper.write_text('#!/bin/bash\nif [[ ${!#} == */panel/api/server/restartXrayService ]]; then\n'
