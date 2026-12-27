@@ -31,7 +31,7 @@ STAGING= OUTPUT= STAGE=preflight
 BACKUP_FINISHED=0 RESUME_XUI=0 APT_UPDATED=0
 RESUME_CERTBOT_TIMER=0
 RESUME_AGH=0 ADGUARD_HOME=false AGH_ARCH=
-RESTORE_RECOVERY=0 BACKUP_TRACKING=0 ROLLBACK_DIR=
+RESTORE_RECOVERY=0 RESTORE_AGH_UNTOUCHED=0 BACKUP_TRACKING=0 ROLLBACK_DIR=
 RESTORE_SERVICES=(x-ui mtr-backend AdGuardHome nginx certbot.timer)
 # Diagnostics is one rollback tree. Its three archive members are not separate rollback steps.
 RESTORE_PATHS=("${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]:0:2}" "$SYSCTL_FILE"
@@ -104,9 +104,7 @@ cleanup() {
         fi
         warn "$label: $ROLLBACK_DIR"
     fi
-    if (( BACKUP_TRACKING )) && [[ -e "$BACKUP_STORE/.restore-pending" ]]; then
-        finish_pending_restore "$BACKUP_STORE/.restore-pending" failure || result=1
-    fi
+    if (( BACKUP_TRACKING )); then finish_backup_pauses || result=1; fi
     if [[ -n "$OUTPUT" ]] && (( ! BACKUP_FINISHED )); then
         rm -f -- "$OUTPUT" || { warn 'Cannot remove incomplete archive'; result=1; }
     fi
@@ -140,12 +138,11 @@ load_adguard_backup_state() {
        systemctl is-active --quiet AdGuardHome 2>/dev/null || systemctl is-enabled --quiet AdGuardHome 2>/dev/null; then
         [[ -f /usr/local/lib/3x-ui-pro/managed-adguard.sh && ! -L /usr/local/lib/3x-ui-pro/managed-adguard.sh &&
            -f /etc/nginx/snippets/x-ui-auto-optional/adguard.conf && ! -e /etc/nginx/snippets/adguard.conf ]] || die 'Partial AdGuard Home state.'
-        . /usr/local/lib/3x-ui-pro/managed-adguard.sh
-        # Historical installed helpers do not set AGH_DOH_PATH.
-        local snippet AGH_DOH_PATH=dns-query
+        # Keep the embedded definitions authoritative through recovery.
+        local AGH_DIR=/opt/AdGuardHome
         agh_config && agh_unit || die 'AdGuard Home configuration/service contract is invalid.'
-        snippet=$(cat "$AGH_SNIPPET") || die 'Cannot read AdGuard Home nginx state.'
-        [[ "$snippet" == "$(agh_snippet)" || "$snippet" == "$(agh_snippet pre-ip-headers)" || ( $AGH_DOH_PATH == dns-query && "$snippet" == "$(agh_snippet legacy)" ) ]] || die 'AdGuard Home nginx state is inconsistent.'
+        matches_agh_snippet /etc/nginx/snippets/x-ui-auto-optional/adguard.conf ||
+            die 'AdGuard Home nginx state is inconsistent.'
         [[ "$AGH_ARCH" == "$ARCH" ]] || die 'AdGuard Home architecture does not match the host.'
         ADGUARD_HOME=true
     fi
@@ -176,10 +173,14 @@ pause_certbot_timer() {
     esac
 }
 
-resume_certbot_timer() {
-    (( RESUME_CERTBOT_TIMER )) || return 0
-    systemctl start certbot.timer && systemctl is-active --quiet certbot.timer || return 1
-    RESUME_CERTBOT_TIMER=0
+finish_backup_pauses() {
+    local pending="$BACKUP_STORE/.restore-pending"
+    # A failed return must stay pending for explicit recovery, not another
+    # attempt from the EXIT handler of this same Backup.
+    BACKUP_TRACKING=0
+    if [[ -e $pending ]] || (( RESUME_XUI || RESUME_AGH || RESUME_CERTBOT_TIMER )); then
+        finish_pending_restore "$pending" || { warn_restore_blocked "$pending"; return 1; }
+    fi
 }
 
 prepare_store() {
@@ -873,6 +874,8 @@ cmd_backup() {
         initial_state=$(systemctl is-active AdGuardHome) || :
         case "$initial_state" in
             active)
+                # A new drop-in may have appeared while copying the panel.
+                preflight_target_adguard resume || return 1
                 RESUME_AGH=1
                 write_restore_phase backup || die 'Cannot save AdGuard Home state.'
                 stop_snapshot_service AdGuardHome "$initial_state" || die 'Cannot stop AdGuard Home for snapshot.' ;;
@@ -882,11 +885,6 @@ cmd_backup() {
     fi
     stage 'Collecting managed configuration and web content'
     for path in "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]}"; do collect_path "$path"; done
-    if (( RESUME_AGH )); then
-        systemctl start AdGuardHome && systemctl is-active --quiet AdGuardHome || die 'Cannot recover AdGuard Home after snapshot.'
-        RESUME_AGH=0
-        write_restore_phase backup || die "Cannot record Backup service recovery."
-    fi
     if [[ -e "$XUI_SANDBOX" || -L "$XUI_SANDBOX" ]]; then
         if check_xui_sandbox "$XUI_SANDBOX"; then
             collect_path "$XUI_SANDBOX"
@@ -894,6 +892,8 @@ cmd_backup() {
             warn "Nonstandard x-ui override excluded from Backup: $XUI_SANDBOX"
         fi
     fi
+    # All live trees have been copied. Resume before compressing private files.
+    finish_backup_pauses || return 1
     exclude_staged_telemt backup
     write_metadata
     stage 'Compressing and verifying archive'
@@ -903,9 +903,6 @@ cmd_backup() {
     chown root:root "$OUTPUT"
     chmod 0600 "$OUTPUT"
     validate_archive "$OUTPUT"
-    resume_certbot_timer || die 'Cannot restore certbot.timer after snapshot.'
-    if [[ -e $BACKUP_STORE/.restore-pending ]]; then retire_restore_journal "$BACKUP_STORE/.restore-pending" || exit 1; fi
-    BACKUP_TRACKING=0
     mv -- "$OUTPUT" "$BACKUP_STORE/$name"
     OUTPUT="$BACKUP_STORE/$name"
     BACKUP_FINISHED=1
@@ -3035,28 +3032,34 @@ recover_restore_target() {
         # can now run. Neither phase below ever replaces files.
         if (( ! failed )); then write_restore_phase services || return 1; fi
     fi
+    local active
+    local -a verify=()
     for service in "${RESTORE_SERVICES[@]}"; do
+        if [[ $service == AdGuardHome ]] && (( RESTORE_AGH_UNTOUCHED )); then continue; fi
+        active=0 enabled=0
+        if systemctl is-active --quiet "$service"; then active=1; fi
+        if systemctl is-enabled --quiet "$service"; then enabled=1; fi
+        # An inactive, unchanged unit needs no action and may never have
+        # existed. An active name alone cannot prove recovery of our AGH.
+        if [[ $service == AdGuardHome && ( $active == 1 || ${OLD_ACTIVE[$service]} == active ||
+              $enabled != "${OLD_ENABLED[$service]}" ) ]] && ! preflight_target_adguard resume; then
+            failed=1
+            continue
+        fi
+        verify+=("$service")
         if [[ "${OLD_ACTIVE[$service]}" == active ]]; then
-            if ! systemctl is-active --quiet "$service"; then
-                # The unit may have changed while we were taking the snapshot.
-                # Keep the services journal and continue with the other units.
-                if [[ $service == AdGuardHome ]] && ! preflight_target_adguard resume; then
-                    failed=1
-                    continue
-                fi
-                systemctl start "$service" || failed=1
-            fi
-        elif systemctl is-active --quiet "$service"; then
+            (( active )) || systemctl start "$service" || failed=1
+        elif (( active )); then
             systemctl stop "$service" || failed=1
         fi
-        if systemctl is-enabled --quiet "$service"; then
+        if (( enabled )); then
             [[ "${OLD_ENABLED[$service]}" == 1 ]] || systemctl disable "$service" || failed=1
         elif [[ "${OLD_ENABLED[$service]}" == 1 ]]; then
             systemctl enable "$service" || failed=1
         fi
     done
     # Verify the final set after all starts, stops and changes to enablement.
-    for service in "${RESTORE_SERVICES[@]}"; do
+    for service in "${verify[@]}"; do
         if [[ "${OLD_ACTIVE[$service]}" == active ]]; then
             if ! systemctl is-active --quiet "$service"; then
                 warn "Cannot verify $service is active after Restore rollback."
@@ -3123,6 +3126,7 @@ finish_pending_restore() {
                 certbot.timer) index=1; (( RESUME_CERTBOT_TIMER )) || continue ;;
                 AdGuardHome) index=2; (( RESUME_AGH )) || continue ;;
             esac
+            policy=active
             if ! systemctl is-active --quiet "$service"; then
                 policy=$(systemctl is-enabled "$service" 2>/dev/null) || :
                 if [[ -z $policy ]]; then
@@ -3134,13 +3138,16 @@ finish_pending_restore() {
                     masked|masked-runtime|not-found) ;;
                     *) warn "Не удалось проверить / Cannot read systemctl is-enabled $service"; failed=1; continue ;;
                 esac
-                if [[ $policy == disabled || $policy == masked* || $policy == not-found ]]; then
-                    warn "$service ($policy): запуск пропущен, проверьте службу. / Start skipped, check service policy."
-                elif ! systemctl start "$service" || ! systemctl is-active --quiet "$service"; then
-                    warn "Не удалось запустить $service после Backup. / Cannot restore $service after Backup."
-                    failed=1
-                    continue
-                fi
+            fi
+            if [[ $policy == disabled || $policy == masked* || $policy == not-found ]]; then
+                warn "$service ($policy): запуск пропущен, проверьте службу. / Start skipped, check service policy."
+            elif [[ $service == AdGuardHome ]] && ! preflight_target_adguard resume; then
+                failed=1
+                continue
+            elif [[ $policy != active ]] && { ! systemctl start "$service" || ! systemctl is-active --quiet "$service"; }; then
+                warn "Не удалось запустить $service после Backup. / Cannot restore $service after Backup."
+                failed=1
+                continue
             fi
             case $service in
                 x-ui) RESUME_XUI=0 ;;
@@ -3339,13 +3346,19 @@ cmd_restore() {
     mapfile -t account_domains <<< "$certificate_domains"
     [[ -z "$vision_account_domain" ]] || account_domains+=("$vision_account_domain")
     project_certbot_accounts "$STAGING/files/etc/letsencrypt" "${account_domains[@]}" > /dev/null || die 'Invalid/conflicting managed Certbot account metadata.'
+    # Only this live attempt knows that it has not yet touched AGH. A retry
+    # after interruption must establish ownership even if the name is active.
+    RESTORE_AGH_UNTOUCHED=1
     save_restore_services
     pause_certbot_timer
     # Quiesce only after incoming staged state passes all static/native checks.
     for service in nginx x-ui mtr-backend AdGuardHome; do
         # A unit override may have appeared during preparation. We can still
         # resume the other services through the services phase of the journal.
-        if [[ $service == AdGuardHome ]]; then preflight_target_adguard; fi
+        if [[ $service == AdGuardHome ]]; then
+            preflight_target_adguard
+            RESTORE_AGH_UNTOUCHED=0
+        fi
         stop_snapshot_service "$service" || die "Cannot stop $service before rollback snapshot."
     done
     snapshot_restore_target

@@ -2129,19 +2129,53 @@ systemctl() {
         self.assertIn('disabled',result.stderr)
         self.assertFalse((store/'.restore-pending').exists())
 
+    def backup_with_agh(self):
+        from test_adguard_backup import AdGuardBackup
+        host=AdGuardBackup('runTest')
+        host.setUp()
+        self.addCleanup(host.doCleanups)
+        host.install_fixture()
+        return host
+
+    def test_previous_backup_journal_rechecks_only_paused_agh(self):
+        host=self.backup_with_agh()
+        f=host.fixture
+        store=f.path('/var/backups/x-ui')
+        store.mkdir(parents=True,mode=0o700)
+        pending=store/'.restore-pending'
+        host.install_override()
+        (host.root/'commands').write_text('')
+        # Without a recorded pause the independent AGH is outside recovery.
+        f.write('/var/backups/x-ui/.restore-pending','backup 1 0 1\n',0o600)
+        self.assertEqual(f.run_tool('recover-restore').returncode,0)
+        self.assertFalse(pending.exists())
+        self.assertFalse(any(c[0]=='systemctl' and c[-1]=='AdGuardHome' for c in f.commands()))
+        f.write('/var/backups/x-ui/.restore-pending','backup 1 1 1\n',0o600)
+        states=host.root/'services.json'
+        states.write_text(json.dumps(dict.fromkeys(('certbot.timer','x-ui','AdGuardHome'),'inactive')))
+        result=f.run_tool('recover-restore')
+        self.assertEqual((result.returncode,pending.exists(),host.agh_actions()),(1,True,[]))
+        self.assertIn('ExecStart',result.stderr)
+        self.assertEqual(pending.read_text(),'backup 0 1 0\n')
+        self.assertEqual(json.loads(states.read_text()),{'x-ui':'active','certbot.timer':'active','AdGuardHome':'inactive'})
+        # Old records have no proof that the originally active unit was disabled.
+        host.set_agh_state('enabled.json',False)
+        result=f.run_tool('recover-restore')
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('Start skipped',result.stderr)
+        self.assertFalse(pending.exists())
+        self.assertEqual(host.agh_actions(),[])
+
     def test_crashed_backup_observes_changed_enablement(self):
         for service in ('certbot.timer','x-ui','AdGuardHome'):
             for policy in ('disabled','changed','masked','not-found'):
                 with self.subTest(service=service,policy=policy):
-                    f=PersonalBackup('runTest')
-                    f.setUp()
-                    self.addCleanup(f.doCleanups)
+                    host=self.backup_with_agh()
+                    f=host.fixture
                     states=f.root/'services.json'
                     enabled=f.root/'enabled.json'
-                    states.write_text(json.dumps({**json.loads(states.read_text()),'AdGuardHome':'active'}))
                     enabled.write_text(json.dumps({**json.loads(enabled.read_text()),service:policy!='disabled'}))
                     f.script.write_text(f.script.read_text()+"""
-load_adguard_backup_state() { ADGUARD_HOME=true; }
 systemctl() {
     if [[ $1 == is-enabled && ${!#} == "$UNIT" && -n ${POLICY:-} ]]; then echo "$POLICY"; return 1; fi
     command systemctl "$@" || return $?
@@ -2151,7 +2185,12 @@ systemctl() {
                     result=f.run_tool('backup',UNIT=service)
                     self.assertEqual(result.returncode,-signal.SIGKILL,result.stderr)
                     enabled.write_text(json.dumps({**json.loads(enabled.read_text()),service:False}))
+                    if service=='AdGuardHome' and policy!='disabled':
+                        host.install_override()
                     result=f.run_tool('recover-restore',UNIT=service,POLICY=policy if policy in ('masked','not-found') else '')
+                    if policy!='disabled':
+                        self.assertIn('Start skipped',result.stderr)
+                    self.assertFalse(f.path('/var/backups/x-ui/.restore-pending').exists())
                     self.assertEqual(result.returncode,0,result.stderr)
                     self.assertFalse(json.loads(enabled.read_text())[service])
                     self.assertEqual(json.loads(states.read_text())[service],'active' if policy=='disabled' else 'inactive')
@@ -2159,13 +2198,9 @@ systemctl() {
     def test_backup_sigkill_recovers_only_paused_services(self):
         for service in ('certbot.timer', 'x-ui', 'AdGuardHome'):
             with self.subTest(service=service):
-                f = PersonalBackup('runTest')
-                f.setUp()
-                self.addCleanup(f.doCleanups)
+                f = self.backup_with_agh().fixture
                 states = f.root / 'services.json'
-                states.write_text(json.dumps({**json.loads(states.read_text()), 'AdGuardHome': 'active'}))
                 f.script.write_text(f.script.read_text()+"""
-load_adguard_backup_state() { ADGUARD_HOME=true; }
 systemctl() {
     command systemctl "$@" || return $?
     if [[ $1 == stop && $2 == "${KILL_STOP:-}" ]]; then kill -KILL "$BASHPID"; fi
