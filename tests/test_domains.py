@@ -429,6 +429,97 @@ class Domains(unittest.TestCase):
         op.request=lambda *a,**kw:(502,b'')
         with self.assertRaises(f.module.Refusal): op.https_checks(op.discover())
 
+    def test_native_subscription_defaults_exclusions_and_broken_route(self):
+        f=self.fixture(optional=True)
+        op=f.operation
+        calls=[]
+        def request(name,path,cert,**kwargs):
+            if path.startswith(('/subscription/', '/jsonsub/')):
+                calls.append(path)
+                if kwargs['headers']['User-Agent']=='mihomo' and '?' not in path:
+                    return 200,('proxy-providers:\n  url: https://'+name+path+'?provider=1\n').encode()
+                if 'eligible' not in path and 'rawonly' not in path: return 404,b''
+                if broken: return 502,b''
+                return (200,b'[{"outbounds":[{}]}]') if path.startswith('/jsonsub/') else (200,b'vless://fixture')
+            return 200,b'page'
+        op.request=request
+        broken=False
+        def check():
+            calls.clear()
+            f.module.Operation.https_checks(op,op.discover())
+            return any(p.startswith('/subscription/') for p in calls),any(p.startswith('/jsonsub/') for p in calls)
+        with op.connection(False) as db:
+            db.execute('ALTER TABLE clients ADD COLUMN expiry_time INTEGER')
+            db.execute('ALTER TABLE clients ADD COLUMN limit_hwid INTEGER DEFAULT 0')
+            if 'exclude_from_sub' not in [v[1] for v in db.execute('pragma table_info(inbounds)')]:
+                db.execute('ALTER TABLE inbounds ADD COLUMN exclude_from_sub INTEGER DEFAULT 0')
+            db.execute("UPDATE inbounds SET exclude_from_sub=1 WHERE id IN (SELECT inbound_id FROM client_inbounds)")
+            for cid,label,enabled,expiry,limit,iid in ((78,'expired',1,1,0,98),(79,'disabled',0,0,0,98),
+                    (80,'hwid',1,0,3,98),(81,'rawonly',1,0,0,100),(82,'eligible',1,0,0,98)):
+                db.execute('INSERT INTO clients(id,sub_id,enable,expiry_time,limit_hwid) VALUES(?,?,?,?,?)',
+                           (cid,label,enabled,expiry,limit))
+                db.execute('INSERT INTO client_inbounds VALUES(?,?,?)',(cid,iid,''))
+        yes=('1','t','T','TRUE','true','True')
+        no=('0','f','F','FALSE','false','False')
+        for sub, js, expected in ([(None,None,(True,False)),('','',(True,False))]+
+                [(value,value,(True,True)) for value in yes]+[(value,'1',(False,False)) for value in no]+
+                [('1',value,(True,False)) for value in no]):
+            with self.subTest(sub=sub,js=js):
+                with op.connection(False) as db:
+                    db.execute("DELETE FROM settings WHERE key IN ('subEnable','subJsonEnable')")
+                    if sub is not None:
+                        db.executemany('INSERT INTO settings(key,value) VALUES(?,?)',[('subEnable',sub),('subJsonEnable',js)])
+                self.assertEqual(check(),expected)
+                if expected[0]: self.assertIn('/subscription/rawonly',calls)
+                if expected[1]: self.assertIn('/jsonsub/eligible',calls)
+        broken=True
+        with self.assertRaisesRegex(f.module.Refusal,'RAW'):check()
+        broken=False
+        with op.connection(False) as db:
+            db.execute('UPDATE clients SET enable=0 WHERE id>=81')
+        self.assertEqual(check(),(True,False))
+        self.assertFalse(any(any(v in p for v in ('fixture-sub','hwid','expired','disabled')) for p in calls))
+
+    def test_awg_enabled_and_disabled_in_all_domain_modes(self):
+        for panel,reality in (('new.example',None),(None,'other.example'),('new.example','other.example')):
+            for enabled in (0,1):
+                for foreign in (False,True):
+                    with self.subTest(panel=panel,reality=reality,enabled=enabled,foreign=foreign), \
+                            socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as listener:
+                        if foreign:
+                            listener.bind(('0.0.0.0',8443))
+                        f=self.fixture(optional=True)
+                        op=f.operation
+                        with op.connection(False) as db:
+                            db.execute('UPDATE inbounds SET enable=?,settings=? WHERE id=100',
+                                       (enabled,json.dumps({'server':{'fixture':'keep'}})))
+                            db.execute("INSERT INTO client_inbounds VALUES(77,100,'keep')")
+                        before=f.state()
+                        old=op.check
+                        probes=[]
+                        def check(action,*args):
+                            if action=='amneziawg':
+                                probes.append(True)
+                                if listener.getsockname()[1]==8443:
+                                    raise f.module.Refusal('Foreign UDP owner')
+                            return old(action,*args)
+                        op.check=check
+                        if enabled and foreign:
+                            with self.assertRaisesRegex(f.module.Refusal,'Foreign UDP'):f.change(panel,reality)
+                            self.assertTrue(f.state()==before)
+                        else:
+                            f.change(panel,reality)
+                        self.assertEqual(bool(probes),bool(enabled))
+                        if foreign: self.assertEqual(listener.getsockname()[1],8443)
+                        context=op.discover()
+                        self.assertEqual(context['inbound_roles']['amneziawg'],100)
+                        row=context['rows'][100]
+                        self.assertEqual(row['enable'],enabled)
+                        self.assertEqual(row['share_addr'],f.panel if enabled and foreign else panel or f.panel)
+                        self.assertEqual(json.loads(row['settings'])['server']['fixture'],'keep')
+                        for table in ('client_inbounds','clients'):
+                            self.assertTrue(f.state()[table]==before[table])
+
     def test_disabled_awg_keeps_identity_and_skips_runtime_check(self):
         f=self.fixture(optional=True)
         with f.operation.connection(False) as db:

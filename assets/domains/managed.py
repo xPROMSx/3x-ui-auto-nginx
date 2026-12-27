@@ -859,8 +859,19 @@ class Operation:
         cert = '/etc/letsencrypt/live/'+panel+'/fullchain.pem'
         with self.connection(True) as db:
             settings = dict(db.execute('SELECT key,value FROM settings'))
-            subscriptions = settings.get('subEnable', 'true') == 'true'
-            json_enabled = subscriptions and settings.get('subJsonEnable', 'true') == 'true'
+            # Native effectiveSettingValue and strconv.ParseBool. Invalid
+            # settings must not silently turn off the mandatory route checks.
+            def flag(key, default):
+                value = settings.get(key)
+                if value in (None, ''):
+                    return default
+                if value in ('1', 't', 'T', 'true', 'TRUE', 'True'):
+                    return True
+                require(value in ('0', 'f', 'F', 'false', 'FALSE', 'False'),
+                        f'Недопустимое значение / Invalid panel setting: {key}.')
+                return False
+            subscriptions = flag('subEnable', True)
+            json_enabled = subscriptions and flag('subJsonEnable', False)
             selected = {}
             if subscriptions:
                 columns = {row[1] for row in db.execute('PRAGMA table_info(clients)')}
@@ -869,7 +880,10 @@ class Operation:
                     filters.append("NOT EXISTS (SELECT 1 FROM clients h WHERE h.sub_id=c.sub_id AND h.limit_hwid>0)")
                 if 'expiry_time' in columns:
                     filters.append("COALESCE(c.expiry_time,0)<=0 OR c.expiry_time>unixepoch()*1000")
-                if 'node_id' in context['rows'][context['inbound_roles']['reality']]:
+                inbound = context['rows'][context['inbound_roles']['reality']]
+                if 'exclude_from_sub' in inbound:
+                    filters.append('COALESCE(i.exclude_from_sub,0)=0')
+                if 'node_id' in inbound:
                     filters.append('COALESCE(i.node_id,0)=0')
                 query = ("SELECT c.sub_id,i.protocol FROM clients c JOIN client_inbounds ci ON ci.client_id=c.id "
                          "JOIN inbounds i ON i.id=ci.inbound_id WHERE (" + ") AND (".join(filters) + ") ORDER BY c.id")

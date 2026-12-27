@@ -745,17 +745,104 @@ EOF
         )
         self.assertNotIn(b'current panel settings as follows:', result.stdout.splitlines())
 
+    def test_change_domains_native_flags_exclusions_and_hwid(self):
+        from test_integrated_features import helper
+        domains=helper('domains')
+        op=domains.Operation('unused','unused')
+        path=self.root/'db/x-ui.db'
+        env={**os.environ,'XUI_DB_FOLDER':str(path.parent),'XUI_BIN_FOLDER':str(self.root/'bin'),
+             'XUI_LOG_FOLDER':str(self.root/'logs')}
+        # Use the native HTTPS listeners, real nginx and the installed Clash renderer.
+        template=self.root/'clash.yaml.tpl'
+        template.write_text((ROOT/'assets/clash/clash.yaml').read_text().replace('${DOMAIN}','deploy.example')
+                            .replace('${SUB_PATH}','subscription'))
+        backend=self.root/'mtr.py'
+        backend.write_text((ROOT/'assets/diagnostics/mtr-backend.py').read_text()
+                           .replace('/var/www/subpage/clash.yaml.tpl',str(template)))
+        daemon=self.launch([sys.executable,str(backend),'--port',str(self.backends['api'])],'domain-mihomo')
+        self.ready(daemon,('127.0.0.1',self.backends['api']))
+        self.nginx_config()
+        with sqlite3.connect(path) as db:
+            db.execute("UPDATE clients SET limit_hwid=2")
+            db.execute("UPDATE inbounds SET exclude_from_sub=1 WHERE id=?",(self.rows['ws']['id'],))
+            for label,role in (('hidden','ws'),('visible','xhttp')):
+                cid=db.execute('INSERT INTO clients(email,sub_id,uuid,enable) VALUES(?,?,?,1)',
+                               (label,label,str(uuid.uuid4()))).lastrowid
+                db.execute('INSERT INTO client_inbounds(client_id,inbound_id) VALUES(?,?)',(cid,self.rows[role]['id']))
+            tables=[row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%hwid%'")]
+            self.assertTrue(tables,'Expected native HWID table')
+            db.row_factory=sqlite3.Row
+            rows={r['id']:dict(r) for r in db.execute('SELECT * FROM inbounds')}
+        context=dict(domains=dict(panel='deploy.example',reality='cover.example',vision=None),rows=rows,
+                     inbound_roles=dict(reality=self.rows['reality']['id']),hysteria_cover=True)
+        def counts():
+            with sqlite3.connect(path) as db:
+                return [db.execute('SELECT count(*) FROM "'+table+'"').fetchone()[0] for table in tables]
+        original=op.run
+        def commands(*args,**opts):
+            if args[0]=='systemctl':return str(panel.pid).encode()
+            return original(*args,**opts)
+        connect=socket.create_connection
+        def endpoint(address,*args,**opts):
+            return connect(('127.0.0.1',self.public) if address==('127.0.0.1',443) else address,*args,**opts)
+        calls=[]
+        def request(domain,route,cert,**opts):
+            if route.startswith(('/subscription/','/jsonsub/')):
+                calls.append(route)
+            return domains.Operation.request(op,domain,route,str(self.cert),**opts)
+        op.run=commands
+        op.request=request
+        op.connection=lambda readonly:sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)
+        for n,(master,js,limited) in enumerate(((None,None,False),('','1',False),('1','true',True),('0','1',False))):
+            with sqlite3.connect(path) as db:
+                for key,value in (('subEnable',master),('subJsonEnable',js)):
+                    db.execute('DELETE FROM settings WHERE key=?',(key,))
+                    if value is not None: db.execute('INSERT INTO settings(key,value) VALUES(?,?)',(key,value))
+                db.execute("UPDATE clients SET limit_hwid=? WHERE email='visible'",(int(limited),))
+            panel=self.launch([self.xui],f'domain-flags-{n}',env)
+            try:
+                self.ready(panel,('127.0.0.1',self.backends['panel']))
+                if master!='0': self.ready(panel,('127.0.0.1',self.backends['sub']))
+                before=counts()
+                calls.clear()
+                with patch.object(domains.socket,'create_connection',side_effect=endpoint):
+                    op.https_checks(context)
+                self.assertEqual(before,counts())
+                self.assertEqual(bool(calls),master!='0')
+                self.assertEqual(any(p.startswith('/jsonsub/') for p in calls),n in (1,2))
+                self.assertFalse(any('fixture' in p or 'hidden' in p for p in calls))
+                self.assertEqual('/subscription/visible' in calls,n in (0,1))
+            finally:
+                stop(panel)
+                self.release_subscription_socket()
+
     def test_domain_updates_preserve_native_schema_and_host_client_bindings(self):
         from test_integrated_features import helper
         domains=helper('domains');root=self.root/'native-domain-root';folder=root/'etc/x-ui';folder.mkdir(parents=True)
         path=folder/'x-ui.db'
+        # Build an actual AWG identity, keys and client attachment through
+        # the official API. Only the isolated DB copy uses production ports.
+        env={**os.environ,'XUI_DB_FOLDER':str(self.root/'db'),'XUI_BIN_FOLDER':str(self.root/'bin'),
+             'XUI_LOG_FOLDER':str(self.root/'logs')}
+        server=self.launch([self.xui],'domain-awg',env)
+        self.ready(server,('127.0.0.1',self.backends['panel']))
+        with tempfile.TemporaryDirectory(dir=self.root) as directory:
+            api=helper('amneziawg').Panel(f"https://deploy.example:{self.backends['panel']}/panel/",
+                'integration',self.auth,directory,['--cacert',str(self.cert),
+                '--resolve',f"deploy.example:{self.backends['panel']}:127.0.0.1"])
+            awg=api.create('deploy.example',port(self.allocated_ports,udp=True))
+            api.request('panel/api/clients/add',{'client':{'email':'domain-awg','enable':True},
+                                                 'inboundIds':[awg['id']]})
+        stop(server)
         with sqlite3.connect(self.root/'db/x-ui.db') as source, sqlite3.connect(path) as target:source.backup(target)
         def connect(readonly=False):
             db=sqlite3.connect('file:'+str(path)+'?mode='+('ro' if readonly else 'rw'),uri=True)
             db.row_factory=sqlite3.Row;return db
         canonical,_=seed(private_key=self.private,public_key=self.public_key)
         with connect() as db:
-            for row in db.execute('SELECT id,remark FROM inbounds').fetchall():
+            db.execute("UPDATE inbounds SET port=8443,tag='inbound-8443-udp' WHERE id=?",(awg['id'],))
+            self.assertEqual(db.execute("SELECT count(*) FROM client_inbounds WHERE inbound_id=?",(awg['id'],)).fetchone()[0],1)
+            for row in db.execute('SELECT id,remark FROM inbounds WHERE id<>?',(awg['id'],)).fetchall():
                 original=canonical[row['remark'].split()[-1]]
                 db.execute('UPDATE inbounds SET listen=?,port=?,stream_settings=? WHERE id=?',
                            (original['listen'],original['port'],original['stream_settings'],row['id']))
@@ -775,10 +862,13 @@ EOF
 
         original_triggers = triggers()
         operation = domains.Operation('unused','unused',root)
-        for panel, reality in (('new-panel.example', 'cover.example'),
-                               ('deploy.example', 'new-cover.example'),
-                               ('new-panel.example', 'new-cover.example')):
-            with self.subTest(panel=panel, reality=reality):
+        from itertools import product
+        changes = (('new-panel.example', 'cover.example'), ('deploy.example', 'new-cover.example'),
+                   ('new-panel.example', 'new-cover.example'))
+        for enabled, (panel, reality) in product((0,1), changes):
+            with self.subTest(panel=panel, reality=reality, enabled=enabled):
+                with connect() as db:
+                    db.execute('UPDATE inbounds SET enable=? WHERE id=?',(enabled,awg['id']))
                 before = state()
                 with connect(True) as db:
                     context = domains.database_context(db,'deploy.example','cover.example')
@@ -790,6 +880,9 @@ EOF
                     with patch.object(operation,'connection',side_effect=connect):
                         operation.database_update({'database':edits},forward)
                     after = state()
+                    row=next(row for row in after['inbounds'] if row['id']==awg['id'])
+                    self.assertEqual(row['enable'],enabled)
+                    self.assertEqual(row['share_addr'],panel if forward else 'deploy.example')
                     for table, rows in previous.items():
                         self.assertEqual(len(rows),len(after[table]),'Native table row count changed: '+table)
                         for old,new in zip(rows,after[table]):
@@ -1981,10 +2074,11 @@ rules:
         self.addCleanup(udp.close); udp.settimeout(1)
         udp_port = udp.getsockname()[1]; self.allocated_ports.add(udp_port)
         done = threading.Event(); self.addCleanup(done.set)
+        echoed = set()
         def echo():
             while not done.is_set():
                 try:
-                    data,address = udp.recvfrom(65536); udp.sendto(data,address)
+                    data,address = udp.recvfrom(65536); udp.sendto(data,address); echoed.add(data)
                 except socket.timeout: pass
                 except OSError: return
         threading.Thread(target=echo,daemon=True).start()
@@ -2050,7 +2144,7 @@ rules:
                 db.execute('INSERT INTO settings(key,value) VALUES(?,?)',(key,value))
         client = self.launch([self.xui],'awg-client',client_env)
         self.ready(client,('127.0.0.1',socks))
-        def transfer():
+        def transfer(cycle):
             result = subprocess.run(['curl','-fsS','--noproxy','','--max-time','20',
                 '--socks5-hostname',f'127.0.0.1:{socks}',f'http://198.18.0.1:{self.origin.server_port}/awg'],
                 capture_output=True,timeout=25)
@@ -2064,23 +2158,33 @@ rules:
                 with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as tunnel:
                     tunnel.settimeout(20)
                     prefix = b'\x00\x00\x00\x01'+socket.inet_aton('198.18.0.1')+udp_port.to_bytes(2,'big')
-                    tunnel.sendto(prefix+self.marker.encode(),relay)
-                    data,_ = tunnel.recvfrom(65536)
-                    self.assertEqual(data[10:],self.marker.encode())
-        transfer()
+                    marker = self.marker.encode()+cycle.to_bytes(2,'big')
+                    tunnel.sendto(prefix+marker,relay)
+                    try:
+                        data,_ = tunnel.recvfrom(65536)
+                    except TimeoutError:
+                        bound = subprocess.check_output(['ss','-H','-lunp'],text=True,timeout=3)
+                        self.fail(f'AWG UDP cycle={cycle} origin_replied={marker in echoed} '
+                                  f'server_alive={server.poll() is None} client_alive={client.poll() is None} '
+                                  f'server_bound={("pid="+str(server.pid)+",") in bound} '
+                                  f'relay_bound={any(l.split()[3].endswith(":"+str(relay[1])) for l in bound.splitlines())}')
+                    self.assertEqual(data[10:],marker)
+        transfer(0)
         self.client('hysteria2',server_log='awg-panel-active.log')  # Existing UDP/443 profile still transfers while AWG is active.
         # Reconnect with a fresh client session after the server loses volatile WG sessions.
-        stop(client)
-        stop(server); self.release_subscription_socket()
-        server = self.launch([self.xui],'awg-panel-restarted',env)
-        self.ready(server,udp_port=awg_port,udp_address="0.0.0.0")
-        client = self.launch([self.xui],"awg-client-reconnected",client_env)
-        self.ready(client,("127.0.0.1",socks))
-        transfer()
-        with sqlite3.connect(self.root/'db/x-ui.db') as db:
-            self.assertTrue(json.loads(db.execute('SELECT settings FROM inbounds WHERE id=?',
-                (inbound['id'],)).fetchone()[0]) == settings,'AWG state changed after panel restart')
-            self.assertEqual(db.execute('PRAGMA quick_check').fetchone(),('ok',))
+        for cycle in range(1,9):
+            stop(client)
+            stop(server); self.release_subscription_socket()
+            server = self.launch([self.xui],f'awg-panel-restarted-{cycle}',env)
+            self.ready(server,udp_port=awg_port,udp_address="0.0.0.0")
+            client = self.launch([self.xui],f'awg-client-reconnected-{cycle}',client_env)
+            self.ready(client,("127.0.0.1",socks))
+            transfer(cycle)
+            with sqlite3.connect(self.root/'db/x-ui.db') as db:
+                self.assertTrue(json.loads(db.execute('SELECT settings FROM inbounds WHERE id=?',
+                    (inbound['id'],)).fetchone()[0]) == settings,'AWG state changed after panel restart')
+                self.assertEqual(db.execute('PRAGMA quick_check').fetchone(),('ok',))
+        print('AWG: 8 independent reconnects, 9 TCP and 9 UDP transfers passed',flush=True)
         # Wrong header protection is a genuine cryptographic negative, with no retries.
         stop(client)
         outbound['headerProtectionKey'] = base64.b64encode(os.urandom(32)).decode()
