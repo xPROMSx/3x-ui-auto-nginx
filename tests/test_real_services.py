@@ -376,6 +376,10 @@ location / {{ return 404; }} }}\n'''
                     'cat AdGuardHome')
                         printf 'ExecStart=%s/AdGuardHome -c %s/AdGuardHome.yaml -w %s --no-check-update -s run\n' \
                             "$AGH_DIR" "$AGH_DIR" "$AGH_DIR" ;;
+                    'show -p ExecStart -p NeedDaemonReload AdGuardHome')
+                        args=$(systemctl cat AdGuardHome)
+                        echo "ExecStart={ path=$AGH_DIR/AdGuardHome ; argv[]=${args#ExecStart=} ; ignore_errors=no ; status=0 }"
+                        echo NeedDaemonReload=no ;;
                     'is-active --quiet AdGuardHome') return 0 ;;
                     'show -p MainPID --value AdGuardHome') printf '%s\n' "$fixture_pid" ;;
                     *) return 1 ;;

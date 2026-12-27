@@ -163,7 +163,13 @@ if name == 'systemctl':
             print(state)
         sys.exit(0 if active else 3)
     if command == 'show' and service == 'AdGuardHome':
-        print(str(root / 'etc/systemd/system/AdGuardHome.service') if 'FragmentPath' in ' '.join(args) else '12345')
+        unit = root / 'etc/systemd/system/AdGuardHome.service'
+        if 'ExecStart' in args:
+            argv = unit.read_text().split('ExecStart=')[-1].splitlines()[0].strip()
+            print('ExecStart={ path='+argv.split()[0]+' ; argv[]='+argv+' ; ignore_errors=no ; status=0 }')
+            print('NeedDaemonReload=no')
+        else:
+            print(str(unit) if 'FragmentPath' in ' '.join(args) else '12345')
     if command == 'show' and service == 'x-ui':
         print('54321')
     if command == 'disable':
@@ -171,6 +177,8 @@ if name == 'systemctl':
     if command == 'cat':
         if service == 'AdGuardHome' and (root / 'etc/systemd/system/AdGuardHome.service').exists():
             print((root / 'etc/systemd/system/AdGuardHome.service').read_text())
+            for drop in sorted((root/'etc/systemd/system/AdGuardHome.service.d').glob('*.conf')):
+                print(drop.read_text())
         sys.exit(0 if (root / ('etc/systemd/system/' + service + '.service')).exists() or service == 'nginx' else 1)
     if command in ('start', 'stop'):
         if command == 'start' and service == 'x-ui' and (os.environ.get('FAIL_XUI_START') or

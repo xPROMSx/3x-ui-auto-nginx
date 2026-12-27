@@ -1497,6 +1497,23 @@ manager_menu
         f.write('/etc/systemd/system/AdGuardHome.service', 'ExecStart=/opt/AdGuardHome/AdGuardHome')
         services = f.root/'services.json'
         services.write_text(json.dumps({**json.loads(services.read_text()),'AdGuardHome':'active'}))
+        self.check_unowned_target(archive, script, 'managed.json')
+
+    def test_restore_menu_preserves_overridden_adguard(self):
+        from test_adguard_backup import AdGuardBackup
+        host=AdGuardBackup('runTest')
+        host.setUp()
+        self.addCleanup(host.doCleanups)
+        self.f=host.fixture
+        archive=self.f.backup()
+        host.install_fixture()
+        host.install_override()
+        self.f.write('/opt/AdGuardHome/data/operator-data', 'keep')
+        self.check_unowned_target(archive, self.restore_menu_script(), 'ExecStart')
+
+    def check_unowned_target(self, archive, script, diagnostic):
+        f=self.f
+        services=f.root/'services.json'
         protected = [services, f.root/'enabled.json', f.path('/etc/x-ui/x-ui.db'),
                      f.path('/etc/nginx/nginx.conf'), f.path('/opt/AdGuardHome/data/operator-data'),
                      f.path('/etc/systemd/system/AdGuardHome.service')]
@@ -1504,7 +1521,8 @@ manager_menu
         (f.root/'commands').write_text('')
         code, text = tty_run(script, b'1\n3\n3\n'+str(archive).encode()+b'\nn\nn\nYES\n0\n', timeout=90, env=f.env)
         self.assertNotEqual(code, 0)
-        self.assertIn('managed.json', text)
+        self.assertIn(diagnostic, text)
+        self.assertNotIn('/bin/sleep', text)
         self.assertIn('Restore: FAILED', text)
         self.assertFalse(any(c[:2] in (['systemctl','stop'],['systemctl','disable']) for c in f.commands()))
         self.assertTrue(before == [(p.stat().st_ino,p.read_bytes()) for p in protected])

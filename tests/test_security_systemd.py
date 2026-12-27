@@ -450,11 +450,15 @@ apt_system() {
             units={name:prefix+'-'+str(i)+('.timer' if name=='certbot.timer' else '.service') for i,name in enumerate(names)}
             paths={name:Path('/run/systemd/system')/unit for name,unit in units.items()}
             timer_service=paths['certbot.timer'].with_suffix('.service')
+            unit=units['AdGuardHome']
+            drop=paths['AdGuardHome'].with_suffix('.service.d')/'local.conf'
             def cleanup():
                 for unit in (*units.values(),timer_service.name):
                     subprocess.run(['systemctl','stop',unit],check=False,capture_output=True)
                     subprocess.run(['systemctl','disable',unit],check=False,capture_output=True)
                     subprocess.run(['systemctl','reset-failed',unit],check=False,capture_output=True)
+                drop.unlink(missing_ok=True)
+                if drop.parent.exists(): drop.parent.rmdir()
                 for path in (*paths.values(),timer_service):path.unlink(missing_ok=True)
                 run('systemctl','daemon-reload')
             self.addCleanup(cleanup)
@@ -479,6 +483,32 @@ apt_system() {
             result=apply('prepare_stopped_adguard_service')
             self.assertEqual(result.returncode,0,result.stderr)
             run('systemd-analyze','verify',str(paths['AdGuardHome']))
+            def check_command(executable, accepted):
+                actual=run('systemctl','show',unit,'-p','ExecStart','--value')
+                self.assertTrue('path='+str(executable)+' ;' in actual)
+                result=apply('agh_unit')
+                self.assertEqual(result.returncode==0,accepted)
+                self.assertNotIn('/bin/sleep',result.stdout+result.stderr)
+            native=agh/'AdGuardHome'
+            check_command(native, True)
+            drop.parent.mkdir()
+            harmless='[Service]\nWorkingDirectory=/tmp\n'
+            drop.write_text(harmless)
+            run('systemctl','daemon-reload')
+            check_command(native, True)
+            drop.write_text('[Service]\nExecStart =\nExecStart = /bin/sleep 600\n')
+            run('systemctl','daemon-reload')
+            run('systemctl','start',unit)
+            check_command('/bin/sleep', False)
+            # The active unit stays loaded while only the on-disk file changes.
+            drop.write_text(harmless)
+            check_command('/bin/sleep', False)
+            self.assertTrue('path=/bin/sleep ;' in run('systemctl','show',unit,'-p','ExecStart','--value'))
+            run('systemctl','stop',unit)
+            drop.unlink()
+            run('systemctl','daemon-reload')
+            check_command(native, True)
+            print('REAL AGH ExecStart base, harmless drop-in, spaced override, stale manager: PASS',flush=True)
             cases=[{'x-ui':('inactive',True),'nginx':('inactive',False),'mtr-backend':('active',False),
                     'certbot.timer':('inactive',False),'AdGuardHome':('inactive',False)},
                    {name:('failed' if name=='x-ui' else 'inactive' if name=='AdGuardHome' else 'active',True) for name in names},

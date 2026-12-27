@@ -410,6 +410,10 @@ enable_agh_updates
         self.install_fixture()
         return plain, self.fixture.backup()
 
+    def install_override(self):
+        self.fixture.write('/etc/systemd/system/AdGuardHome.service.d/local.conf',
+                           '[Service]\nExecStart =\nExecStart = /bin/sleep 600\n')
+
     def test_restore_refuses_independent_adguard_before_mutation(self):
         f = self.fixture
         archives = self.target_archives()
@@ -419,15 +423,16 @@ enable_agh_updates
         unit = f.path('/etc/systemd/system/AdGuardHome.service')
         helper = f.path('/usr/local/lib/3x-ui-pro/managed-adguard.sh')
         snippet = f.path('/etc/nginx/snippets/x-ui-auto-optional/adguard.conf')
+        drop = f.path('/etc/systemd/system/AdGuardHome.service.d/local.conf')
         def snapshot():
-            protected = [unit, helper, self.root/'services.json', self.root/'enabled.json']
+            protected = [unit, drop, helper, self.root/'services.json', self.root/'enabled.json']
             for directory in (agh, f.path('/etc/nginx'), f.path('/etc/x-ui')):
                 protected.extend(p for p in directory.rglob('*') if p.is_file())
             return {p: (p.stat().st_ino, p.read_bytes()) for p in protected if p.exists()}
         for incoming, archive in enumerate(archives):
             for case, diagnostic in (('directory','managed.json'), ('missing','managed.json'),
                                      ('empty','managed.json'), ('corrupt','managed.json'),
-                                     ('mismatch','AdGuardHome.yaml'), ('unit','ExecStart'),
+                                     ('mismatch','AdGuardHome.yaml'), ('unit','ExecStart'), ('drop','ExecStart'),
                                      ('route','adguard.conf'), ('missing-data','managed.json')):
                 with self.subTest(incoming=incoming, case=case):
                     self.install_fixture()
@@ -448,6 +453,9 @@ enable_agh_updates
                     if case == 'corrupt': meta.write_bytes(b'{')
                     if case == 'mismatch':
                         meta.write_text(json.dumps({**json.loads(meta.read_text()), 'dns_port': 18083}))
+                    (self.root/'mutation-trace').unlink(missing_ok=True)
+                    drop.unlink(missing_ok=True)
+                    if case == 'drop': self.install_override()
                     if case == 'unit': unit.write_text('ExecStart=/opt/independent/AdGuardHome\n')
                     if case == 'route': snippet.write_text('# independent route\n')
                     if case == 'missing-data':
@@ -460,6 +468,7 @@ enable_agh_updates
                     result = f.run_tool('restore', archive)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(diagnostic, result.stderr)
+                    self.assertNotIn('/bin/sleep', result.stdout+result.stderr)
                     self.assertFalse((self.root/'unknown-executed').exists())
                     self.assertFalse((self.root/'mutation-trace').exists())
                     self.assertFalse(any('/opt/independent/' in arg for c in f.commands() for arg in c))
@@ -467,6 +476,46 @@ enable_agh_updates
                                          for c in f.commands()))
                     self.assertTrue(before == snapshot(), 'Unowned target changed')
                     self.assertFalse((archive.parent/'.restore-pending').exists())
+
+    def test_override_while_snapshotting_returns_previous_services(self):
+        f=self.fixture
+        start='snapshot_restore_target() {'
+        f.script.write_text(f.script.read_text().replace(start,
+            start+'\n    mv "$ROOT/override" "$ROOT/etc/systemd/system/AdGuardHome.service.d/local.conf"'))
+        self.check_late_override(during_stop=False)
+
+    def test_override_during_restore_stop_returns_previous_services(self):
+        self.check_late_override(during_stop=True)
+
+    def check_late_override(self, during_stop):
+        f=self.fixture
+        archive=f.backup()
+        self.install_fixture()
+        self.install_override()
+        drop=f.path('/etc/systemd/system/AdGuardHome.service.d/local.conf')
+        drop.rename(self.root/'override')
+        if during_stop:
+            controller=f.bin/'systemctl'
+            controller.write_text(controller.read_text().replace(
+                "if command in ('start', 'stop'):",
+            """if command == 'stop' and service == 'x-ui':
+        (root/'override').rename(root/'etc/systemd/system/AdGuardHome.service.d/local.conf')
+    if command in ('start', 'stop'):"""))
+        protected=[f.path(p) for p in ('/etc/x-ui/x-ui.db','/etc/nginx/nginx.conf',
+                                        '/opt/AdGuardHome/data/querylog.json')]
+        before=[p.read_bytes() for p in protected]
+        def policy():
+            return [json.loads((self.root/name).read_text()) for name in ('services.json','enabled.json')]
+        old=policy()
+        (self.root/'commands').write_text('')
+        result=f.run_tool('restore',archive)
+        self.assertTrue(drop.is_file())
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn('ExecStart',result.stderr)
+        self.assertEqual(any(c[:3]==['systemctl','stop','AdGuardHome'] for c in f.commands()),not during_stop)
+        self.assertTrue(before==[p.read_bytes() for p in protected])
+        self.assertEqual(old,policy())
+        self.assertFalse((archive.parent/'.restore-pending').exists())
 
     def test_restore_accepts_absent_stopped_and_incomplete_owned_adguard(self):
         f = self.fixture

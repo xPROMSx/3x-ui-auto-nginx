@@ -1950,20 +1950,35 @@ PY
 }
 
 agh_unit() {
-    local unit
+    local unit loaded
+    # Never reload a possibly foreign unit or expose its arguments.
     unit=$(systemctl cat AdGuardHome) || return 1
-    grep -Eq '^ExecStart=' <<< "$unit" || return 1
-    # The unit may be foreign. Keep its contents out of process arguments.
-    python3 - "$AGH_DIR" "$AGH_UPDATES_ENABLED" 3<<< "$unit" <<'PY'
+    loaded=$(systemctl show -p ExecStart -p NeedDaemonReload AdGuardHome) || return 1
+    python3 - "$AGH_DIR" "$AGH_UPDATES_ENABLED" 3<<< "$unit" 4<<< "$loaded" <<'PY'
 import shlex, sys
 root, updates = sys.argv[1:]
+commands = []
 with open(3) as unit:
-    lines = [line for line in unit if line.startswith('ExecStart=')]
-if not (len(lines) == 1):
+    for line in unit:
+        key, sep, value = line.partition('=')
+        if sep and key.strip() == 'ExecStart':
+            if value.strip():
+                commands.append(value)
+            else:
+                commands.clear()  # A drop-in may reset the list.
+if len(commands) != 1:
     raise ValueError('Invalid AGH unique ExecStart')
-args = shlex.split(lines[0].split('=', 1)[1])
-if not (args[0] == root + '/AdGuardHome'):
+args = shlex.split(commands[0])
+if not args or args[0] != root + '/AdGuardHome':
     raise ValueError('Invalid AGH service executable')
+# The supported arguments contain no whitespace. Compare the complete command
+# to the manager's view, including the executable, before trusting the unit.
+with open(4) as loaded:
+    properties = loaded.read().splitlines()
+current = [line for line in properties if line.startswith('ExecStart=')]
+expected = f'ExecStart={{ path={args[0]} ; argv[]={" ".join(args)} ; ignore_errors=no ;'
+if 'NeedDaemonReload=no' not in properties or len(current) != 1 or not current[0].startswith(expected):
+    raise ValueError('Unconfirmed loaded AGH ExecStart')
 # Accept the short/long and --name=value spellings of the same bounded
 # service contract. Reject duplicate or unknown options rather than counting
 # words, which makes harmless serialization changes look like foreign units.
@@ -3316,9 +3331,15 @@ cmd_restore() {
     pause_certbot_timer
     # Quiesce only after incoming staged state passes all static/native checks.
     for service in nginx x-ui mtr-backend AdGuardHome; do
+        # A unit override may have appeared during preparation. We can still
+        # resume the other services through the services phase of the journal.
+        if [[ $service == AdGuardHome ]]; then preflight_target_adguard; fi
         stop_snapshot_service "$service" || die "Cannot stop $service before rollback snapshot."
     done
     snapshot_restore_target
+    # The snapshot can take time. A conflict here only requires resuming
+    # services, so do not arm file replacement until ownership still matches.
+    preflight_target_adguard
     write_restore_phase replacing 0 || die 'Cannot arm rollback before replacing managed state.'
     cleanup_adguard || die 'Cannot clean target AdGuard Home; core state was not replaced.'
     stage 'Stopping services and restoring managed state'

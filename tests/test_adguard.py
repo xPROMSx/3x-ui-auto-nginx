@@ -62,11 +62,17 @@ sha256sum() {
 }
 systemctl() {
     echo "systemctl $*" >> "$CALLS"
-    local verb=$1 unit="${!#}"
+    local verb=$1 unit="${!#}" file=$ROOT/etc/systemd/system/AdGuardHome.service args
     case "$verb" in
-        cat) [[ -f "$ROOT/etc/systemd/system/AdGuardHome.service" ]] || return 1; cat "$ROOT/etc/systemd/system/AdGuardHome.service" ;;
+        cat) [[ -f "$file" ]] || return 1; cat "$file"
+            if [[ -f "$file.d/local.conf" ]]; then cat "$file.d/local.conf"; fi ;;
         show)
             if [[ "$*" == *FragmentPath* ]]; then echo "$ROOT/etc/systemd/system/AdGuardHome.service";
+            elif [[ $* == *ExecStart* ]]; then
+                args=$(sed -nE 's/^[[:space:]]*ExecStart[[:space:]]*=[[:space:]]*//p' "$file" | tail -1)
+                if [[ -e "$ROOT/loaded" ]]; then args=$(cat "$ROOT/loaded"); fi
+                echo "ExecStart={ path=${args%% *} ; argv[]=$args ; ignore_errors=no ; status=0 }"
+                echo NeedDaemonReload=no
             else echo 12345; fi ;;
         is-active) [[ -e "$ROOT/active" ]]; return $? ;;
         is-enabled) [[ -e "$ROOT/enabled" ]]; return $? ;;
@@ -458,6 +464,29 @@ install_adguard''')
             unit.write_text(text)
             r = self.run_shell((), 'source "$HELPER_FIXTURE"; agh_config && agh_unit')
             self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
+
+    def test_effective_unit_with_drop_ins(self):
+        result = self.run_shell(('cleanup_adguard','adguard_stage','install_adguard'), 'install_adguard')
+        self.assertEqual(result.returncode, 0)
+        unit = self.root/'etc/systemd/system/AdGuardHome.service'
+        override = unit.parent/(unit.name+'.d')/'local.conf'
+        override.parent.mkdir()
+        original = unit.read_text().partition('=')[2].strip()
+        for whitespace in ('', ' ', '\t'):
+            with self.subTest(whitespace=whitespace):
+                key = whitespace+'ExecStart'+whitespace+'='+whitespace
+                for disk, loaded, accepted in (('/bin/sleep 600','/bin/sleep 600',False),
+                                               ('/bin/sleep 600',original,False),
+                                               (original,'/bin/sleep 600',False),
+                                               (original,original,True)):
+                    override.write_text(f'[Service]\nWorkingDirectory=/tmp\n{key}\n{key}{disk}\n')
+                    (self.root/'loaded').write_text(loaded)
+                    self.calls.write_text('')
+                    result=self.run_shell(('cleanup_adguard',),'cleanup_adguard check')
+                    self.assertEqual(result.returncode==0,accepted)
+                    self.assertNotIn('/bin/sleep',result.stdout+result.stderr)
+                    for action in ('stop','disable','daemon-reload'):
+                        self.assertNotIn('systemctl '+action,self.calls.read_text())
 
     def test_cosmetic_yaml_indentation_and_comments(self):
         r = self.run_shell(('cleanup_adguard','adguard_stage','install_adguard'), 'install_adguard')
