@@ -1265,7 +1265,9 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     'checks.installed(cold=True)','checks.transports()','checks.change_domains()',
                     'checks.restore_before_domains()',
                     'systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service',
-                    'checks.native_agh_update()','checks.prepare_reinstall()','reinstall','checks.verify_reinstall()',
+                    'checks.native_agh_update()',
+                    'systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service',
+                    'checks.prepare_reinstall()','reinstall','checks.verify_reinstall()',
                     'dot-restore-source','checks.restore_source(dot=True)',
                     'checks.restore_dot_target()','checks.change_dot_panel()']
                 agh_calls=['positive','__import__("update").prepare_base_cdn()',

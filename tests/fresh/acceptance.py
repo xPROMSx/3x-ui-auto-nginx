@@ -554,13 +554,17 @@ def fresh_acceptance(ref, group='all'):
         invoke('checks.change_domains()', 'change-domains', 1200, tty=True)
         phase = 'restore-before-domains'
         invoke('checks.restore_before_domains()', 'restore-before-domains', 600, tty=True)
-        # Give AGH its own start budget after earlier operations in the same guest.
-        reset = ssh('systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service')
-        assert reset.returncode == 0, 'Cannot reset the start counter of the active x-ui service'
+        # Separate independent phases on this disk. Restore and Backup both
+        # restart the panel and can otherwise exhaust the same start budget.
+        def reset_active_panel_counter():
+            reset = ssh('systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service')
+            assert reset.returncode == 0, 'Cannot reset the start counter of the active x-ui service'
+        reset_active_panel_counter()
         phase = 'native-agh-update'
         invoke('checks.native_agh_update()', 'native-agh-update', 1200, tty=True)
         started = time.monotonic()
         phase = 'reinstall-prepare'
+        reset_active_panel_counter()
         invoke('checks.prepare_reinstall()', 'reinstall-prepare')
         phase = 'reinstall-main'
         install('reinstall', ref)
