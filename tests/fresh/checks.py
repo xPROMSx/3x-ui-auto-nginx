@@ -1341,7 +1341,7 @@ def _native_agh_update():
     from string import Template
     yaml = (agh/'AdGuardHome.yaml').read_text()
     password_hash = re.search(r"(?m)^ +password: ['\"]?(\$2[aby]\$12\$[./A-Za-z0-9]{53})['\"]?\s*$", yaml)[1]
-    template = re.search(r'cat > /opt/AdGuardHome/AdGuardHome.yaml <<EOFAGH\n(.*?)\nEOFAGH',
+    template = re.search(r'<<EOFAGH\n(.*?)\nEOFAGH',
                          (ROOT/'x-ui-latest.sh').read_text(), re.S)[1]
     ports = json.loads(metadata.read_text())
     fixture_config=Template(template).substitute(

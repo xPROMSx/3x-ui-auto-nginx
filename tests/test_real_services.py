@@ -133,7 +133,7 @@ class RealServices(unittest.TestCase):
         self.work=self.root/'AdGuardHome';self.work.mkdir()
         shutil.copyfile(self.agh,self.work/'AdGuardHome');(self.work/'AdGuardHome').chmod(0o755)
         self.config=self.work/'AdGuardHome.yaml'
-        template=re.search(r'cat > /opt/AdGuardHome/AdGuardHome.yaml <<EOFAGH\n(.*?)\nEOFAGH',function('adguard_stage'),re.S)[1]
+        template=re.search(r'<<EOFAGH\n(.*?)\nEOFAGH',function('adguard_stage'),re.S)[1]
         self.assertIn('address: 127.0.0.1:${AGH_WEB_PORT}',template)
         self.assertIn('    - 127.0.0.1',template);self.assertIn('schema_version: 34',template)
         self.assertIn('enabled: false',template);self.assertIn('insecure_enabled: true',template)

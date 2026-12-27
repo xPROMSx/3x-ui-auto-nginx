@@ -1259,7 +1259,8 @@ class PersonalBackup(unittest.TestCase):
         foreign_certificate = foreign.read_bytes()
         rules = '/etc/ufw/user.rules'
         administrator_rule = 'allow from 192.0.2.1 to any port 8443 proto udp'
-        self.write(rules, f'{administrator_rule}\nallow 8443/udp\n')
+        managed_rule = "allow 8443/udp comment '3x-ui-auto-nginx'"
+        self.write(rules, f'{administrator_rule}\n{managed_rule}\n')
         archive = self.backup()
         hook = certroot/'renewal-hooks/deploy/3x-ui-auto-nginx-vision'
         current = hook.read_bytes()
@@ -1294,7 +1295,7 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         self.assertEqual(before_restore, (False, False, False, False, administrator_rule+'\n'))
         self.assertEqual(foreign.read_bytes(), foreign_certificate)
-        self.assertIn('allow 8443/udp', self.path(rules).read_text().splitlines())
+        self.assertIn(managed_rule, self.path(rules).read_text().splitlines())
         self.assertEqual(hook.read_bytes(), current)
         self.assertTrue(self.path('/etc/letsencrypt/live/vision.example.com/fullchain.pem').is_file())
         source = relocated(function('render_vision_hook'), self.root)
@@ -3294,13 +3295,19 @@ systemctl() {
 
     def test_restore_pauses_certbot_before_replacement_and_validates_after_activation(self):
         archive=self.backup()
+        # An unchanged renewal file no longer needs a replacement.
+        renewal=self.path('/etc/letsencrypt/renewal/example.com.conf')
+        incoming=renewal.read_bytes()
+        renewal.write_bytes(incoming+b'\n# different target\n')
         (self.root/'commands').write_text('')
         result=self.run_tool('restore',archive)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         calls=self.commands()
         pause=calls.index(['systemctl','stop','certbot.timer'])
         idle=calls.index(['systemctl','is-active','certbot.service'])
-        replacement=next(i for i,c in enumerate(calls) if c[0]=='cp' and c[-1]==str(self.path('/etc/letsencrypt/renewal/example.com.conf')))
+        replacement=next(i for i,c in enumerate(calls) if c[0]=='cp' and
+                         c[-2].endswith('/certbot.next/renewal/'+renewal.name) and Path(c[-1]).parent.parent==renewal.parent)
+        self.assertEqual(renewal.read_bytes(),incoming)
         activation=calls.index(['systemctl','enable','--now','certbot.timer'])
         health=calls.index(['systemctl','is-enabled','--quiet','certbot.timer'],activation)
         self.assertLess(pause,idle);self.assertLess(idle,replacement)
