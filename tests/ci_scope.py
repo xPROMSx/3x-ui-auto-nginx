@@ -1,5 +1,4 @@
-"""Conservative Git-derived docs exception and stdlib-only documentation smoke test."""
-import argparse
+"""Select hosted CI from the event and Git history, and validate documentation."""
 import html
 import json
 import os
@@ -53,9 +52,17 @@ def blob(ref, path):
     return git('show', ref+':'+path)
 
 
+def presentation(path):
+    return (path in {'assets/cover-sites/tools/generate.py', 'assets/cover-sites/data/variants.json',
+                     'assets/diagnostics/index.html', 'assets/diagnostics/librespeed/speedtest.js',
+                     'assets/diagnostics/librespeed/speedtest_worker.js'}
+            or (path.startswith('assets/cover-sites/templates/')
+                and PurePosixPath(path).suffix in ('.html', '.css', '.js', '.ico', '.svg', '.txt')))
+
+
 def classify(event, payload, sha):
     if event not in ('pull_request', 'push'):
-        return None, None, [], 'Manual or unknown event'
+        return 'full', 'Manual or unknown event', None
     try:
         base, head = ((payload['pull_request']['base']['sha'], payload['pull_request']['head']['sha'])
                       if event == 'pull_request' else (payload['before'], sha))
@@ -73,15 +80,32 @@ def classify(event, payload, sha):
             git('merge-base', '--is-ancestor', base, head)
         changes = changed_paths(git('diff', '--name-status', '-z', '-M', '-C', '--find-copies-harder', base, head, '--'))
         for status, path in changes:
-            if not allowed(path):
-                raise ValueError('Change outside documentation allowlist')
             for ref in ([base] if status == 'D' else [head] if status == 'A' else [base, head]):
                 entry = git('ls-tree', ref, '--', path).split(b'\t')[0].split()
-                if len(entry) != 3 or entry[:2] != [b'100644', b'blob']:
+                if len(entry) != 3 or entry[1] != b'blob' or entry[0] not in (b'100644', b'100755'):
                     raise ValueError('Unknown or nonregular file type')
-        return base, head, changes, 'Allowlisted regular documentation files'
+                if entry[0] != b'100644' and (event == 'pull_request' or allowed(path)):
+                    raise ValueError('Executable outside the lightweight scope')
+
+        docs = (base, head, changes) if all(allowed(path) for _, path in changes) else None
+        if event == 'pull_request':
+            repo = payload.get('repository') or {}
+            source = payload['pull_request']['head'].get('repo') or {}
+            if not repo.get('id') or source.get('id') != repo['id']:
+                return 'full', 'External or unidentified PR source', docs
+        if docs:
+            return 'docs-only', 'Allowlisted regular documentation files', docs
+        if event == 'pull_request':
+            if all(status == 'M' and presentation(path) for status, path in changes):
+                return 'fast', 'Internal presentation changes only', None
+        elif all(allowed(path) or path == 'x-ui-latest.sh'
+                 or path.startswith(('tests/', '.github/workflows/'))
+                 or (status != 'A' and path.startswith(('assets/', 'tools/')))
+                 for status, path in changes):
+            return 'fast', 'Protected main push with a known diff', None
+        return 'full', 'Change outside the lightweight scope', None
     except (KeyError, TypeError, ValueError, UnicodeError, subprocess.SubprocessError, OSError):
-        return None, None, [], 'Uncertain or non-documentation scope; full CI required'
+        return 'full', 'Uncertain Git history or file type', None
 
 
 def validate_png(data):
@@ -140,43 +164,26 @@ def smoke(base, head, changes):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--summary', action='store_true')
-    args = parser.parse_args()
-    if args.summary:
-        docs = os.environ.get('CI_DOCS_ONLY') == 'true'
-        status = os.environ.get('CI_JOB_STATUS', 'unknown')
-        status = status if status in ('success', 'failure', 'cancelled') else 'unknown'
-        message = ('DOCS-ONLY: Full Fresh E2E not executed; documentation scope verified.'
-                   if docs and os.environ.get('CI_FRESH') == 'true' else
-                   'DOCS-ONLY: UTF-8, PNG signature/size, local references and diff whitespace checked.'
-                   if docs else 'FULL CI mode; job result: '+status+'.')
-        if os.environ.get('CI_DOCS_ONLY') not in ('true','false'):
-            message = 'Scope/smoke incomplete: documentation exception NOT verified; job result: '+status+'.'
-        print(message)
-        if os.environ.get('GITHUB_STEP_SUMMARY'):
-            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out: out.write('\n'+message+'\n')
-        return 0
     try:
         payload = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
     except (OSError, KeyError, ValueError): payload = {}
-    base, head, changes, reason = classify(os.environ.get('GITHUB_EVENT_NAME'), payload, os.environ.get('GITHUB_SHA'))
-    docs = head is not None
-    print('CI MODE: '+('docs-only' if docs else 'full'))
+    mode, reason, docs = classify(os.environ.get('GITHUB_EVENT_NAME'), payload, os.environ.get('GITHUB_SHA'))
+    print('CI MODE: '+mode)
     print(reason)
     if docs:
-        try: smoke(base, head, changes)
+        try: smoke(*docs)
         except (ValueError, OSError, subprocess.SubprocessError):
             print('DOCS SMOKE: FAIL — invalid text, image, local reference or diff whitespace', file=sys.stderr)
             return 1
         print('DOCS SMOKE: PASS')
     if os.environ.get('GITHUB_OUTPUT'):
-        with open(os.environ['GITHUB_OUTPUT'], 'a') as out: out.write('docs_only='+str(docs).lower()+'\n')
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as out: out.write('mode='+mode+'\n')
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
-            out.write('## CI scope\n\nMode: **'+('docs-only' if docs else 'full')+'**\n\n'+reason+'\n')
-            for status, path in changes: out.write('\n- '+status+' <code>'+html.escape(path)+'</code>')
-            if docs: out.write('\n\nDocumentation smoke: PASS. Heavy tests are not executed.\n')
+            out.write('## CI scope\n\nMode: **'+mode+'**\n\n'+reason+'\n')
+            if docs:
+                out.write('\nDocumentation smoke: PASS.\n')
+                for status, path in docs[2]: out.write('\n- '+status+' <code>'+html.escape(path)+'</code>')
     return 0
 
 
