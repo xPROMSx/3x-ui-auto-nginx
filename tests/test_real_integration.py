@@ -32,6 +32,7 @@ import uuid
 from urllib.parse import parse_qs, parse_qsl, quote, urlencode, urljoin, urlsplit
 
 from artifact_cache import fetch_archive, prepare
+from fresh.diagnostics import wait_awg_client
 from test_personal_xhttp import ACME, ROOT, FIXTURE, cover_rate_snippets, render, seed, SHARED, MAIN, function as installer_function
 from release_contract import selection, verify, validate_layout
 
@@ -953,6 +954,7 @@ EOF
         env={**os.environ,'XUI_DB_FOLDER':str(self.root/'db'),'XUI_BIN_FOLDER':str(self.root/'bin'),'XUI_LOG_FOLDER':str(self.root/'logs')}
         server=self.launch([self.xui],'forwarded-panel',env)
         self.ready(server,('127.0.0.1',self.backends['panel']))
+        self.ready(server,('127.0.0.1',self.backends['sub']))
         options=['--cacert',str(self.cert),'--resolve',f'deploy.example:{self.public}:127.0.0.1','--interface','127.0.0.2']
         header=self.root/'forwarded-request-headers';header.write_text('');header.chmod(0o600)
         def get(path,html=False):
@@ -2142,14 +2144,20 @@ rules:
             for key,value in {'webListen':'127.0.0.1','xrayTemplateConfig':json.dumps(template)}.items():
                 db.execute('DELETE FROM settings WHERE key=?',(key,))
                 db.execute('INSERT INTO settings(key,value) VALUES(?,?)',(key,value))
-        client = self.launch([self.xui],'awg-client',client_env)
-        self.ready(client,('127.0.0.1',socks))
+        def start_client(name):
+            log=client_root/'logs/3xui.log'
+            log.unlink(missing_ok=True)  # A previous session cannot prove readiness.
+            process=self.launch([self.xui],name,client_env)
+            wait_awg_client(process,log,template['outbounds'][0]['tag'],socks,15)
+            return process
+        client=start_client('awg-client')
         def transfer(cycle):
             result = subprocess.run(['curl','-fsS','--noproxy','','--max-time','20',
                 '--socks5-hostname',f'127.0.0.1:{socks}',f'http://198.18.0.1:{self.origin.server_port}/awg'],
                 capture_output=True,timeout=25)
-            self.assertEqual(result.returncode,0,result.stderr)
-            self.assertEqual(result.stdout,self.marker.encode())
+            self.assertEqual(result.returncode,0,f'AWG TCP cycle={cycle} server_alive={server.poll() is None} '
+                             f'client_alive={client.poll() is None} origin_reached={self.origin_requests.count("/awg")>cycle}')
+            self.assertTrue(result.stdout==self.marker.encode(),'AWG TCP response mismatch')
             with socket.create_connection(('127.0.0.1',socks),timeout=5) as control:
                 control.sendall(b'\x05\x01\x00'); self.assertEqual(control.recv(2),b'\x05\x00')
                 control.sendall(b'\x05\x03\x00\x01'+socket.inet_aton('127.0.0.1')+b'\x00\x00')
@@ -2177,8 +2185,7 @@ rules:
             stop(server); self.release_subscription_socket()
             server = self.launch([self.xui],f'awg-panel-restarted-{cycle}',env)
             self.ready(server,udp_port=awg_port,udp_address="0.0.0.0")
-            client = self.launch([self.xui],f'awg-client-reconnected-{cycle}',client_env)
-            self.ready(client,("127.0.0.1",socks))
+            client=start_client(f'awg-client-reconnected-{cycle}')
             transfer(cycle)
             with sqlite3.connect(self.root/'db/x-ui.db') as db:
                 self.assertTrue(json.loads(db.execute('SELECT settings FROM inbounds WHERE id=?',
@@ -2190,8 +2197,7 @@ rules:
         outbound['headerProtectionKey'] = base64.b64encode(os.urandom(32)).decode()
         with sqlite3.connect(client_root/'db/x-ui.db') as db:
             db.execute("UPDATE settings SET value=? WHERE key='xrayTemplateConfig'",(json.dumps(template),))
-        client = self.launch([self.xui],'awg-client-invalid',client_env)
-        self.ready(client,('127.0.0.1',socks))
+        client=start_client('awg-client-invalid')
         before = len(self.origin_requests)
         result = subprocess.run(['curl','-fsS','--noproxy','','--max-time','8','--socks5-hostname',
             f'127.0.0.1:{socks}',f'http://198.18.0.1:{self.origin.server_port}/awg-negative'],

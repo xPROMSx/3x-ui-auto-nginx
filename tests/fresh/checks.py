@@ -24,7 +24,7 @@ import uuid
 import ssl
 
 from diagnostics import (
-    BACKUP_FAILURES, require_listener, agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns,
+    BACKUP_FAILURES, require_listener, agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns, wait_awg_client,
 )
 
 ROOT = Path('/root/pilot')
@@ -956,24 +956,7 @@ def amneziawg(restore='standalone'):
                             'XUI_DB_FOLDER':str(temporary/'db'),'XUI_BIN_FOLDER':str(temporary/'bin'),
                             'XUI_LOG_FOLDER':str(temporary/'logs')})
                     try:
-                        deadline = time.monotonic()+20
-                        # Xray can accept SOCKS before 3X-UI registers the outbound
-                        # with its internal bridge. Read the event after SetStack from
-                        # the client's own log because console messages may use syslog.
-                        panel_log = temporary/'logs/3xui.log'
-                        tag = template['outbounds'][0]['tag']
-                        marker = f'started embedded outbound {tag} '.encode()
-                        while True:
-                            assert process.poll() is None, 'AWG consumer exited before readiness'
-                            registered = panel_log.is_file() and marker in panel_log.read_bytes()
-                            if registered:
-                                with suppress(OSError):
-                                    with socket.create_connection(('127.0.0.1',socks),timeout=.3):
-                                        break
-                            if time.monotonic() >= deadline:
-                                raise AssertionError('AWG consumer SOCKS readiness deadline' if registered
-                                                     else 'AWG outbound registration deadline')
-                            time.sleep(.05)
+                        wait_awg_client(process, temporary/'logs/3xui.log', template['outbounds'][0]['tag'], socks, 20)
                         nonce = '/AWG/'+os.urandom(8).hex()
                         response = subprocess.run(['curl','-q','-fsS','--noproxy','',
                             '--proxy',f'socks5h://127.0.0.1:{socks}','--max-time','30',

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import shlex
+import socket
 import struct
 import subprocess
 import time
@@ -12,6 +13,26 @@ INSTALL_UNITS = ('ssh', 'nginx', 'x-ui', 'mtr-backend', 'AdGuardHome', 'fail2ban
                  'apt-daily.timer', 'apt-daily-upgrade.timer', 'certbot.timer')
 AGH_DIAGNOSTIC_UNITS = ('AdGuardHome', 'nginx', 'x-ui')
 UNIT_STATES = 'active|inactive|activating|deactivating|reloading|failed|maintenance|refreshing|unknown'
+
+
+def wait_awg_client(process, panel_log, tag, socks, timeout):
+    # SOCKS can accept before the panel registers the embedded outbound.
+    # The client's private log records registration after SetStack.
+    deadline = time.monotonic()+timeout
+    marker = f'started embedded outbound {tag} '.encode()
+    while True:
+        assert process.poll() is None, 'AWG consumer exited before readiness'
+        registered = panel_log.is_file() and marker in panel_log.read_bytes()
+        if registered:
+            try:
+                with socket.create_connection(('127.0.0.1',socks),timeout=.3):
+                    return
+            except OSError:
+                pass
+        if time.monotonic() >= deadline:
+            raise AssertionError('AWG consumer SOCKS readiness deadline' if registered
+                                 else 'AWG outbound registration deadline')
+        time.sleep(.05)
 
 
 def require_listener(listing, role, protocol, port, pid, address=None):

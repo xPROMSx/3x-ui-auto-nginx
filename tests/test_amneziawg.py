@@ -360,13 +360,16 @@ else: sys.exit(1)
         import upstream_canary
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            paths=('tests/test_fixture.py','x-ui-latest.sh','assets/clash/clash.yaml',
+            paths=('tests/test_fixture.py','tests/fresh/diagnostics.py','x-ui-latest.sh','assets/clash/clash.yaml',
                    'assets/diagnostics/mtr-backend.py','.github/workflows/upstream-canary.yml',
                    'assets/amneziawg/managed.py','assets/vision/managed.py','assets/client/managed.py','assets/xhttp-cdn/managed.py',
                    'assets/cascade/managed.py','assets/inbounds/managed.py')
             for name in paths:
                 path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text('fixture')
             with patch.object(upstream_canary,'ROOT',root):
+                original=upstream_canary.fingerprint()
+                (root/'tests/fresh/diagnostics.py').write_text('changed AWG readiness')
+                self.assertNotEqual(original,upstream_canary.fingerprint())
                 original=upstream_canary.fingerprint()
                 (root/'assets/amneziawg/managed.py').write_text('changed AWG contract')
                 self.assertNotEqual(original,upstream_canary.fingerprint())
