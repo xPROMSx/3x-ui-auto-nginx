@@ -233,6 +233,11 @@ class CoverPublication(unittest.TestCase):
                     self.m.clean(self.web,self.state,record)
             finally: os._exit(3)
         self.assertEqual(os.waitpid(pid,0)[1],signal.SIGKILL)
+        saved=Path(record.read_text())
+        self.assertEqual(self.m.read_state(self.state),old)
+        self.assertEqual(self.m.read_state(saved/self.state.name),old)
+        for name in roles:
+            self.assertTrue(self.m.tree(saved/('cover-'+name))==before[name])
         self.m.clean(self.web,self.state,record)
         saved,=[p for p in self.web.parent.glob('.xui-cover-saved-*') if (p/'cover-panel').exists()]
         self.assertEqual(saved.stat().st_mode&0o777,0o700)
@@ -241,6 +246,45 @@ class CoverPublication(unittest.TestCase):
         self.assertFalse(self.state.exists())
         self.assertEqual(list(self.web.iterdir()),[])
         self.m.publish(stage,self.web,self.state,roles)
+
+    def test_mixed_roles_survive_copy_damage_and_partial_removal(self):
+        roles=['panel','reality','vision']
+        stage=self.prepare('mixed',roles)
+        self.m.publish(stage,self.web,self.state,roles)
+        data=self.m.read_state(self.state)
+        for role in ('panel','vision'):
+            data[role]={k:data[role][k] for k in ('template','variants')}
+            (self.web/('cover-'+role)/'custom').write_text(role)
+        self.m.write_state(self.state,data)
+        record=self.root/'record'
+        self.m.preserve_legacy(self.web,self.state,data,record)
+        saved=Path(record.read_text())
+        self.assertFalse((saved/'cover-reality').exists())
+        before=self.m.tree(self.web)
+        state=self.state.read_bytes()
+        rename=Path.rename
+        def damage(path, destination):
+            result=rename(path,destination)
+            if path==self.web/'cover-panel':
+                (saved/'cover-vision/custom').unlink()
+            return result
+        with patch.object(Path,'rename',damage):
+            with self.assertRaises(ValueError): self.m.clean(self.web,self.state,record)
+        self.assertTrue(self.m.tree(self.web)==before and self.state.read_bytes()==state)
+        (saved/'cover-vision/custom').write_text('vision')
+        remove=shutil.rmtree
+        def partial(path,*args,**kwargs):
+            if (Path(path)/'cover-panel/custom').exists():
+                (path/'cover-panel/custom').unlink()
+                remove(path/'cover-reality')
+                raise OSError('partial')
+            return remove(path,*args,**kwargs)
+        with patch.object(shutil,'rmtree',partial):
+            with self.assertRaisesRegex(OSError,'partial'): self.m.clean(self.web,self.state,record)
+        self.assertTrue(self.m.tree(self.web)==before and self.state.read_bytes()==state)
+        self.m.clean(self.web,self.state,record)
+        self.assertFalse(self.state.exists() or any(self.web.iterdir()))
+        self.assertEqual((saved/'cover-vision/custom').read_text(),'vision')
 
     def test_installer_rechecks_historical_sites_before_destructive_cleanup(self):
         from certificate_fixtures import function, relocate
@@ -255,7 +299,8 @@ class CoverPublication(unittest.TestCase):
 msg_warn() { echo "$*" >&2; }
 msg_err() { echo "$*" >&2; }
 preflight_panel_release() { trap release_panel_preflight EXIT; }
-preflight_cover_sites() { manage_cover_sites check; }
+ui_text() { local format=$1; shift 2; printf "$format" "$@"; }
+preflight_cover_sites() { cleanup_adguard check && manage_cover_sites check; }
 preflight_xhttp_cdn() {
     if [[ -e "$CDN" ]]; then
         XHTTP_CDN_PREVIOUS_SHA=$(sha256sum "$CDN" | cut -d ' ' -f1)
@@ -264,6 +309,8 @@ preflight_xhttp_cdn() {
     fi
 }
 prepare_system_dns() {
+    cp "$ROOT/etc/resolv.conf" "$PANEL_STAGE/dns-checkpoint"
+    echo prepared > "$ROOT/etc/resolv.conf"
     DNS_PREPARED=y
     case $FAULT in
         early) echo edit > "$SITE" ;;
@@ -275,7 +322,9 @@ prepare_system_dns() {
         new-site) mkdir -p "${SITE%/*}"; echo edit > "$SITE" ;;
     esac
 }
-rollback_system_dns() { touch "$ROOT/rolled-back"; }
+rollback_system_dns() {
+    cp "$PANEL_STAGE/dns-checkpoint" "$ROOT/etc/resolv.conf" && touch "$ROOT/rolled-back"
+}
 python3() {
     if [[ $1 == -I && $2 == */cover-source/managed.py ]]; then
         [[ $3 != clean || $FAULT != late ]] || echo edit > "$SITE"
@@ -286,20 +335,40 @@ python3() {
 with unittest.mock.patch("shutil.copytree", side_effect=OSError(28,"no space")):
     sys.argv=sys.argv[1:]
     runpy.run_path(sys.argv[0],run_name="__main__")' "$@"
-        elif [[ ( $FAULT == between || $FAULT == selection ) && $3 == clean ]]; then
+        elif [[ $3 == clean && $FAULT =~ ^(between|selection|copy-.*|delete-.*|occupied)$ ]]; then
             shift
-            command python3 -I -c 'import json, os, pathlib, runpy, sys
+            command python3 -I -c 'import json, os, pathlib, runpy, shutil, sys
+fault=os.environ["FAULT"]
 move=pathlib.Path.rename
+remove=shutil.rmtree
+def discard(path,*args,**kwargs):
+    if fault.startswith("delete-") and (pathlib.Path(path)/"cover-panel").is_dir():
+        if fault=="delete-partial":
+            (path/"cover-panel"/"notes").unlink()
+            remove(path/"cover-reality")
+        raise OSError(5,"injected removal failure")
+    return remove(path,*args,**kwargs)
+shutil.rmtree=discard
 def rename(path,dest):
     result=move(path,dest)
-    if path.name=="cover-panel":
-        if os.environ["FAULT"]=="selection":
+    if path.name=="cover-panel" and path.parent.name=="html":
+        saved=pathlib.Path((pathlib.Path(os.environ["PANEL_STAGE"])/"cover-preserved").read_text())
+        if fault=="selection":
             state=pathlib.Path(sys.argv[-1])
             data=json.loads(state.read_text())
             data["panel"]["variants"]=None
             state.write_text(json.dumps(data))
-        else:
+        elif fault=="between":
             (path.parent/"cover-vision"/"notes").write_text("edit")
+        elif fault=="copy-selection":
+            (saved/"cover-sites.json").unlink()
+        elif fault=="copy-delete":
+            (saved/"cover-vision"/"notes").unlink()
+        elif fault in ("copy-edit","occupied"):
+            (saved/"cover-panel"/"notes").write_text("changed")
+            if fault=="occupied":
+                path.mkdir()
+                (path/"notes").write_text("independent")
     return result
 pathlib.Path.rename=rename
 sys.argv=sys.argv[1:]
@@ -314,7 +383,10 @@ runpy.run_path(sys.argv[0],run_name="__main__")' "$@"
 systemctl() {
     if [[ $* == 'stop x-ui' && $FAULT == panel ]]; then return 1; fi
     if [[ $* == 'disable AdGuardHome' && $FAULT == agh ]]; then return 1; fi
-    command systemctl "$@"
+    command systemctl "$@" || return 1
+    if [[ $* == 'stop x-ui' && $FAULT == unit-late ]]; then
+        cp "$ROOT/override" "$DROP"
+    fi
 }
 certbot() { touch "$ROOT/deleted-cert"; }
 install_packages() { touch "$ROOT/installing"; return 73; }
@@ -325,15 +397,17 @@ main
                                         ('late',True,False),('lost',True,True),('damaged',True,True),
                                         ('no-record',True,True),('substituted',True,True),
                                         ('space',True,True),('new-site',True,False),('between',True,True),('selection',True,True),
-                                        ('panel',True,True),('agh',True,True),('ok',True,True)):
+                                        ('unit',True,True),('unit-late',True,True),
+                                        ('copy-edit',True,True),('copy-delete',True,True),('copy-selection',True,True),
+                                        ('occupied',True,True),('delete-before',True,True),('delete-partial',True,True),
+                                        ('delete-partial',False,True),('panel',True,True),('agh',True,True),('ok',True,True)):
             with self.subTest(fault=fault,active=active,optional=optional):
                 host=AdGuardBackup('runTest')
                 host.setUp()
                 self.addCleanup(host.doCleanups)
                 f=host.fixture
+                f.write('/etc/resolv.conf','original DNS')
                 stage=f.root/'stage'
-                stage.mkdir()
-                (stage/'cover-source').symlink_to(SOURCE,target_is_directory=True)
                 web=f.path('/var/www/html')
                 state=f.path('/etc/x-ui/cover-sites.json')
                 roles=['panel','reality']
@@ -341,9 +415,12 @@ main
                 if optional:
                     roles.append('vision')
                     host.install_fixture(active=active)
-                    (stage/'managed-adguard.sh').write_text(relocate(HELPER,f.root))
                     f.write(cdn,'old route',0o600)
                     f.write('/etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx-vision','previous')
+                drop=f.path('/etc/systemd/system/AdGuardHome.service.d/local.conf')
+                if fault in ('unit','unit-late'):
+                    host.install_override()
+                    if fault=='unit-late': drop.rename(f.root/'override')
                 if not active:
                     (f.root/'services.json').write_text(json.dumps({'AdGuardHome':'inactive','x-ui':'inactive'}))
                     (f.root/'enabled.json').write_text(json.dumps({'AdGuardHome':False,'x-ui':False}))
@@ -351,7 +428,8 @@ main
                     self.m.write_state(state,{role:dict(template=code,variants=[0,0,0,0])
                                               for role,code in zip(roles,['A1','B1','B2'])})
                     for role in roles:
-                        f.write('/var/www/html/cover-'+role+'/notes','admin')
+                        f.write('/var/www/html/cover-'+role+'/notes','admin-'+role)
+                        f.write('/var/www/html/cover-'+role+'/index.html',role)
                 site=web/'cover-panel/notes'
                 def snapshot():
                     return {path:path.read_bytes() for name in ('etc','usr','opt','var/www/html')
@@ -361,15 +439,35 @@ main
                 code='\n'.join(relocate(function(name),f.root) for name in (
                     'manage_cover_sites','main','prepare_awg_reinstall','cleanup_adguard','clean_previous_install',
                     'has_managed_awg_inbound','release_panel_preflight'))
-                result=subprocess.run(['bash','-eu','-c',code+'\n'+shell],capture_output=True,text=True,timeout=18,
-                    env={**f.env,'FAULT':fault,'PANEL_STAGE':str(stage),'CDN':str(f.path(cdn)),'SITE':str(site)})
+                def attempt(failure):
+                    stage.mkdir()
+                    (stage/'cover-source').symlink_to(SOURCE,target_is_directory=True)
+                    if optional:
+                        (stage/'managed-adguard.sh').write_text(relocate(HELPER,f.root))
+                    return subprocess.run(['bash','-eu','-c',code+'\n'+shell],capture_output=True,text=True,timeout=18,
+                        env={**f.env,'FAULT':failure,'PANEL_STAGE':str(stage),'CDN':str(f.path(cdn)),'SITE':str(site),'DROP':str(drop)})
+                result=attempt(fault)
                 self.assertNotEqual(result.returncode,0)
-                if fault not in ('space','new-site'):
+                if fault not in ('space','new-site','unit'):
                     saved,=web.parent.glob('.xui-cover-saved-*')
-                    self.assertEqual((saved/'cover-panel/notes').exists(),fault!='lost')
-                    if fault not in ('lost','damaged'):
-                        self.assertTrue(all((saved/('cover-'+role)/'notes').read_text()=='admin' for role in roles))
-                self.assertEqual((f.root/'rolled-back').exists(),fault!='space',result.stderr)
+                    if fault=='copy-selection':
+                        self.assertFalse((saved/state.name).exists())
+                    else:
+                        self.assertTrue((saved/state.name).read_bytes()==before[state])
+                    for role in roles:
+                        note=saved/('cover-'+role)/'notes'
+                        if (fault,role) in (('lost','panel'),('copy-delete','vision')):
+                            self.assertFalse(note.exists())
+                        elif fault in ('damaged','copy-edit','occupied') and role=='panel':
+                            self.assertEqual(note.read_text().strip(),'corrupt' if fault=='damaged' else 'changed')
+                        else:
+                            self.assertEqual(note.read_text(),'admin-'+role)
+                if fault in ('unit','unit-late'):
+                    self.assertIn('ExecStart',result.stderr)
+                    self.assertNotIn('/bin/sleep',result.stdout+result.stderr)
+                    if fault=='unit-late':
+                        before[drop]=(f.root/'override').read_bytes()
+                self.assertEqual((f.root/'rolled-back').exists(),fault not in ('space','unit'),result.stderr)
                 self.assertEqual((f.root/'installing').exists(),fault=='ok',result.stderr)
                 if fault=='ok':
                     self.assertTrue((f.root/'deleted-cert').exists())
@@ -381,14 +479,33 @@ main
                     changed=json.loads(before[state])
                     changed['panel']['variants']=None
                     before[state]=json.dumps(changed).encode()
-                if fault in ('early','lost','damaged','space','substituted','no-record','new-site'):
-                    self.assertFalse(any(c[:2]==['systemctl','stop'] for c in f.commands()))
+                if fault=='occupied':
+                    retired,=[p for p in web.parent.glob('.xui-cover-*') if 'saved' not in p.name]
+                    self.assertIn(str(retired),result.stderr)
+                    self.assertIn(str(web/'cover-panel'),result.stderr)
+                    self.assertEqual((retired/'cover-panel/notes').read_bytes(),before[site])
+                    before[site]=b'independent'
+                    del before[site.parent/'index.html']
+                if fault in ('unit','early','lost','damaged','space','substituted','no-record','new-site'):
+                    self.assertFalse(any(c[0]=='systemctl' and c[1] in ('stop','disable') for c in f.commands()))
                 if not active:
                     self.assertFalse(any(c[:2]==['systemctl','start'] for c in f.commands()))
                 self.assertFalse((f.root/'deleted-cert').exists())
                 self.assertTrue(before==snapshot(),'Old deployment files changed')
                 self.assertEqual([json.loads((f.root/name).read_text()) for name in ('services.json','enabled.json')],
                                  [json.loads(value) for value in policies])
+                if fault.startswith('delete-'):
+                    self.assertIn('injected removal failure',result.stderr)
+                    if fault=='delete-partial':
+                        self.assertIn('Retained files:',result.stderr)
+                if active and fault in ('copy-delete','delete-partial'):
+                    # A new staging directory must leave the original evidence in place.
+                    evidence=self.m.tree(saved)
+                    self.assertTrue(any(c[:3]==['systemctl','start','x-ui'] for c in f.commands()))
+                    retry=attempt('ok')
+                    self.assertTrue((f.root/'installing').exists(),retry.stderr)
+                    self.assertTrue(self.m.tree(saved)==evidence)
+                    self.assertFalse(state.exists() or site.exists() or f.path(cdn).exists())
 
     def test_saved_selection_reproduces_every_public_file(self):
         roles = ['panel', 'reality']

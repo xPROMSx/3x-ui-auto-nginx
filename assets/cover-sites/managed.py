@@ -136,7 +136,7 @@ def check_paths(web, state, checked=None):
             raise ValueError('Foreign cover path; preserved: '+str(path))
         content = tree(path)
         if checked is not None:
-            checked[path] = content
+            checked[path] = (role, content)
         if 'render_seed' not in data[role]:
             # Historical selection. Preserve the actual site before cleanup.
             continue
@@ -179,6 +179,11 @@ def preserve_legacy(web, state, data, record=None, *, from_saved=False):
         print('Старые сайты сохранены / Historical sites saved: '+str(saved), flush=True)
         if record:
             record.write_text(str(saved))
+    verify_legacy(saved, state, data, sites)
+    return saved
+
+
+def verify_legacy(saved, state, data, sites):
     if read_state(saved/state.name) != data:
         raise ValueError('Cover selection changed / Изменился выбор сайтов: '+str(state))
     for site in sites:
@@ -186,36 +191,84 @@ def preserve_legacy(web, state, data, record=None, *, from_saved=False):
             raise ValueError('Cover changed since preservation / Сайт изменён после сохранения: '+str(site))
 
 
+def public_permissions(ready):
+    for path in (ready, *ready.rglob('*')):
+        os.chown(path, 0, 0)
+        path.chmod(0o755 if path.is_dir() else 0o644)
+
+
+def publish_ready(ready, destination):
+    if os.path.lexists(destination):
+        raise ValueError('Foreign cover path; preserved: '+str(destination))
+    ready.rename(destination)
+    sync_dir(destination.parent)
+
+
+def restore_site(path, original, role, content, selection, saved, discarding):
+    # Before disposal even an independently edited original is authoritative.
+    # Afterwards only a complete tree may go back under the public name.
+    if discarding and (not original.exists() or tree(original) != content):
+        with tempfile.TemporaryDirectory(dir=path.parent.parent, prefix='.xui-cover-') as tmp:
+            ready = Path(tmp)/path.name
+            if 'render_seed' in selection:
+                render_site(Path(tmp), role, selection, module('generate'), module('check'))
+                public_permissions(ready)
+            else:
+                shutil.copytree(saved/path.name, ready, symlinks=True)
+            if tree(ready) != content:
+                raise ValueError('Incomplete recovery copy: '+str(path))
+            publish_ready(ready, path)
+    else:
+        publish_ready(original, path)
+
+
 def clean(web, state, record=None):
     checked = {}
     data = check_paths(web, state, checked)
-    preserve_legacy(web, state, data, record, from_saved=True)
+    saved = preserve_legacy(web, state, data, record, from_saved=True)
     if not checked:
         state.unlink(missing_ok=True)
         return
     # Keep all roles recoverable until the last rename. An edit to a later
     # site or a failed rename must not leave earlier roles missing.
     retired = Path(tempfile.mkdtemp(dir=web.parent, prefix='.xui-cover-'))
+    moved = []
+    discarding = False
     try:
         for path in checked:
             path.rename(retired/path.name)
+            moved.append(path)
         sync_dir(web)
-        for path, content in checked.items():
-            if tree(retired/path.name) != content:
+        legacy = []
+        for path, (role, content) in checked.items():
+            if 'render_seed' not in data[role]:
+                legacy.append(retired/path.name)
+            if os.path.lexists(path) or tree(retired/path.name) != content:
                 raise ValueError('Cover changed during cleanup / Сайт изменён при очистке: '+str(path))
+        if read_state(state) != data:
+            raise ValueError('Cover selection changed / Изменился выбор сайтов: '+str(state))
+        if saved:
+            verify_legacy(saved, state, data, legacy)
+        discarding = True
+        shutil.rmtree(retired)
         if read_state(state) != data:
             raise ValueError('Cover selection changed / Изменился выбор сайтов: '+str(state))
         state.unlink()
     except (OSError, ValueError, KeyError, TypeError):
-        for path in checked:
-            if (retired/path.name).exists() and not os.path.lexists(path):
-                (retired/path.name).rename(path)
-        if any(retired.iterdir()):
-            print('Сайты сохранены / Sites retained: '+str(retired), file=sys.stderr)
-        else:
-            retired.rmdir()
+        for path in moved:
+            role, content = checked[path]
+            try:
+                restore_site(path, retired/path.name, role, content, data[role], saved, discarding)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                print(f'Не удалось вернуть / Cannot restore {path}: {error}', file=sys.stderr)
+        if retired.exists():
+            if any(retired.iterdir()):
+                print('Остатки очистки / Retained files: '+str(retired), file=sys.stderr)
+            else:
+                retired.rmdir()
+        if saved:
+            print('Копия сайтов / Site backup: '+str(saved), file=sys.stderr)
         raise
-    shutil.rmtree(retired)
 
 
 def publish(stage, web, state, roles):
@@ -246,13 +299,8 @@ def publish(stage, web, state, roles):
         with tempfile.TemporaryDirectory(dir=web.parent, prefix='.xui-cover-') as tmp:
             ready = Path(tmp)/destination.name
             shutil.copytree(stage/destination.name, ready)
-            for path in (ready, *ready.rglob('*')):
-                os.chown(path, 0, 0)
-                path.chmod(0o755 if path.is_dir() else 0o644)
-            if os.path.lexists(destination):
-                raise ValueError('Foreign cover path; preserved: '+str(destination))
-            ready.rename(destination)
-            sync_dir(web)
+            public_permissions(ready)
+            publish_ready(ready, destination)
 
 
 def rollback_vision(stage, web, state):
