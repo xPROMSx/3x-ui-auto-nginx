@@ -106,6 +106,59 @@ def restore_source(dot=False, debian=False):
             **({'installed_DoT_verified':True} if dot else {})}
 
 
+def interrupted_stack(cold=False):
+    # Only in the existing disposable Debian source guest. Use the installed
+    # helper, real systemctl and a private archive, without a product failpoint.
+    assert Path('/proc/1/comm').read_text().strip() == 'systemd'
+    helper = '/usr/local/bin/x-ui-backup'
+    store = Path('/var/backups/x-ui')
+    journal = store/'.restore-pending'
+    database = '/etc/x-ui/x-ui.db'
+    if not cold:
+        archive = (ROOT/'restore-archive-path').read_text()
+        def interrupt(command, *args):
+            result = subprocess.run(['bash','-c','source "$1"; shift\n'+command+'\nmain "$@"',
+                                     'fixture',helper,*args], capture_output=True,timeout=180)
+            assert result.returncode == -signal.SIGKILL, 'Expected fault point not reached in '+args[0]
+            assert journal.is_file()
+        before = set(store.glob('*.tar.gz'))
+        interrupt('''systemctl() {
+    command systemctl "$@" || return $?
+    if [[ $* == "stop x-ui" ]]; then kill -KILL "$BASHPID"; fi
+}''','backup')
+        assert run('systemctl','show','x-ui','-p','ActiveState','--value').strip()=='inactive'
+        retry = subprocess.run([helper,'backup'],capture_output=True,timeout=90)
+        assert retry.returncode == 1 and not journal.exists()
+        assert set(store.glob('*.tar.gz')) == before
+        for service in ('x-ui','certbot.timer'):
+            run('systemctl','is-active','--quiet',service)
+        interrupt('''cp() {
+    command cp "$@" || return $?
+    if [[ ${!#} == /etc/x-ui ]]; then kill -KILL "$BASHPID"; fi
+}''','restore',archive)
+        assert journal.read_text().startswith('replacing ')
+        interrupt('''systemctl() {
+    command systemctl "$@" || return $?
+    if [[ $* == "start x-ui" ]]; then kill -KILL "$$" "$BASHPID"; fi
+}''','recover-restore')
+        assert journal.read_text().startswith('services ')
+        run('systemctl','is-active','--quiet','x-ui')
+        with sqlite3.connect(database,timeout=15) as db:
+            db.execute("INSERT INTO clients(email,sub_id,uuid,enable) VALUES (?,?,?,0)",
+                       ('cold-recovery-fixture',uuid.uuid4().hex,str(uuid.uuid4())))
+        return {'interrupted_backup_recovered':True, 'killed_after_panel_start':True}
+
+    assert journal.read_text().startswith('services ')
+    run(helper,'recover-restore')
+    assert not journal.exists()
+    for service in ('x-ui','nginx','mtr-backend','certbot.timer','AdGuardHome'):
+        run('systemctl','is-active','--quiet',service)
+    with sqlite3.connect(database,timeout=15) as db:
+        assert db.execute("DELETE FROM clients WHERE email='cold-recovery-fixture' AND enable=0").rowcount == 1
+        assert db.execute('PRAGMA quick_check').fetchone()==('ok',)
+    return {'late_client_survived_cold_recovery':True}
+
+
 def restore_trust():
     context=ssl.create_default_context(cafile=str(ROOT/'fixture.crt'))
     with urllib.request.urlopen('https://10.0.2.2:15000/roots/0',context=context,timeout=10) as response:
@@ -470,6 +523,7 @@ def installed(cold=False, restored=False, *, legacy=False):
             if time.monotonic()>=deadline:
                 if isinstance(error,AssertionError) and error.args:
                     reason=error.args[0]
+                print('CI service: readiness '+reason, flush=True)
                 raise AssertionError('Installed Xray/AWG listener readiness deadline: '+reason) from None
             time.sleep(.1)
     checks['Xray_and_AWG_listeners']=True

@@ -228,8 +228,8 @@ def invoke(expression, result_name, timeout=180, tty=False):
                     if historical is not None:
                         stage, reason = restore_failure(historical)
                         print(f'AGH historical Restore failure: {stage} / {reason}', flush=True)
-            for detail in public_service_diagnostics(result.stdout+result.stderr):
-                print(phase+' '+detail, flush=True)
+        for detail in public_service_diagnostics(result.stdout+b'\n'+result.stderr):
+            print(phase+' '+detail, flush=True)
         if b'CI AWG transfer failure:' in result.stdout:
             awg = awg_transfer_failure(result.stdout)
             if awg:
@@ -439,9 +439,11 @@ def debian_acceptance(ref):
     invoke('checks.debian_stack()', 'debian-installed', 600)
     phase = 'debian-backup'
     invoke('checks.restore_source(dot=True, debian=True)', 'debian-backup', 180)
+    invoke('checks.interrupted_stack()', 'debian-interrupted', 480)
     poweroff()
     phase = 'debian-source-cold-boot'
     boot()
+    invoke('checks.interrupted_stack(cold=True)', 'debian-recovery', 180)
     invoke('checks.debian_stack(cold=True)', 'debian-source-cold', 600)
     boot_restore_target('debian-restore')
     invoke('checks.restore_dot_target(debian=True)', 'debian-restore', 1800)

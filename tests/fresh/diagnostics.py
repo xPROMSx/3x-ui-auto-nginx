@@ -64,7 +64,11 @@ def public_service_diagnostics(output):
     units = '|'.join(map(re.escape, INSTALL_UNITS))
     agh_units = '|'.join(AGH_DIAGNOSTIC_UNITS)
     port = r'(?:tcp|udp)/[0-9]{1,5}'
-    pattern = (rf'CI service: (is-active check failed for (?:{units})|'
+    readiness = (r'(?:x-ui process|Xray child process|TCP/UDP listener enumeration|'
+                 r'AdGuard Home (?:process|listener metadata)|XHTTP Unix socket missing or wrong type|'
+                 r'(?:WS|gRPC|AWG|Hysteria2|REALITY|AGH HTTP|AGH DNS|XHTTP) (?:TCP|UDP|Unix) '
+                 r'listener (?:missing|owner|count|address|enumeration))')
+    pattern = (rf'CI service: (readiness {readiness}|is-active check failed for (?:{units})|'
                rf'(?:{agh_units}) is-active=(?:{UNIT_STATES})|'
                rf'Listening ports (?:unavailable|none|{port}(?:, {port})*)|'
                r'Expected ports AdGuardHome web tcp/[0-9]{1,5}, DNS udp/[0-9]{1,5}, nginx tcp/443)')

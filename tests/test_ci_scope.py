@@ -1124,6 +1124,9 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     self.assertIn(reason,str(failure.exception))
                     self.assertIn('Unix' if kind=='u_str' else kind.upper(),str(failure.exception))
                     self.assertNotIn('sensitive',str(failure.exception))
+                    diagnostic='readiness '+str(failure.exception)
+                    output=('CI service: '+diagnostic+'\nCI service: '+diagnostic+' private').encode()
+                    self.assertEqual(list(self.diagnostics().public_service_diagnostics(output)),[diagnostic])
 
     def test_dns_wire_contract_and_safe_probe_failures(self):
         d = self.diagnostics()
@@ -1215,7 +1218,8 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                 env['fresh_acceptance']('a'*40,group)
                 positive_phases=[positive[0],'fresh-agh-external-outage',*positive[:6],'installed-renewal-hooks','cold-boot',*positive[6:],
                                  'dot-restore-source','dot-restore-source','dot-clean-target','dot-change-panel']
-                debian_phases=['debian-installation','debian-installed','debian-backup','debian-source-cold-boot',
+                debian_phases=['debian-installation','debian-installed','debian-backup','debian-backup',
+                               'debian-source-cold-boot','debian-source-cold-boot',
                                'debian-restore','debian-restored','debian-target-cold-boot']
                 self.assertEqual([phase for kind,phase in events if kind=='phase'],
                                  (positive_phases if group in ('all','positive') else [])+
@@ -1245,6 +1249,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                 negative_calls=['dependency','dot-outage','checks.transports(vision=False, ws_grpc=False)',
                     '__import__("update").dot_outage_backup()','checks.transports(vision=False, ws_grpc=False)']
                 debian_calls=['debian','checks.debian_stack()','checks.restore_source(dot=True, debian=True)',
+                    'checks.interrupted_stack()','checks.interrupted_stack(cold=True)',
                     'checks.debian_stack(cold=True)','checks.restore_dot_target(debian=True)',
                     'checks.debian_stack(restored=True)','checks.debian_stack(cold=True, restored=True)']
                 self.assertEqual(calls,(positive_calls if group in ('all','positive') else [])+
