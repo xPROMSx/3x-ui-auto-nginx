@@ -1479,18 +1479,45 @@ manager_menu
                         self.assertEqual(directory.stat().st_mode&0o777,0o775)
                     finally:directory.chmod(0o755)
 
-    def test_restore_menu_failure_stops_session_and_preserves_recovery_contract(self):
-        import json
+    def restore_menu_script(self):
         from test_personal_backup import relocated
-        archive=self.f.backup()
-        self.f.write('/etc/x-ui/target-marker','previous target')
-        before=json.loads((self.f.root/'services.json').read_text())
         helper=self.f.path('/usr/local/bin/x-ui-backup');helper.parent.mkdir(parents=True,exist_ok=True)
         helper.write_bytes(self.f.script.read_bytes());helper.chmod(0o755)
         library=relocated((ROOT/'x-ui-latest.sh').read_text(),self.f.root)
         library=library.replace(str(self.f.root)+'/proc/','/proc/').replace('/run/3x-ui-auto-nginx',str(self.f.root)+'/run/3x-ui-auto-nginx')
         library=library.replace(' /usr ', ' '+str(self.f.root/'usr')+' ')
         script=self.f.root/'menu.sh';script.write_text(library)
+        return script
+
+    def test_restore_menu_preserves_independent_adguard(self):
+        f = self.f
+        archive = f.backup()
+        script = self.restore_menu_script()
+        f.write('/opt/AdGuardHome/data/operator-data', 'keep')
+        f.write('/etc/systemd/system/AdGuardHome.service', 'ExecStart=/opt/AdGuardHome/AdGuardHome')
+        services = f.root/'services.json'
+        services.write_text(json.dumps({**json.loads(services.read_text()),'AdGuardHome':'active'}))
+        protected = [services, f.root/'enabled.json', f.path('/etc/x-ui/x-ui.db'),
+                     f.path('/etc/nginx/nginx.conf'), f.path('/opt/AdGuardHome/data/operator-data'),
+                     f.path('/etc/systemd/system/AdGuardHome.service')]
+        before = [(p.stat().st_ino,p.read_bytes()) for p in protected]
+        (f.root/'commands').write_text('')
+        code, text = tty_run(script, b'1\n3\n3\n'+str(archive).encode()+b'\nn\nn\nYES\n0\n', timeout=90, env=f.env)
+        self.assertNotEqual(code, 0)
+        self.assertIn('managed.json', text)
+        self.assertIn('Restore: FAILED', text)
+        self.assertFalse(any(c[:2] in (['systemctl','stop'],['systemctl','disable']) for c in f.commands()))
+        self.assertTrue(before == [(p.stat().st_ino,p.read_bytes()) for p in protected])
+        self.assertFalse((archive.parent/'.restore-pending').exists())
+        code, text = tty_run(script, b'1\n3\n2\n0\n0\n',timeout=20,env=f.env)
+        self.assertEqual(code, 0)
+        self.assertIn(archive.name, text)
+
+    def test_restore_menu_failure_stops_session_and_preserves_recovery_contract(self):
+        archive=self.f.backup()
+        self.f.write('/etc/x-ui/target-marker','previous target')
+        before=json.loads((self.f.root/'services.json').read_text())
+        script=self.restore_menu_script()
         for scenario,flags in (('pre-mutation',{'FAIL_NGINX':'1'}),
                                ('verified',{'FAIL_HEALTH_SERVICE':'mtr-backend','FAIL_ONCE':'1'}),
                                ('unverified',{'FAIL_HEALTH_SERVICE':'mtr-backend'})):

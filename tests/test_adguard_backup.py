@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import tarfile
 import unittest
 from certificate_fixtures import relocate
@@ -403,6 +404,113 @@ enable_agh_updates
         self.assertFalse(any(c[:3]==['ufw','allow','853/tcp'] for c in f.commands()))
         self.assertNotIn('binary -c', (self.root/'binary-calls').read_text() if (self.root/'binary-calls').exists() else '')
 
+    def target_archives(self):
+        plain = self.fixture.backup()
+        plain = plain.rename(plain.with_suffix('.without-agh'))
+        self.install_fixture()
+        return plain, self.fixture.backup()
+
+    def test_restore_refuses_independent_adguard_before_mutation(self):
+        f = self.fixture
+        archives = self.target_archives()
+        self.trace_mutation_boundaries()
+        agh = f.path('/opt/AdGuardHome')
+        meta = agh/'managed.json'
+        unit = f.path('/etc/systemd/system/AdGuardHome.service')
+        helper = f.path('/usr/local/lib/3x-ui-pro/managed-adguard.sh')
+        snippet = f.path('/etc/nginx/snippets/x-ui-auto-optional/adguard.conf')
+        def snapshot():
+            protected = [unit, helper, self.root/'services.json', self.root/'enabled.json']
+            for directory in (agh, f.path('/etc/nginx'), f.path('/etc/x-ui')):
+                protected.extend(p for p in directory.rglob('*') if p.is_file())
+            return {p: (p.stat().st_ino, p.read_bytes()) for p in protected if p.exists()}
+        for incoming, archive in enumerate(archives):
+            for case, diagnostic in (('directory','managed.json'), ('missing','managed.json'),
+                                     ('empty','managed.json'), ('corrupt','managed.json'),
+                                     ('mismatch','AdGuardHome.yaml'), ('unit','ExecStart'),
+                                     ('route','adguard.conf'), ('missing-data','managed.json')):
+                with self.subTest(incoming=incoming, case=case):
+                    self.install_fixture()
+                    if case in ('directory', 'missing'):
+                        meta.unlink()
+                    if case == 'directory':
+                        for file in (unit, snippet, helper, agh/'AdGuardHome', agh/'AdGuardHome.yaml'):
+                            file.unlink()
+                        for name in ('services.json','enabled.json'):
+                            path = self.root/name
+                            records = json.loads(path.read_text())
+                            del records['AdGuardHome']
+                            path.write_text(json.dumps(records))
+                    else:
+                        helper.write_text('touch "$ROOT/unknown-executed"\n')
+                        (agh/'AdGuardHome').write_text('#!/bin/sh\ntouch "$ROOT/unknown-executed"\n')
+                    if case == 'empty': meta.write_bytes(b'')
+                    if case == 'corrupt': meta.write_bytes(b'{')
+                    if case == 'mismatch':
+                        meta.write_text(json.dumps({**json.loads(meta.read_text()), 'dns_port': 18083}))
+                    if case == 'unit': unit.write_text('ExecStart=/opt/independent/AdGuardHome\n')
+                    if case == 'route': snippet.write_text('# independent route\n')
+                    if case == 'missing-data':
+                        shutil.rmtree(agh)
+                        for name, value in (('services.json','inactive'), ('enabled.json',False)):
+                            path = self.root/name
+                            path.write_text(json.dumps({**json.loads(path.read_text()), 'AdGuardHome':value}))
+                    before = snapshot()
+                    (self.root/'commands').write_text('')
+                    result = f.run_tool('restore', archive)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(diagnostic, result.stderr)
+                    self.assertFalse((self.root/'unknown-executed').exists())
+                    self.assertFalse((self.root/'mutation-trace').exists())
+                    self.assertFalse(any('/opt/independent/' in arg for c in f.commands() for arg in c))
+                    self.assertFalse(any(c[:2] in (['systemctl','stop'], ['systemctl','disable'])
+                                         for c in f.commands()))
+                    self.assertTrue(before == snapshot(), 'Unowned target changed')
+                    self.assertFalse((archive.parent/'.restore-pending').exists())
+
+    def test_restore_accepts_absent_stopped_and_incomplete_owned_adguard(self):
+        f = self.fixture
+        plain, with_agh = self.target_archives()
+        unit = f.path('/etc/systemd/system/AdGuardHome.service')
+        for archive in (plain, with_agh):
+            for case in ('historical','stopped','legacy-without-unit','before-unit','absent'):
+                with self.subTest(archive_has_agh=archive==with_agh, case=case):
+                    self.install_fixture(active=case=='historical',
+                                         legacy=case in ('historical','stopped','legacy-without-unit'))
+                    if case != 'historical':
+                        enabled = self.root/'enabled.json'
+                        enabled.write_text(json.dumps({**json.loads(enabled.read_text()), 'AdGuardHome':False}))
+                    with f.path('/opt/AdGuardHome/AdGuardHome.yaml').open('a') as out:
+                        out.write('filtering:\n  protection_enabled: false\n')
+                    if case in ('legacy-without-unit','before-unit','absent'):
+                        unit.unlink()
+                    if case in ('before-unit','absent'):
+                        f.path('/etc/nginx/snippets/x-ui-auto-optional/adguard.conf').unlink()
+                    if case == 'absent':
+                        shutil.rmtree(f.path('/opt/AdGuardHome'))
+                        f.path('/usr/local/lib/3x-ui-pro/managed-adguard.sh').unlink()
+                    result = f.run_tool('restore', archive)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(unit.exists(), archive == with_agh)
+                    self.assertEqual(f.path('/opt/AdGuardHome').exists(), archive == with_agh)
+
+    def test_interruption_after_adguard_cleanup_uses_journal(self):
+        f = self.fixture
+        for archive in self.target_archives():
+            with self.subTest(archive=archive.suffix):
+                self.install_fixture()
+                f.write('/opt/AdGuardHome/data/operator-data','keep')
+                pending = f.interrupt_restore(archive, "    stage 'Stopping services and restoring managed state'")
+                self.assertFalse(f.path('/opt/AdGuardHome').exists())
+                self.assertTrue(pending.is_file())
+                result = f.run_tool('recover-restore')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse(pending.exists())
+                self.assertEqual(f.path('/opt/AdGuardHome/data/operator-data').read_text(), 'keep')
+                self.assertEqual(json.loads((self.root/'services.json').read_text())['AdGuardHome'], 'active')
+                result = f.run_tool('restore', archive)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_stopped_adguard_restore_never_starts_it_and_preserves_data(self):
         f=self.fixture;self.install_fixture(active=False)
         enabled=json.loads((self.root/'enabled.json').read_text());enabled['AdGuardHome']=False
@@ -574,7 +682,7 @@ enable_agh_updates
             start = source.index(name + '() {')
             end = source.index('\nEOFNG\n}', start) + len('\nEOFNG\n}') if name == 'agh_snippet' else source.index('\n}\n', start) + 2
             return source[start:end]
-        for name in ('agh_binary_hash', 'agh_trusted_key', 'agh_verify_binary', 'agh_binary', 'agh_config', 'agh_snippet'):
+        for name in ('agh_binary_hash', 'agh_trusted_key', 'agh_verify_binary', 'agh_binary', 'agh_config', 'agh_unit', 'agh_snippet'):
             self.assertEqual(function(SOURCE, name), function(HELPER, name))
         start = SOURCE.index('preflight_staged_adguard()')
         preflight = SOURCE[start:SOURCE.index('\n)\n', start) + 2]

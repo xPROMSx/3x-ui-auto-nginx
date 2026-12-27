@@ -164,10 +164,12 @@ agh_unit() {
     local unit
     unit=$(systemctl cat AdGuardHome) || return 1
     grep -Eq '^ExecStart=' <<< "$unit" || return 1
-    python3 - "$AGH_DIR" "$unit" "$AGH_UPDATES_ENABLED" <<'PY'
+    # The unit may be foreign. Keep its contents out of process arguments.
+    python3 - "$AGH_DIR" "$AGH_UPDATES_ENABLED" 3<<< "$unit" <<'PY'
 import shlex, sys
-root, unit, updates = sys.argv[1:]
-lines = [l for l in unit.splitlines() if l.startswith('ExecStart=')]
+root, updates = sys.argv[1:]
+with open(3) as unit:
+    lines = [line for line in unit if line.startswith('ExecStart=')]
 if not (len(lines) == 1):
     raise ValueError('Invalid AGH unique ExecStart')
 args = shlex.split(lines[0].split('=', 1)[1])

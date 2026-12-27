@@ -1949,6 +1949,55 @@ PY
     agh_binary && "$AGH_DIR/AdGuardHome" -c "$AGH_DIR/AdGuardHome.yaml" -w "$AGH_DIR" --check-config
 }
 
+agh_unit() {
+    local unit
+    unit=$(systemctl cat AdGuardHome) || return 1
+    grep -Eq '^ExecStart=' <<< "$unit" || return 1
+    # The unit may be foreign. Keep its contents out of process arguments.
+    python3 - "$AGH_DIR" "$AGH_UPDATES_ENABLED" 3<<< "$unit" <<'PY'
+import shlex, sys
+root, updates = sys.argv[1:]
+with open(3) as unit:
+    lines = [line for line in unit if line.startswith('ExecStart=')]
+if not (len(lines) == 1):
+    raise ValueError('Invalid AGH unique ExecStart')
+args = shlex.split(lines[0].split('=', 1)[1])
+if not (args[0] == root + '/AdGuardHome'):
+    raise ValueError('Invalid AGH service executable')
+# Accept the short/long and --name=value spellings of the same bounded
+# service contract. Reject duplicate or unknown options rather than counting
+# words, which makes harmless serialization changes look like foreign units.
+aliases = {'-c': 'config', '--config': 'config', '-w': 'work', '--work-dir': 'work',
+           '-s': 'service', '--service': 'service', '--no-check-update': 'disabled'}
+options = {}
+tokens = iter(args[1:])
+for token in tokens:
+    key, equals, value = token.partition('=')
+    name = aliases.get(key)
+    if name is None or name in options:
+        raise ValueError('Invalid AGH service option')
+    if name == 'disabled':
+        value = value if equals else 'true'
+        if value not in ('true', 'false'):
+            raise ValueError('Invalid AGH native-update flag')
+    elif not equals:
+        value = next(tokens, None)
+    options[name] = value
+if options.get('config') != root + '/AdGuardHome.yaml':
+    raise ValueError('Invalid AGH explicit config file')
+if options.get('work') != root:
+    raise ValueError('Invalid AGH explicit work directory')
+legacy = updates == 'no'
+if (options.get('disabled', 'false') == 'true') != legacy:
+    raise ValueError('Invalid AGH native-update flag')
+if options.get('service') != 'run':
+    raise ValueError('Invalid AGH service run action')
+# Upstream records the install caller's cwd as systemd WorkingDirectory.
+# AGH's effective data directory is the explicit -w/--work-dir checked above;
+# do not reject the official unit merely because those two directories differ.
+PY
+}
+
 agh_snippet() {
     local doh_path=${AGH_DOH_PATH:-dns-query} client_route='' exact_rewrite='' client_rewrite=''
     local reset_ip_headers=''
@@ -2012,6 +2061,44 @@ ${reset_ip_headers}    proxy_intercept_errors off;
 EOFNG
 }
 
+matches_agh_snippet() {
+    [[ -f "$1" && ! -L "$1" ]] &&
+        { cmp -s "$1" <(agh_snippet) || cmp -s "$1" <(agh_snippet pre-ip-headers) ||
+          { [[ $AGH_DOH_PATH == dns-query ]] && cmp -s "$1" <(agh_snippet legacy); }; }
+}
+
+# Restore replaces the whole AGH directory even when the archive omits AGH.
+# Establish target ownership separately, before pausing any service. Recovery
+# of an interrupted replacement uses its existing journal and snapshot.
+preflight_target_adguard() (
+    local AGH_DIR=/opt/AdGuardHome AGH_DATA_ROOT=/opt/AdGuardHome
+    local unit=/etc/systemd/system/AdGuardHome.service fragment present=n
+    local snippet=/etc/nginx/snippets/x-ui-auto-optional/adguard.conf
+    local helper=/usr/local/lib/3x-ui-pro/managed-adguard.sh
+    if [[ -e $unit || -L $unit ]] || systemctl cat AdGuardHome >/dev/null 2>&1 ||
+       systemctl is-active --quiet AdGuardHome 2>/dev/null; then
+        present=y
+        fragment=$(systemctl show -p FragmentPath --value AdGuardHome) || die 'AGH: cannot read FragmentPath / не удалось прочитать FragmentPath.'
+        [[ $fragment == "$unit" && -f $unit && ! -L $unit ]] ||
+            die "AGH: чужая служба / unowned service: ${fragment:-$unit}"
+    fi
+    [[ ! -e /etc/nginx/snippets/adguard.conf && ! -L /etc/nginx/snippets/adguard.conf ]] ||
+        die 'AGH: неизвестный маршрут / unowned route: /etc/nginx/snippets/adguard.conf'
+    if [[ $present == n && ! -e $AGH_DIR && ! -L $AGH_DIR && ! -e $snippet && ! -L $snippet ]]; then
+        return 0
+    fi
+    agh_config ownership >/dev/null 2>&1 ||
+        die "AGH: не подтверждено соответствие / cannot match $AGH_DIR/managed.json and AdGuardHome.yaml."
+    [[ $AGH_ARCH == "$ARCH" ]] || die "AGH: другая архитектура / architecture mismatch: $AGH_DIR/managed.json"
+    [[ -f $helper && ! -L $helper ]] || die "AGH: нет файла проекта / missing project file: $helper"
+    # A project installation can stop after publishing its metadata but before
+    # installing the unit or nginx route. Check each of them when present.
+    [[ $present == n ]] || agh_unit >/dev/null 2>&1 ||
+        die "AGH: неизвестная команда / unrecognized ExecStart: $unit"
+    [[ ! -e $snippet && ! -L $snippet ]] || matches_agh_snippet "$snippet" ||
+        die "AGH: неизвестный маршрут / unowned route: $snippet"
+)
+
 preflight_staged_adguard() (
     local AGH_DIR="$STAGING/files/opt/AdGuardHome"
     local AGH_DATA_ROOT=/opt/AdGuardHome
@@ -2022,10 +2109,7 @@ preflight_staged_adguard() (
     agh_config && [[ "$AGH_ARCH" == "$ARCH" ]] &&
         [[ "$AGH_RUNNING_VERSION" == "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["adguard_version"])' "$STAGING/meta.json")" ]] ||
         die 'Staged AdGuard Home configuration/binary contract is invalid; target state was not changed.'
-    [[ -f "$snippet" && ! -L "$snippet" ]] &&
-        { cmp -s "$snippet" <(agh_snippet) || cmp -s "$snippet" <(agh_snippet pre-ip-headers) ||
-          { [[ $AGH_DOH_PATH == dns-query ]] && cmp -s "$snippet" <(agh_snippet legacy); }; } ||
-        die 'Staged AdGuard Home nginx snippet is invalid; target state was not changed.'
+    matches_agh_snippet "$snippet" || die 'Staged AdGuard Home nginx snippet is invalid; target state was not changed.'
 )
 
 preflight_staged_core() {
@@ -3189,6 +3273,7 @@ cmd_restore() {
     prepare_store restore
     tar -xzf "$archive" -C "$STAGING" --same-owner
     check_compatibility
+    preflight_target_adguard
     if [[ -e "$STAGING/files$XUI_SANDBOX" || -L "$STAGING/files$XUI_SANDBOX" ]]; then
         check_xui_sandbox "$STAGING/files$XUI_SANDBOX" || die "Invalid archived sandbox: $XUI_SANDBOX"
         [[ ! -L "${XUI_SANDBOX%/*}" ]] || die "Cannot restore through symlink: ${XUI_SANDBOX%/*}"
