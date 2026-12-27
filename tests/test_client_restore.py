@@ -91,6 +91,43 @@ class ClientRestore(unittest.TestCase):
         self.assertEqual((self.root / restore.CLASH).stat().st_mode & 0o777, 0o640)
         self.assertEqual(self.services, {'x-ui': True, 'nginx': True})
 
+    def test_sigkill_path_recovery_before_login(self):
+        import os
+        import signal
+        for cut in ('database', 'file', 'start', 'reload'):
+            with self.subTest(cut=cut):
+                before = restore.atomic_write
+                def change(path, *args):
+                    if cut == 'database':
+                        os.kill(os.getpid(), signal.SIGKILL)
+                    before(path, *args)
+                    if cut == 'file':
+                        os.kill(os.getpid(), signal.SIGKILL)
+                def command(*args):
+                    self.service_call(*args)
+                    if args[1] == cut:
+                        os.kill(os.getpid(), signal.SIGKILL)
+                pid = os.fork()
+                if not pid:
+                    try:
+                        with patch.object(restore, 'atomic_write', change):
+                            self.apply(command=command, test=Mock())
+                    finally:
+                        os._exit(2)
+                self.assertEqual(os.waitpid(pid, 0)[1], signal.SIGKILL)
+                self.services['x-ui'] = cut in ('start', 'reload')
+                with closing(sqlite3.connect(self.root / restore.DB)) as db, db:
+                    db.execute('CREATE TABLE IF NOT EXISTS clients (id TEXT PRIMARY KEY)')
+                    db.execute('INSERT INTO clients VALUES (?)', (cut,))
+                with patch.object(restore, 'run', side_effect=self.service_call), \
+                        patch.object(restore, 'service_active', side_effect=self.services.__getitem__), \
+                        patch.object(restore, 'candidate_nginx'):
+                    restore.recover_paths(self.root)
+                self.assert_original()
+                with closing(sqlite3.connect(self.root / restore.DB)) as db:
+                    self.assertTrue(db.execute('SELECT 1 FROM clients WHERE id=?', (cut,)).fetchone())
+                self.assertEqual(list((self.root / 'var/lib').iterdir()), [])
+
     def test_candidate_failure_does_not_touch_settings_files_or_services(self):
         def reject(*args):
             self.candidate(*args)
