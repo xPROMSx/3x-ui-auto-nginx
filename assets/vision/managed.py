@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import socket
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -231,13 +232,21 @@ def configure(panel, domain, port, fallback, stream, site, enabled, cert, key, f
                       'port': 443, 'security': 'same', 'sni': domain, 'alpn': ['http/1.1'], 'allowInsecure': False})
         if identity is not None:
             identity.extend((iid, host_result['obj'][0]['id']))
+        stage = 'validating nginx configuration'
+        fallback_text = fallback_config(domain, fallback, root='/var/www/html/cover-vision', rate_limit=True)
+        with tempfile.TemporaryDirectory(prefix='xui-vision-') as directory:
+            candidate = Path(directory)
+            (candidate/'stream').write_text(patched)
+            shutil.copytree(enabled.parent, candidate/'sites', symlinks=True)
+            (candidate/'sites'/enabled.name).write_text(fallback_text)
+            run('unshare','--mount','--propagation','private','--','sh','-ec',
+                'mount --bind "$1" "$2" && mount --bind "$3" "$4" && exec nginx -t',
+                'sh', str(candidate/'stream'), str(stream), str(candidate/'sites'), str(enabled.parent))
         stage = 'writing Vision nginx fallback and SNI route'
-        site.write_text(fallback_config(domain, fallback, root='/var/www/html/cover-vision', rate_limit=True))
+        site.write_text(fallback_text)
         site.chmod(0o644)
         enabled.symlink_to(site)
         stream.write_text(patched)
-        stage = 'validating nginx configuration'
-        run('nginx', '-t')
         stage = 'reloading nginx'
         run('systemctl', 'reload', 'nginx')
         stage = 'restarting Xray via 3X-UI API'

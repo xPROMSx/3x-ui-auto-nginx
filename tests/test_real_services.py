@@ -684,6 +684,12 @@ location / {{ return 404; }} }}\n'''
         subprocess.run([self.nginx, '-t', '-p', str(self.root)+'/', '-c', config], check=True, capture_output=True, timeout=15)
         subprocess.run([self.nginx, '-s', 'reload', '-p', str(self.root)+'/', '-c', config], check=True, capture_output=True, timeout=15)
         for domain in domains:self.issue(domain)
+        # Reuse must accept the same freshly issued keys, SANs and validity.
+        from certificate_fixtures import relocate
+        check=relocate(function('check_certificate_identity'),self.root)
+        for domain in domains:
+            subprocess.run(['bash','-eu','-c',check+'\ncheck_certificate_identity "$1"','fixture',domain],
+                           capture_output=True,check=True,timeout=20)
         # Exercise the production allowlist merge on actual Certbot/Pebble
         # lineages and account JSON, then renew from the restored state.
         from certificate_fixtures import relocate

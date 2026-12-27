@@ -338,6 +338,31 @@ restore_clients_action
 
 
 class ClientRestoreNginx(unittest.TestCase):
+    def test_installer_tests_the_effective_tree_before_publishing(self):
+        from certificate_fixtures import function, relocate
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            live=root/'etc/nginx'
+            live.mkdir(parents=True)
+            (live/'nginx.conf').write_text('events {}\nhttp {}\n')
+            tree=root/'candidate'
+            tree.mkdir()
+            (tree/'nginx.conf').write_text(f'pid {root}/pid; error_log stderr; events {{}}\n'
+                                           f'http {{ include {live}/site.conf; }}\n')
+            content='server { listen 127.0.0.1:17445; location / { return 200; } }\n'
+            (tree/'site.conf.bak').write_text('invalid;\n')
+            script=relocate(function('test_install_nginx'),root)
+            for case in ('healthy','conflict','inactive'):
+                with self.subTest(case=case):
+                    (tree/'site.conf').write_text(content if case!='conflict' else content.replace(
+                        'return 200;', 'return 200; root /one; root /two;'))
+                    required='site.conf.bak' if case=='inactive' else 'site.conf'
+                    result=subprocess.run(['bash','-eu','-c',script+'\nmsg_err() { :; }; test_install_nginx "$1" "$2"',
+                                           'fixture',tree,required],capture_output=True)
+                    self.assertEqual(result.returncode==0,case=='healthy',result.stderr)
+                    self.assertFalse((live/'site.conf').exists())
+                    self.assertEqual((live/'nginx.conf').read_text(),'events {}\nhttp {}\n')
+
     def test_candidate_uses_live_include_graph_and_leaves_the_original_snippet(self):
         import os
         import shlex

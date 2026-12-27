@@ -48,6 +48,7 @@ def function(name, source=INSTALLER):
     else:
         body = extract_function(name, source)
     helpers = {
+        'activate_install_nginx': ['test_install_nginx'],
         'install_panel': ['prepare_panel_binaries','install_panel_cli','install_panel_unit'],
         'configure_nginx': ['render_nginx_main','render_core_nginx','activate_install_nginx'],
         'setup_acme_http': ['render_acme_nginx','activate_install_nginx'],

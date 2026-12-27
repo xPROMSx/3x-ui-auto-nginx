@@ -78,6 +78,10 @@ systemctl() {
     esac
     return 0
 }
+test_install_nginx() {
+    echo nginx-candidate >> "$CALLS"
+    [[ -s $1/snippets/x-ui-auto-optional/adguard.conf && "${FAIL:-}" != nginx ]]
+}
 nginx() {
     echo nginx-test >> "$CALLS"
     [[ "${FAIL:-}" != nginx || ! -e "$ROOT/etc/nginx/snippets/x-ui-auto-optional/adguard.conf" ]]
@@ -662,7 +666,7 @@ select_adguard() { :; }
 select_dot() { INSTALL_AGH_DOT=$DOT_CHOICE; }
 x-ui() { :; }
 stat() {
-    if [[ "$*" == "-c %u:%g:%a $ROOT/etc/nginx/stream-dot.d" ]]; then
+    if [[ "$*" == "-c %u:%g:%a "*"/stream-dot.d" ]]; then
         printf '0:0:%s\n' "$(command stat -c '%a' "$ROOT/etc/nginx/stream-dot.d")"
     else
         command stat "$@"
@@ -877,7 +881,7 @@ main
         # Execute the actual directory-creation line under a restrictive umask.
         directory = self.root/'etc/nginx/snippets/x-ui-auto-optional'
         directory.chmod(0o700)
-        line = next(l.strip() for l in function('activate_install_nginx').splitlines() if 'install -d' in l and 'x-ui-auto-optional' in l)
+        line = next(l.strip() for l in function('activate_install_nginx').splitlines() if 'install -d' in l and '$tree/snippets/x-ui-auto-optional' in l).replace('$tree','/etc/nginx')
         r = self.run_shell((), 'umask 077; ' + relocate(line, self.root))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(directory.stat().st_mode & 0o777, 0o755)

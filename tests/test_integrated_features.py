@@ -329,7 +329,7 @@ printf 'RESULT:%s:%s:%s\n' "$core_port" "$xhttp_cdn_port" "$xhttp_cdn_path"
                 root=Path(directory)
                 for path in ('etc/nginx/sites-available','etc/nginx/sites-enabled','etc/letsencrypt/renewal-hooks/deploy','etc/letsencrypt/live/vision.example'):
                     (root/path).mkdir(parents=True)
-                stubs='''nginx() { :; }; systemctl() { :; }; chown() { :; }; check_webroot_lineage() { :; };
+                stubs='''test_install_nginx() { :; }; nginx() { :; }; systemctl() { :; }; chown() { :; }; check_webroot_lineage() { :; };
 country_flag() { echo SECOND_GEOLOCATION >&2; return 1; }; make_port() { for destination in "$@"; do printf -v "$destination" %s "$((RANDOM+10000))"; done; };
 render_vision_hook() { echo '#!/bin/bash'; }; msg_warn() { echo "$*" >&2; };
 python3() { if [[ "$*" == *--render-acme* ]]; then echo '# ACME fixture'; else printf '%s' "${!#}" > "$FLAG_FILE"; echo '{"status":"configured"}'; fi; };
@@ -1447,7 +1447,7 @@ show_results() { echo "FINAL:$DOT_RESULT:$F2BAN_RESULT:$APT_RESULT:$config_usern
                 (root/path).mkdir(parents=True)
             source=(ROOT/'x-ui-latest.sh').read_text()
             script=relocated('install_vision() {'+source.split('install_vision() {',1)[1].split('\ninstall_security()',1)[0],root)
-            stubs='nginx() { :; }; systemctl() { :; }; check_installation() { :; }; check_webroot_lineage() { :; }; msg_warn() { :; }; make_port() { for destination in "$@"; do printf -v "$destination" %s "$((RANDOM+10000))"; done; }; render_vision_hook() { echo "#!/bin/bash"; }; chown() { :; }; certbot() { echo CERTIFICATE_DELETED; }; python3() { [[ $* != *cover-source/managed.py* ]] || return 0; if [[ \"$*\" == *--render-acme* ]]; then echo \'# render fixture\'; return 0; fi; echo \'{"status":"failed_unverified"}\'; return 1; };\n'
+            stubs='test_install_nginx() { :; }; nginx() { :; }; systemctl() { :; }; check_installation() { :; }; check_webroot_lineage() { :; }; msg_warn() { :; }; make_port() { for destination in "$@"; do printf -v "$destination" %s "$((RANDOM+10000))"; done; }; render_vision_hook() { echo "#!/bin/bash"; }; chown() { :; }; certbot() { echo CERTIFICATE_DELETED; }; python3() { [[ $* != *cover-source/managed.py* ]] || return 0; if [[ \"$*\" == *--render-acme* ]]; then echo \'# render fixture\'; return 0; fi; echo \'{"status":"failed_unverified"}\'; return 1; };\n'
             result=subprocess.run(['bash','-eu','-c',stubs+script+'\nVISION_OWNED_LINEAGE=vision.example; vision_domain=vision.example; domain=panel.example; panel_path=test; config_username=test; config_password=test; PANEL_STAGE=/stage; AWG_HELPER=/helper; install_vision || :; echo "$VISION_RESULT"'],capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertTrue((root/'etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx-vision').exists())

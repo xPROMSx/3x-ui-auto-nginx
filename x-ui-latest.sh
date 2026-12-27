@@ -660,6 +660,10 @@ preflight_base_os() {
     for binary in apt-get apt-config dpkg systemctl timedatectl getent /usr/sbin/sshd; do
         command -v "$binary" >/dev/null || { msg_err "Base OS tool unavailable: $binary"; return 1; }
     done
+    command -v mount >/dev/null && unshare --mount --propagation private -- true || {
+        msg_err "$(ui_text 'Private nginx validation requires a mount namespace. Existing files retained.' 'Для изолированной проверки nginx требуется пространство монтирования. Данные сохранены.')"
+        return 1
+    }
     audit=$(dpkg --audit) || return 1
     [[ -z "$audit" ]] || { msg_err 'Incomplete dpkg state; repair it before installation.'; return 1; }
     ensure_sshd_runtime_dir || return 1
@@ -855,7 +859,6 @@ setup_acme_http() { (
     stage=$(mktemp -d) || return 1
     trap 'rm -rf -- "$stage"' EXIT
     render_acme_nginx "$stage" params && activate_install_nginx "$stage" acme || return 1
-    nginx -t && systemctl enable --now nginx && systemctl reload nginx && systemctl is-active --quiet nginx
 )
 }
 
@@ -1005,16 +1008,33 @@ render_nginx_main() {
     stream=$(managed_stream_block n)
     with_dot=$(managed_stream_block y)
     cp -p -- "$source" "$candidate" || return 1
-    if ! grep -Fxq -e "$stream" -e "$with_dot" "$source" && ! grep -FxRq -e "$stream" -e "$with_dot" "$tree"/*; then
-        printf '%s\n' "$stream" >> "$candidate" || return 1
-    fi
-    if ! grep -Fq 'load_module /usr/lib/nginx/modules/ngx_stream_module.so;' "$source" &&
-       ! grep -FxRq 'load_module modules/ngx_stream_module.so;' "$tree"/*; then
-        sed -i '1s/^/load_module \/usr\/lib\/nginx\/modules\/ngx_stream_module.so; /' "$candidate" || return 1
-    fi
-    grep -Fxq 'worker_rlimit_nofile 16384;' "$source" || grep -FxRq 'worker_rlimit_nofile 16384;' "$tree"/* ||
-        printf '%s\n' 'worker_rlimit_nofile 16384;' >> "$candidate" || return 1
-    sed -i '/worker_connections/c\worker_connections 4096;' "$candidate"
+    # Follow include expressions from the main file only. Treat inactive
+    # backups as ordinary files; the final include graph is tested by nginx.
+    python3 - "$candidate" "$tree" "$stream" "$with_dot" <<'PYMAIN'
+import glob, pathlib, re, sys
+candidate, tree, stream, dot = sys.argv[1:]
+main = pathlib.Path(candidate)
+seen = set()
+def active(path):
+    if path in seen:
+        return
+    seen.add(path)
+    text = re.sub(r'(?m)#.*$', '', path.read_text())
+    yield text
+    for name in re.findall(r'(?:^|(?<=[;{}]))\s*include\s+([^;]+);', text, re.M):
+        pattern = pathlib.Path(tree)/name.strip().strip("\"'")
+        for file in glob.glob(str(pattern)):
+            yield from active(pathlib.Path(file))
+text = main.read_text()
+effective = '\n'.join(active(main))
+if not any(line in effective for line in (stream,dot)):
+    text += '\n'+stream+'\n'
+if not re.search(r'\bload_module\s+["\x27]?(?:[^; ]*/)?ngx_stream_module\.so["\x27]?\s*;', effective):
+    text = 'load_module /usr/lib/nginx/modules/ngx_stream_module.so;\n'+text
+if not re.search(r'\bworker_rlimit_nofile\s+', effective):
+    text += '\nworker_rlimit_nofile 16384;\n'
+main.write_text(re.sub(r'\bworker_connections\s+[^;]+;', 'worker_connections 4096;', text))
+PYMAIN
 }
 
 render_hysteria_cover() {
@@ -1475,33 +1495,84 @@ EOF
     render_hysteria_cover "$reality_domain" > "$stage/sites-available/hysteria-cover.conf" || return 1
 }
 
+test_install_nginx() {
+    # Bind only in the child. Absolute includes, symlinks and distro modules
+    # must resolve exactly as they will for the live service.
+    local tree=$1
+    shift
+    unshare --mount --propagation private -- sh -ec '
+        mount --bind "$1" "$2"
+        root=$2 dump=$3
+        shift 3
+        nginx -T -c "$root/nginx.conf" > "$dump" 2>"$dump.error"
+        for include do
+            grep -Fxq "# configuration file $root/$include:" "$dump" ||
+                { printf "nginx: inactive include %s\n" "$include" >&2; exit 1; }
+        done
+    ' sh "$tree" /etc/nginx "$tree.dump" "$@" || {
+        msg_err "$(ui_text 'nginx rejected the prepared configuration or a required include is inactive.' 'nginx отклонил подготовленную конфигурацию или обязательный include не подключён.')"
+        return 1
+    }
+}
+
 activate_install_nginx() {
-    local stage=$1 phase=$2 file site
-    local -a sites
-    mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled /etc/nginx/snippets || return 1
+    local stage=$1 phase=$2 file site live=/etc/nginx before="$1/before" tree="$1/tree" failed=0
+    local -a sites changed=(sites-enabled/default) required=()
+    cp -a -- "$live" "$before" && cp -a -- "$before" "$tree" || return 1
+    mkdir -p "$tree/sites-available" "$tree/sites-enabled" "$tree/snippets" || return 1
+    rm -f "$tree/sites-enabled/default" || return 1
     if [[ $phase == acme ]]; then
         sites=(80.conf)
-        rm -f /etc/nginx/sites-enabled/default || return 1
+        required=(sites-enabled/80.conf)
     else
         sites=(00-maps.conf "$domain" "$reality_domain" hysteria-cover.conf)
-        rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-available/default || return 1
-        install -d -o root -g root -m 0755 /etc/nginx/snippets/x-ui-auto-optional || return 1
-        install -d -o root -g root -m 0755 /etc/nginx/stream-sni.d /etc/nginx/stream-upstreams.d || return 1
-        mkdir -p /etc/nginx/stream-enabled || return 1
-        cp -- "$stage/stream-enabled/stream.conf" /etc/nginx/stream-enabled/stream.conf || return 1
-        cat "$stage/nginx.conf" > /etc/nginx/nginx.conf || return 1
+        changed+=(sites-available/default stream-enabled/stream.conf nginx.conf)
+        required=(stream-enabled/stream.conf)
+        rm -f "$tree/sites-available/default" || return 1
+        install -d -o root -g root -m 0755 "$tree/snippets/x-ui-auto-optional" || return 1
+        install -d -o root -g root -m 0755 "$tree/stream-sni.d" "$tree/stream-upstreams.d" "$tree/stream-enabled" || return 1
+        cp --remove-destination -- "$stage/stream-enabled/stream.conf" "$tree/stream-enabled/" || return 1
+        cp -p --remove-destination -- "$stage/nginx.conf" "$tree/nginx.conf" || return 1
     fi
     for file in "$stage"/snippets/*.conf; do
-        cp -- "$file" /etc/nginx/snippets/ || return 1
+        cp --remove-destination -- "$file" "$tree/snippets/" || return 1
+        changed+=("snippets/${file##*/}")
     done
     for site in "${sites[@]}"; do
         if [[ $site == "$domain" || $site == hysteria-cover.conf ]]; then
-            install -m 0600 -- "$stage/sites-available/$site" "/etc/nginx/sites-available/$site" || return 1
+            install -m 0600 -- "$stage/sites-available/$site" "$tree/sites-available/$site" || return 1
         else
-            cp -- "$stage/sites-available/$site" "/etc/nginx/sites-available/$site" || return 1
+            cp --remove-destination -- "$stage/sites-available/$site" "$tree/sites-available/$site" || return 1
         fi
-        ln -sf "/etc/nginx/sites-available/$site" "/etc/nginx/sites-enabled/$site" || return 1
+        ln -sfT "$live/sites-available/$site" "$tree/sites-enabled/$site" || return 1
+        changed+=("sites-available/$site" "sites-enabled/$site")
     done
+    test_install_nginx "$tree" "${required[@]}" || return 1
+    mkdir -p "$live/sites-available" "$live/sites-enabled" "$live/snippets" || return 1
+    if [[ $phase == core ]]; then
+        install -d -o root -g root -m 0755 "$live/snippets/x-ui-auto-optional" "$live/stream-sni.d" \
+            "$live/stream-upstreams.d" "$live/stream-enabled" || return 1
+    fi
+    local -a applied=()
+    for file in "${changed[@]}"; do
+        applied+=("$file")
+        if [[ -e $tree/$file || -L $tree/$file ]]; then
+            cp -aT --remove-destination -- "$tree/$file" "$live/$file" || { failed=1; break; }
+        else
+            rm -f -- "$live/$file" || { failed=1; break; }
+        fi
+    done
+    if (( ! failed )) && { [[ $phase != acme ]] || systemctl enable --now nginx; } &&
+       systemctl reload nginx && systemctl is-active --quiet nginx; then return 0; fi
+    for file in "${applied[@]}"; do
+        if [[ -e $before/$file || -L $before/$file ]]; then
+            cp -aT --remove-destination -- "$before/$file" "$live/$file" || msg_err "nginx: cannot restore $live/$file"
+        else
+            rm -f -- "$live/$file" || msg_err "nginx: cannot remove $live/$file"
+        fi
+    done
+    nginx -t && systemctl reload nginx || msg_err "$(ui_text 'nginx rollback could not be verified.' 'Откат nginx не подтверждён.')"
+    return 1
 }
 
 configure_nginx() { (
@@ -1520,8 +1591,6 @@ configure_nginx() { (
     render_core_nginx "$stage" params &&
         render_nginx_main /etc/nginx/nginx.conf "$stage/nginx.conf" /etc/nginx &&
         activate_install_nginx "$stage" core || return 1
-    nginx -t || { msg_err "$(ui_text 'nginx configuration test failed; see nginx error above.' 'Проверка конфигурации nginx не пройдена; см. ошибку nginx выше.')"; return 1; }
-    systemctl reload nginx || return 1
 )
 }
 
@@ -1985,7 +2054,7 @@ for name in ('managed.py','tools/generate.py','tools/check.py','data/variants.js
     if not (target/name).is_file(): raise ValueError('Missing cover source: '+name)
 PYCOVER
     local backup="$PANEL_STAGE/x-ui-backup.sh" hook=/etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx
-    bash -n "$backup" && chmod 0755 "$backup" && backup_helper_compatible "$backup" || return 1
+    chmod 0755 "$backup" && backup_helper_compatible "$backup" || return 1
     [[ ${INSTALL_AGH:-n} != y ]] || bash -n "$PANEL_STAGE/managed-adguard.sh" || return 1
     if [[ -e $hook || -L $hook ]]; then
         ( . "$backup" && restored_certificate_domains "$hook" >/dev/null ) || {
@@ -2172,7 +2241,7 @@ install_backup_tool() {
         rm -f "$temporary"
         return 69
     fi
-    if ! bash -n "$temporary" || [[ $(bash "$temporary" capabilities) != 'xui-backup:1 inspect backup-json lock-fd9' ]]; then
+    if ! bash -n "$temporary"; then
         rm -f "$temporary"
         msg_err "$(ui_text 'Downloaded Backup tool failed validation.' 'Загруженная утилита Backup не прошла проверку.')"
         return 1
@@ -3016,7 +3085,8 @@ render_adguard_dot() {
 }
 
 configure_adguard_dot() {
-    local nginx_conf=/etc/nginx/nginx.conf directory=/etc/nginx/stream-dot.d ipv6=n
+    local tree=${1:-/etc/nginx} ipv6=n
+    local nginx_conf=$tree/nginx.conf directory=$tree/stream-dot.d
     local dot_include='include /etc/nginx/stream-dot.d/*.conf;'
     local stream with_dot
     stream=$(managed_stream_block n); with_dot=$(managed_stream_block y)
@@ -3035,17 +3105,14 @@ configure_adguard_dot() {
     if grep -Eq '^[[:space:]]*listen[[:space:]]+\[::\]:443;' /etc/nginx/stream-enabled/stream.conf; then ipv6=y; fi
     if [[ ! -d $directory ]]; then
         install -d -o root -g root -m 0755 "$directory" || return 1
-        AGH_DOT_DIR_CREATED=1
     elif [[ $(stat -c '%u:%g:%a' "$directory") != 0:0:755 ]]; then
         AGH_STATE_UNVERIFIED=1
         msg_err "Cannot install DoT: $directory must be root:root 0755."
         return 1
     fi
     render_adguard_dot "$domain" "$AGH_DNS_PORT" "$ipv6" > "$AGH_TEMP/adguard-dot.conf" || return 1
-    AGH_DOT_FILE_ATTEMPTED=1
     install -o root -g root -m 0644 "$AGH_TEMP/adguard-dot.conf" "$fragment" || return 1
     cp -a "$nginx_conf" "$AGH_TEMP/nginx.conf" || return 1
-    AGH_DOT_INCLUDE_ATTEMPTED=1
     awk -v old="$stream" -v new="$with_dot" \
         '$0 == old { $0 = new } { print }' "$AGH_TEMP/nginx.conf" > "$nginx_conf"
 }
@@ -3168,12 +3235,27 @@ PY
     chmod 0600 /opt/AdGuardHome/managed.json || return 1
     agh_install_trust_key || return 1
     agh_install_service || return 1
+    local tree="$AGH_TEMP/tree" snippet=snippets/x-ui-auto-optional/adguard.conf
+    local -a required=("$snippet")
+    cp -a -- /etc/nginx "$tree" || return 1
     agh_snippet > "$AGH_TEMP/candidate" || return 1
-    install -o root -g root -m 0600 "$AGH_TEMP/candidate" /etc/nginx/snippets/x-ui-auto-optional/adguard.conf || return 1
+    install -o root -g root -m 0600 "$AGH_TEMP/candidate" "$tree/$snippet" || return 1
     if [[ ${INSTALL_AGH_DOT:-n} == y ]]; then
-        configure_adguard_dot || return 1
+        configure_adguard_dot "$tree" || return 1
+        required+=(stream-dot.d/adguard-dot.conf)
     fi
-    nginx -t || return 1
+    test_install_nginx "$tree" "${required[@]}" || return 1
+    install -o root -g root -m 0600 "$tree/$snippet" "/etc/nginx/$snippet" || return 1
+    if [[ ${INSTALL_AGH_DOT:-n} == y ]]; then
+        if [[ ! -d /etc/nginx/stream-dot.d ]]; then
+            install -d -o root -g root -m 0755 /etc/nginx/stream-dot.d || return 1
+            AGH_DOT_DIR_CREATED=1
+        fi
+        AGH_DOT_FILE_ATTEMPTED=1
+        cp -a -- "$tree/stream-dot.d/adguard-dot.conf" /etc/nginx/stream-dot.d/ || return 1
+        AGH_DOT_INCLUDE_ATTEMPTED=1
+        cp -a -- "$tree/nginx.conf" /etc/nginx/nginx.conf || return 1
+    fi
     AGH_NGINX_RELOAD_ATTEMPTED=1
     systemctl reload nginx && agh_health && adguard_admin_probe && check_installation || return 1
     if [[ ${INSTALL_AGH_DOT:-n} == y ]]; then
@@ -3698,10 +3780,15 @@ install_vision() {
         return 1
     fi
     if python3 -I "$PANEL_STAGE/cover-source/managed.py" publish "$PANEL_STAGE/cover-prepared" --roles vision &&
-       python3 "$PANEL_STAGE/managed-vision.py" --render-acme "$vision_domain" > /etc/nginx/sites-available/vision-acme.conf &&
-       { vision_stage='activating ACME configuration'; chmod 0644 /etc/nginx/sites-available/vision-acme.conf &&
-         ln -s /etc/nginx/sites-available/vision-acme.conf /etc/nginx/sites-enabled/vision-acme.conf; } &&
-       { vision_stage='validating ACME nginx configuration'; nginx -t; } &&
+       ( tree=$(mktemp -d) || exit 1
+         trap 'rm -rf -- "$tree"' EXIT
+         cp -a -- /etc/nginx "$tree/nginx" &&
+         python3 "$PANEL_STAGE/managed-vision.py" --render-acme "$vision_domain" > "$tree/nginx/sites-available/vision-acme.conf" &&
+         chmod 0644 "$tree/nginx/sites-available/vision-acme.conf" &&
+         ln -s /etc/nginx/sites-available/vision-acme.conf "$tree/nginx/sites-enabled/vision-acme.conf" &&
+         test_install_nginx "$tree/nginx" sites-enabled/vision-acme.conf &&
+         cp -a -- "$tree/nginx/sites-available/vision-acme.conf" /etc/nginx/sites-available/ &&
+         cp -a -- "$tree/nginx/sites-enabled/vision-acme.conf" /etc/nginx/sites-enabled/ ) &&
        { vision_stage='reloading ACME nginx'; systemctl reload nginx; } &&
        { vision_stage='issuing/checking Vision certificate'; if (( new_lineage )); then
              issue_install_certificate "$vision_domain";
@@ -3814,8 +3901,8 @@ recover_pending_restore() (
     local pending=$1 helper=/usr/local/bin/x-ui-backup stage=''
     trap '[[ -z "$stage" ]] || rm -rf -- "$stage"' EXIT
     if ! { backup_helper_path_safe &&
-        [[ -f "$helper" && ! -L "$helper" && $(stat -c '%u:%g:%a' "$helper") == 0:0:755 &&
-           $(bash "$helper" capabilities recover-restore) == restore-recovery:2 ]] && bash -n "$helper"; }; then
+        [[ -f "$helper" && ! -L "$helper" && $(stat -c '%u:%g:%a' "$helper") == 0:0:755 ]] &&
+        bash -n "$helper" && [[ $(bash "$helper" capabilities recover-restore) == restore-recovery:2 ]]; }; then
         if pin_project_source && stage=$(mktemp -d /run/xui-restore-recovery.XXXXXXXX) &&
             curl -q -fsSL --connect-timeout 10 --max-time 30 "$GITHUB_RAW/assets/backup/x-ui-backup.sh" -o "$stage/x-ui-backup.sh" &&
             bash -n "$stage/x-ui-backup.sh" &&
@@ -4128,7 +4215,7 @@ backup_helper_compatible() {
     local helper=${1:-/usr/local/bin/x-ui-backup} status=0
     backup_helper_path_safe || return 1
     [[ -f "$helper" && ! -L "$helper" && $(stat -c '%u:%g:%a' "$helper") == 0:0:755 ]] || return 1
-    [[ $(bash "$helper" capabilities) == 'xui-backup:1 inspect backup-json lock-fd9' ]] || return 1
+    bash -n "$helper" && [[ $(bash "$helper" capabilities) == 'xui-backup:1 inspect backup-json lock-fd9' ]] || return 1
     [[ $(bash "$helper" capabilities recover-restore) == restore-recovery:2 ]] || return 1
     # Functional contention probe: a version string alone does not prove locking.
     bash "$helper" lock-check 9>&- >/dev/null 2>&1 || status=$?
@@ -4620,7 +4707,13 @@ recover_saved_update() (
 
 recover_domain_operation() (
     if no_pending_domain_operation; then return 0; fi
-    if [[ ${1:-} == menu && $(pending_operation) != domains ]]; then return 0; fi
+    if [[ ${1:-} == menu ]]; then
+        case $(pending_operation) in
+            domains) ;;
+            invalid) return 1 ;;
+            *) return 0 ;;
+        esac
+    fi
     acquire_stack_lock || exit $?
     local pending
     pending=$(pending_operation)

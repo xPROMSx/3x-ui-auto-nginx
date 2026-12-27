@@ -1133,6 +1133,10 @@ PYFRESHSECRETS
                 ['--cacert',str(self.cert),'--resolve',f'deploy.example:{self.backends["panel"]}:127.0.0.1'])
             api.request('panel/api/inbounds/list')
             stop(panel)
+            # Native authentication events may contain a username. Neither
+            # console nor the native file logger may contain the password.
+            for log in [self.root/f'fresh-secret-panel-{attempt}.log', *(self.root/'logs').glob('*.log')]:
+                self.assertFalse(values['config_password'].encode() in log.read_bytes())
         self.passed.append('Fresh secrets: native 16-character panel path / 20-character password / real login')
 
     def test_fresh_https_requires_native_login_and_matching_sites(self):
@@ -1610,6 +1614,17 @@ curl() { echo 'Unexpected fallback probe' >&2; return 35; }
                     patch.object(restore, 'run', side_effect=command), \
                     patch.object(restore, 'service_active',
                                  side_effect=lambda name: name == 'nginx' or panel_process.poll() is None):
+                # The abrupt exit itself is exercised with SIGKILL in ClientRestore.
+                # Here keep the real panel stopped after the SQLite commit.
+                class AbruptExit(BaseException):
+                    pass
+                with patch.object(restore, 'atomic_write', side_effect=AbruptExit), self.assertRaises(AbruptExit):
+                    restore.apply_paths(self.root, reader, panel, origin, archived, previous, settings, before)
+                self.assertIsNotNone(panel_process.poll())
+                self.assertEqual(restore.recover_paths(self.root), [])
+                panel = session.Panel(origin+'/panel/', 'integration', self.auth, credentials,
+                                      ['--cacert', str(self.cert), '--resolve', f'deploy.example:{self.public}:127.0.0.1'],
+                                      two_factor=two_factor)
                 self.assertEqual(restore.apply_paths(self.root, reader, panel, origin, archived, previous,
                                                      settings, before), ('applied', [], None))
             full, incomplete, issues = restore.import_clients(reader, session.PanelRejected, panel, pending, skipped)
@@ -1675,7 +1690,12 @@ curl() { echo 'Unexpected fallback probe' >&2; return 35; }
             def production_run(*args):
                 # Private process/config paths and test CA replace host services;
                 # nginx validation/reload and HTTPS still execute real binaries.
-                if args == ('nginx','-t'):
+                if args[0] == 'unshare':
+                    stream,live,sites,enabled=args[-4:]
+                    config=self.root/'vision-candidate.conf'
+                    config.write_text((self.root/'nginx.conf').read_text().replace(live,stream).replace(enabled+'/',sites+'/'))
+                    args=(self.nginx,'-t','-p',str(self.root)+'/', '-c',str(config))
+                elif args == ('nginx','-t'):
                     args=(self.nginx,'-t','-p',str(self.root)+'/', '-c',str(self.root/'nginx.conf'))
                 elif args == ('systemctl','reload','nginx'):
                     args=(self.nginx,'-s','reload','-p',str(self.root)+'/', '-c',str(self.root/'nginx.conf'))
