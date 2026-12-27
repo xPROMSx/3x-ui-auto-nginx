@@ -1348,10 +1348,9 @@ PY
 }
 
 restore_dot_firewall() {
-    local rules line action log_command delete_commands='' blocked=0 limited=0
+    local line action log_command delete_commands='' blocked=0 limited=0
     # Adding a rule with identical selectors can replace the administrator's action.
     local exact='^ufw (deny|reject|limit)( log(-all)?)? 853/tcp( comment .*)?$'
-    rules=$(LC_ALL=C ufw show added) || die 'Cannot read existing UFW rules for 853/tcp.'
     while IFS= read -r line; do
         [[ "$line" =~ $exact ]] || continue
         action=${BASH_REMATCH[1]} log_command=${BASH_REMATCH[2]}
@@ -1433,6 +1432,7 @@ recover_restore_firewall() {
 
 restore_allow() {
     local path
+    if grep -Eq "^ufw (allow|deny|limit|reject)( log(-all)?)? $1( |$)" <<< "$rules"; then return 0; fi
     ufw allow "$1" || return 1
     for path in /etc/ufw/user.rules /etc/ufw/user6.rules; do
         [[ ! -e $path ]] || cp -a -- "$path" "$ROLLBACK_DIR/ufw.after/" || return 1
@@ -1441,6 +1441,8 @@ restore_allow() {
 }
 
 restore_firewall() {
+    local rules rule
+    rules=$(LC_ALL=C ufw show added) || die 'Cannot read existing UFW application rules.'
     snapshot_restore_firewall || die 'Cannot save current UFW rules/state.'
     for rule in 80/tcp 443/tcp 443/udp; do restore_allow "$rule"; done
     local awg status

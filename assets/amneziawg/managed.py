@@ -8,6 +8,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -139,7 +140,10 @@ class Panel:
 def configure(panel, domain):
     inbound = panel.create(domain)
     try:
-        subprocess.run(['ufw','allow','8443/udp'],capture_output=True,timeout=20,check=True)
+        rules = subprocess.run(['ufw','show','added'], text=True, capture_output=True,
+                               timeout=20, check=True, env={**os.environ, 'LC_ALL':'C'}).stdout
+        if not re.search(r'^ufw (allow|deny|reject|limit)( log(-all)?)? (8443/udp|proto udp from any to any port 8443)( |$)', rules, re.M):
+            subprocess.run(['ufw','allow','8443/udp'],capture_output=True,timeout=20,check=True)
     except Exception:
         # A failed allow does not establish ownership of a firewall rule. Never
         # compensate with delete: it can remove an equivalent administrator rule.

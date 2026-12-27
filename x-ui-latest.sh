@@ -287,13 +287,17 @@ clean_previous_install() {
             '$0 == old { $0 = new } { print }' "$nginx_conf" && printf '.'); then
         printf '%s' "${restored_config%.}" > "$nginx_conf" || true
     fi
-    if [[ $had_dot == y ]]; then ufw delete allow 853/tcp || true; fi
     local rules
-    # UFW deletes an equivalent commented rule too when no comment is supplied.
-    if [[ $had_awg == y ]] && rules=$(LC_ALL=C ufw show added) &&
-       grep -Fxq 'ufw allow 8443/udp' <<< "$rules" &&
-       ! grep -q '^ufw allow 8443/udp comment ' <<< "$rules"; then
-        ufw delete allow 8443/udp || true
+    # UFW also deletes an equivalent commented rule if no comment is supplied.
+    if [[ $had_awg == y || $had_dot == y ]] && rules=$(LC_ALL=C ufw show added); then
+        if [[ $had_awg == y ]] && grep -Fxq 'ufw allow 8443/udp' <<< "$rules" &&
+           ! grep -q '^ufw allow 8443/udp comment ' <<< "$rules"; then
+            ufw delete allow 8443/udp || true
+        fi
+        if [[ $had_dot == y ]] && grep -Fxq 'ufw allow 853/tcp' <<< "$rules" &&
+           ! grep -q '^ufw allow 853/tcp comment ' <<< "$rules"; then
+            ufw delete allow 853/tcp || true
+        fi
     fi
 }
 
@@ -490,15 +494,11 @@ cleanup_adguard() {
 # GET SERVER IP
 # ─────────────────────────────────────────────────────────────────────────────
 IP4_REGEX="^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$"
-IP6_REGEX="([a-f0-9:]+:+)+[a-f0-9]+"
 
 get_server_ip() {
     IP4=$(ip route get 8.8.8.8 2>&1 | grep -Po -- 'src \K\S*')
-    IP6=$(ip route get 2620:fe::fe 2>&1 | grep -Po -- 'src \K\S*')
     [[ $IP4 =~ $IP4_REGEX ]] || IP4=$(curl -4 -fsS --connect-timeout 5 --max-time 10 https://ipv4.icanhazip.com | tr -d '[:space:]')
-    [[ $IP6 =~ $IP6_REGEX ]] || IP6=$(curl -6 -fsS --connect-timeout 5 --max-time 10 https://ipv6.icanhazip.com 2>/dev/null | tr -d '[:space:]')
     [[ $IP4 =~ $IP4_REGEX ]] || IP4=""
-    [[ $IP6 =~ $IP6_REGEX ]] || IP6=""
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -524,9 +524,6 @@ validate_domains() {
     done
     valid_hostname "$domain" || { msg_err "$(ui_text 'Invalid panel hostname: use ASCII DNS labels (punycode supported), without URL, whitespace or terminal dot.' 'Некорректный домен панели: используйте DNS-имя в ASCII (punycode поддерживается), без URL, пробелов и точки в конце.')"; return 1; }
     domain=${domain,,}
-    SubDomain=$(echo "$domain"   | sed 's/^[^ ]* \|\..*//g')
-    MainDomain=$(echo "$domain"  | sed 's/.*\.\([^.]*\..*\)$/\1/')
-    [[ "${SubDomain}.${MainDomain}" != "${domain}" ]] && MainDomain=${domain}
 
     while true; do
         [[ -n "$reality_domain" ]] && break
@@ -535,9 +532,6 @@ validate_domains() {
     done
     valid_hostname "$reality_domain" || { msg_err "$(ui_text 'Invalid REALITY hostname: use ASCII DNS labels (punycode supported), without URL, whitespace or terminal dot.' 'Некорректный домен REALITY: используйте DNS-имя в ASCII (punycode поддерживается), без URL, пробелов и точки в конце.')"; return 1; }
     reality_domain=${reality_domain,,}
-    RealitySubDomain=$(echo "$reality_domain" | sed 's/^[^ ]* \|\..*//g')
-    RealityMainDomain=$(echo "$reality_domain" | sed 's/.*\.\([^.]*\..*\)$/\1/')
-    [[ "${RealitySubDomain}.${RealityMainDomain}" != "${reality_domain}" ]] && RealityMainDomain=${reality_domain}
 
     if [[ "$domain" == "$reality_domain" ]]; then
         msg_err "$(ui_text 'Panel domain and REALITY domain must be different! Got: %s' 'Домены панели и REALITY должны различаться! Указано: %s' "$domain")"
@@ -754,19 +748,13 @@ finish_initial_reboot() {
 
 install_packages() {
     if [[ ${INSTALL} == *"y"* ]]; then
-        local version
-        version=$(grep -oP '(?<=VERSION_ID=")[0-9]+' /etc/os-release)
-        [[ "$version" == "20" || "$version" == "22" ]] && echo "System: Ubuntu $version"
-
-        apt_system -o APT::Update::Error-Mode=any update || { msg_err "$(ui_text 'APT list refresh failed (exit %s). Package changes are not rolled back.' 'Не удалось обновить списки APT (exit %s). Изменения пакетов не откатываются.' "$?")"; return 1; }
-        apt_system -y install curl wget jq bash sudo nginx-full certbot sqlite3 ufw netcat-openbsd mtr-tiny python3 python3-configobj python3-cryptography libcap2-bin openssl procps iproute2 tar gzip tzdata ca-certificates || return 1
+        apt_system -y install bash sudo nginx-full certbot sqlite3 netcat-openbsd mtr-tiny python3-configobj python3-cryptography libcap2-bin tzdata || return 1
         if ! ipv6_available; then
             rm -f /etc/nginx/sites-enabled/default || return 1
         fi
         systemctl daemon-reload && systemctl enable --now nginx || return 1
     fi
 
-    apt_system -y --no-install-recommends install ca-certificates || return 1
     local binary
     for binary in openssl sysctl ip ss tar gzip curl wget jq bash sudo nginx certbot sqlite3 ufw nc mtr python3 setcap; do
         command -v "$binary" >/dev/null || { msg_err "Required binary is missing: $binary"; return 1; }
@@ -2558,9 +2546,16 @@ check_installation() {
 # FIREWALL
 # ─────────────────────────────────────────────────────────────────────────────
 setup_firewall() {
-    # Publish the optional port only after nginx and AGH are ready.
+    local rules
+    # UFW treats a change of comment or action as an update of the same rule.
     if [[ ${1:-} == adguard-dot ]]; then
-        [[ ${INSTALL_AGH_DOT:-n} != y ]] || ufw allow 853/tcp
+        [[ ${INSTALL_AGH_DOT:-n} == y ]] || return 0
+        rules=$(LC_ALL=C ufw show added) || return 1
+        if grep -Eq '^ufw (allow|deny|limit|reject)( log(-all)?)? 853/tcp( |$)' <<< "$rules"; then
+            msg_warn "$(ui_text 'Existing UFW policy for 853/tcp retained. Check public DoT access.' 'Сохранена политика UFW для 853/tcp. Проверьте доступ к DoT извне.')"
+            return 0
+        fi
+        ufw allow 853/tcp
         return
     fi
     local status port socket_state socket_listen='' ssh_config='' detected
@@ -2570,7 +2565,9 @@ setup_firewall() {
         "Status: active"*|"Status: inactive"*) ;;
         *) msg_err "Cannot determine UFW status." >&2; return 1 ;;
     esac
+    rules=$(LC_ALL=C ufw show added) || return 1
     for port in 80/tcp 443/tcp 443/udp; do
+        if grep -Eq "^ufw (allow|deny|limit|reject)( log(-all)?)? $port( |$)" <<< "$rules"; then continue; fi
         ufw allow "$port" || return 1
     done
     [[ "$status" == "Status: active"* ]] && return 0
@@ -2624,7 +2621,11 @@ PYSSH
     }
     mapfile -t ssh_ports <<< "$detected"
     for port in "${ssh_ports[@]}"; do
-        ufw allow "$port/tcp" || return 1
+        if grep -Eq "^ufw (deny|reject|limit)( log(-all)?)? $port/tcp( |$)" <<< "$rules"; then
+            msg_err "$(ui_text 'Existing SSH restriction for %s/tcp. UFW left inactive.' 'Ограничение SSH на %s/tcp. UFW оставлен выключенным.' "$port")"
+            return 1
+        fi
+        grep -Eq "^ufw allow( log(-all)?)? $port/tcp( |$)" <<< "$rules" || ufw allow "$port/tcp" || return 1
     done
     ufw --force enable || return 1
 }
@@ -4438,10 +4439,6 @@ run_installation() (
     parse_installation_args "$@" || exit $?
     [[ -z "$PANEL_VERSION" ]] || _validate_panel_version "$PANEL_VERSION" || exit 1
     initialize_installation
-    # The historical early lookup belongs only to installation / auto-domain.
-    IP4=$(ip route get 8.8.8.8 2>&1 | grep -Po -- 'src \K\S*')
-    [[ $IP4 =~ $IP4_REGEX ]] || IP4=$(curl -4 -fsS --connect-timeout 5 --max-time 10 https://ipv4.icanhazip.com | tr -d '[:space:]')
-    [[ $IP4 =~ $IP4_REGEX ]] || IP4=''
     main
 )
 

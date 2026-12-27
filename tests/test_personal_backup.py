@@ -2330,7 +2330,7 @@ systemctl() {
         self.assertFalse(self.path('/var/www/diagnostics/testfiles/test-512m.bin').exists())
         calls = self.commands()
         self.assertEqual([c for c in calls if c[0] == 'ufw'], [
-            ['ufw', 'status'], ['ufw', 'allow', '80/tcp'], ['ufw', 'allow', '443/tcp'], ['ufw', 'allow', '443/udp'], ['ufw', 'status']])
+            ['ufw','show','added'], ['ufw', 'status'], ['ufw', 'allow', '80/tcp'], ['ufw', 'allow', '443/tcp'], ['ufw', 'allow', '443/udp'], ['ufw', 'status']])
         self.assertEqual([c for c in calls if c[0] == 'sysctl'],
                          [['sysctl','-n',line.split('=',1)[0]] for line in PARAMS] +
                          [['sysctl', '-p', str(self.path('/etc/sysctl.d/99-3x-ui-pro.conf'))]])
@@ -3099,6 +3099,14 @@ systemctl() {
                 else:
                     self.assertIn('Automatic rollback could not be verified',result.stderr)
                     self.assertTrue(list(f.path('/var/backups/x-ui').glob('.rollback-*')))
+
+    def test_restore_preserves_equivalent_commented_or_blocked_rules(self):
+        archive=self.backup()
+        result=self.run_tool('restore',archive,UFW_ADDED="ufw allow 80/tcp comment 'keep'\nufw deny 443/udp")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertNotIn(['ufw','allow','80/tcp'],self.commands())
+        self.assertNotIn(['ufw','allow','443/udp'],self.commands())
+        self.assertIn(['ufw','allow','443/tcp'],self.commands())
 
     def test_rollback_restores_ufw_rules_without_enabling_inactive_firewall(self):
         for state,failure in (('inactive',False),('active',False),('active',True)):

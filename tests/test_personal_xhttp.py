@@ -528,7 +528,7 @@ echo 'x-ui 3.9.0'
                     if label == "TLS certificates":
                         self.assertIn("Check certificate files" if warning else "Ready", line)
 
-    def firewall(self, status, connection="", sshd="", fail="", sshd_exit="0", socket_state="inactive", socket_listen="", socket_exit="0"):
+    def firewall(self, status, connection="", sshd="", fail="", sshd_exit="0", socket_state="inactive", socket_listen="", socket_exit="0", added=""):
         # Run only setup_firewall; mock all UFW/sshd operations on private files.
         mock = '''ufw() {
     printf '%s\\n' "$*" >> "$FIREWALL_TEST_ROOT/calls"
@@ -537,6 +537,7 @@ echo 'x-ui 3.9.0'
         status)
             [[ "$LC_ALL" == C ]] || return 1
             printf 'Status: %s\\n' "$(cat "$FIREWALL_TEST_ROOT/status")" ;;
+        'show added') echo "$ADDED" ;;
         allow*)
             grep -qxF "$2" "$FIREWALL_TEST_ROOT/rules" || printf '%s\\n' "$2" >> "$FIREWALL_TEST_ROOT/rules" ;;
         '--force enable') echo active > "$FIREWALL_TEST_ROOT/status" ;;
@@ -565,7 +566,7 @@ systemctl() {
                 ["bash", "-u", "-c", mock + function("setup_firewall") + "\nsetup_firewall\n"],
                 text=True, capture_output=True, env={
                     **os.environ, "FIREWALL_TEST_ROOT": tmp, "SSH_CONNECTION": connection,
-                    "SSHD_OUTPUT": sshd, "SSHD_EXIT": sshd_exit, "FAIL_UFW": fail, "panel_port": FIXTURE["panel_port"],
+                    "SSHD_OUTPUT": sshd, "SSHD_EXIT": sshd_exit, "FAIL_UFW": fail, "ADDED": added, "panel_port": FIXTURE["panel_port"],
                     "SOCKET_STATE": socket_state, "SOCKET_LISTEN": socket_listen, "SOCKET_EXIT": socket_exit, "INSTALL_SECURITY": "n",
                 },
             )
@@ -590,10 +591,20 @@ systemctl() {
         result,calls,_,state=self.firewall('inactive',sshd='port 22',socket_state='active',socket_listen='[::]:2222 (Stream)',socket_exit='1')
         self.assertEqual(state,'inactive'); self.assertNotIn('--force enable',calls)
 
+    def test_firewall_does_not_replace_matching_admin_rules(self):
+        result,calls,_,state=self.firewall('inactive',sshd='port 2222',
+            added="ufw allow 80/tcp comment 'web'\nufw deny 443/tcp\nufw reject 2222/tcp")
+        self.assertNotIn('allow 80/tcp',calls)
+        self.assertNotIn('allow 443/tcp',calls)
+        self.assertNotIn('allow 2222/tcp',calls)
+        self.assertNotIn('--force enable',calls)
+        self.assertEqual(state,'inactive')
+        self.assertIn('2222',result.stderr)
+
     def test_firewall_active_preserves_existing_policy(self):
         result, calls, rules, status = self.firewall("active", sshd="port 22")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls, ["status", "allow 80/tcp", "allow 443/tcp", "allow 443/udp"])
+        self.assertEqual(calls, ["status", "show added", "allow 80/tcp", "allow 443/tcp", "allow 443/udp"])
         self.assertEqual(rules, ["2222/tcp", "80/tcp", "443/tcp", "443/udp"])
         self.assertEqual(status, "active")
 
@@ -602,7 +613,7 @@ systemctl() {
             with self.subTest(port=port):
                 result, calls, _, status = self.firewall("inactive", f"198.51.100.10 54321 203.0.113.5 {port}", "port 9999")
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(calls, ["status", "allow 80/tcp", "allow 443/tcp", "allow 443/udp", "sshd -T"] + [f"allow {value}/tcp" for value in sorted({int(port),9999})] + ["--force enable"])
+                self.assertEqual(calls, ["status", "show added", "allow 80/tcp", "allow 443/tcp", "allow 443/udp", "sshd -T"] + [f"allow {value}/tcp" for value in sorted({int(port),9999})] + ["--force enable"])
                 self.assertEqual(status, "active")
 
     def test_firewall_inactive_falls_back_to_effective_sshd_ports(self):
@@ -610,7 +621,7 @@ systemctl() {
             with self.subTest(connection=connection):
                 result, calls, rules, status = self.firewall("inactive", connection, "port 2222\nport 2200\nport 2222\nport 0\nport 65536\nport invalid\npermitrootlogin yes")
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(calls, ["status", "allow 80/tcp", "allow 443/tcp", "allow 443/udp", "sshd -T", "allow 2200/tcp", "allow 2222/tcp", "--force enable"])
+                self.assertEqual(calls, ["status", "show added", "allow 80/tcp", "allow 443/tcp", "allow 443/udp", "sshd -T", "allow 2200/tcp", "allow 2222/tcp", "--force enable"])
                 self.assertNotIn("22/tcp", rules)
                 self.assertEqual(status, "active")
 
@@ -619,15 +630,15 @@ systemctl() {
             with self.subTest(output=output, code=code):
                 result, calls, _, status = self.firewall("inactive", "invalid", output, sshd_exit=code)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(calls, ["status", "allow 80/tcp", "allow 443/tcp", "allow 443/udp", "sshd -T"])
+                self.assertEqual(calls, ["status", "show added", "allow 80/tcp", "allow 443/tcp", "allow 443/udp", "sshd -T"])
                 self.assertEqual(status, "inactive")
                 self.assertIn("WARNING", result.stderr)
                 self.assertIn("SSH port could not be detected", result.stderr)
                 self.assertIn("UFW was not enabled automatically", result.stderr)
 
     def test_firewall_required_operation_failures_are_fatal(self):
-        commands = ["status", "allow 80/tcp", "allow 443/tcp", "allow 443/udp", "sshd -T", "allow 2200/tcp", "--force enable"]
-        for command in ("status", "allow 80/tcp", "allow 443/tcp", "allow 443/udp", "allow 2200/tcp", "--force enable"):
+        commands = ["status", "show added", "allow 80/tcp", "allow 443/tcp", "allow 443/udp", "sshd -T", "allow 2200/tcp", "--force enable"]
+        for command in ("status", "show added", "allow 80/tcp", "allow 443/tcp", "allow 443/udp", "allow 2200/tcp", "--force enable"):
             index = commands.index(command)
             with self.subTest(command=command):
                 result, calls, _, _ = self.firewall("inactive", "198.51.100.10 54321 203.0.113.5 2200", sshd="port 2200", fail=command)
@@ -641,7 +652,7 @@ systemctl() {
         cleanup = function("clean_previous_install")
         cleanup = cleanup[cleanup.index("clean_previous_install() {"):]
         # Only the exact managed DoT and AmneziaWG rules may be deleted during rebuild.
-        dot_delete = "if [[ $had_dot == y ]]; then ufw delete allow 853/tcp || true; fi"
+        dot_delete = "ufw delete allow 853/tcp || true"
         awg_delete = "ufw delete allow 8443/udp || true"
         source = SOURCE.replace(cleanup, cleanup.replace(dot_delete, "", 1).replace(awg_delete, "", 1), 1)
         for line in source.splitlines():
@@ -701,7 +712,12 @@ python3() { echo "python3 $*" >> "$TEST_LOG"; [[ "$FAIL_DEP" != python-import ]]
                 self.assertEqual(result.returncode, 1 if failure else 0, result.stderr)
                 if not failure:
                     calls = log.read_text().splitlines()
-                    packages = next(c.split()[c.split().index('install')+1:] for c in calls if ' install curl ' in c)
+                    self.assertFalse(any(c.endswith(' update') for c in calls))
+                    packages = next(c.split()[c.split().index('install')+1:] for c in calls if ' install bash ' in c)
+                    base = function('prepare_base_os').split('install curl ',1)[1].split(' ||',1)[0].replace('\\','')
+                    self.assertFalse(set(packages) & set(base.split()))
+                    packages += ['curl', *base.split()]
+                    self.assertIn('apache2-utils', packages)
                     self.assertTrue(all('--no-remove' not in c for c in calls if c.startswith('apt-get ')))
                     self.assertTrue(required.issubset(packages))
                     self.assertNotIn("cron", packages)
@@ -715,11 +731,12 @@ python3() { echo "python3 $*" >> "$TEST_LOG"; [[ "$FAIL_DEP" != python-import ]]
         mock = r'''msg_err() { echo "$*" >&2; }
 systemctl() { [[ "$FAIL_HEALTH" != "$1:$3" ]]; }
 nginx() { [[ "$FAIL_HEALTH" != nginx-test ]]; }
-check_certificate_renewal() { [[ "$FAIL_HEALTH" != renewal ]]; }
+check_certificate_renewal() { [[ "$FAIL_HEALTH" != renewal ]] && nginx -t; }
 check_xray_runtime() { [[ "$FAIL_HEALTH" != socket ]]; }
 sqlite3() { [[ "$FAIL_HEALTH" == panel-bind ]] || echo 127.0.0.1; }
 sleep() { :; }
 '''
+        self.assertIn('nginx -t',function('check_certificate_renewal'))
         failures = ("", "is-active:x-ui", "is-active:nginx", "is-active:mtr-backend", "renewal", "nginx-test", "socket", "panel-bind")
         for failure in failures:
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
@@ -1295,7 +1312,7 @@ if sys.argv[1] == "setting":
             block = ('    archive=$(mktemp /usr/local/x-ui-release.XXXXXX.tar.gz) || return 1\n'
                      '    _download_panel_archive "https://github.com/MHSanaei/3x-ui/releases/download/${tag_version}/x-ui-linux-amd64.tar.gz" "$archive" || return 1\n'
                      '    _validate_panel_archive "$archive" amd64 || return 1\n'
-                     + panel[panel.index('    [[ -d /usr/local/x-ui/ ]]'):panel.index('    cd /usr/local/x-ui')])
+                     + panel[panel.index('    prepare_panel_binaries "$archive"'):panel.index('    cd /usr/local/x-ui')])
             block = block.replace("/usr/local", str(destination))
             mock = '''_arch() { echo amd64; }
 msg_err() { echo "$*" >&2; }
@@ -1372,11 +1389,12 @@ curl() {
             for bad in ("0", "1", "ipv6-only"):
                 with self.subTest(bad=bad):
                     log.write_text("")
-                    result = subprocess.run(["bash", "-u", "-c", mock + declarations + '\n' + function("get_server_ip") + '\nget_server_ip\nprintf "%s|%s" "$IP4" "$IP6"'],
+                    result = subprocess.run(["bash", "-u", "-c", mock + declarations + '\n' + function("get_server_ip") + '\nget_server_ip\nprintf "%s" "$IP4"'],
                                             capture_output=True, text=True, env={**os.environ, "IP_TEST_LOG": str(log), "IP_BAD_RESULT": bad})
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(result.stdout, {"0": "203.0.113.5|2001:db8::5", "1": "|", "ipv6-only": "203.0.113.5|"}[bad])
+                    self.assertEqual(result.stdout, "203.0.113.5" if bad!="1" else "")
                     self.assertEqual(result.stderr, "IPv4 discovery failed\n" if bad == "1" else "")
+                    self.assertEqual(len(log.read_text().splitlines()),1)
                     for call in log.read_text().splitlines():
                         self.assertIn("-fsS", call)
                         self.assertIn("--connect-timeout 5", call)

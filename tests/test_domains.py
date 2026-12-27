@@ -1330,13 +1330,23 @@ class Domains(unittest.TestCase):
                 route=f.p('/etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf')
                 if foreign=='before-preflight':route.write_text('# foreign route; preserve\n')
                 html=f.root/'var/www/html'
-                for name in ('cover-panel','cover-reality','cover-vision','other'):(html/name).mkdir(parents=True,exist_ok=True)
-                script='systemctl() { :; }; msg_err() { :; };\n'
+                from test_cover_sites import helper as covers
+                cover=covers()
+                stage=f.root/'cover-prepared'
+                state=f.root/'etc/x-ui/cover-sites.json'
+                roles=['panel','reality','vision']
+                cover.prepare(stage,state,roles)
+                cover.publish(stage,html,state,roles)
+                (html/'other').mkdir()
+                (f.root/'cover-source').symlink_to(ROOT/'assets/cover-sites',target_is_directory=True)
+                script='systemctl() { echo inactive; }; msg_err() { :; };\n'
+                script+='PANEL_STAGE='+str(f.root)+'\n'
+                script+='python3() { if [[ $1 == -I ]]; then command python3 "$@" --state '+str(state)+' --web '+str(html)+'; else command python3 "$@"; fi; }\n'
                 script+='\n'.join(relocated(function(name),f.root) for name in (
-                    'preflight_xhttp_cdn','preflight_cover_sites','has_managed_awg_inbound','clean_previous_install'))
+                    'preflight_xhttp_cdn','prepare_awg_reinstall','has_managed_awg_inbound','clean_previous_install'))
                 script+='\nINSTALL_XHTTP_CDN=n; preflight_xhttp_cdn; '
                 if foreign=='after-preflight':script+="printf '# changed route; preserve\\n' > "+str(route)+'; '
-                script+='clean_previous_install'
+                script+='prepare_awg_reinstall && clean_previous_install'
                 result=subprocess.run(['bash','-eu','-c',script],capture_output=True,text=True)
                 self.assertEqual(result.returncode,0 if foreign=='none' else 1,result.stderr)
                 self.assertEqual(route.exists(),foreign!='none')

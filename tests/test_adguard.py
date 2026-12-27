@@ -670,6 +670,7 @@ stat() {
 }
 ufw() {
     if [[ $* == status ]]; then echo 'Status: active'; return 0; fi
+    if [[ $* == 'show added' ]]; then return 0; fi
     if [[ $* == 'allow 853/tcp' ]]; then
         [[ -f "$ROOT/etc/nginx/stream-dot.d/adguard-dot.conf" ]] || return 2
         grep -Fq 'stream-dot.d/*.conf;' "$ROOT/etc/nginx/nginx.conf" || return 2

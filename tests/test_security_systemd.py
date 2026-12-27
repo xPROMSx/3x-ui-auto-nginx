@@ -40,7 +40,7 @@ def nginx_first_install_ipv4():
         script='\n'.join(complete_function(name) for name in
             ('apt_system','install_packages','ipv6_available','prepare_acme_webroot','setup_acme_http'))
         subprocess.run(['bash','-eu','-c','msg_err() { echo "$*" >&2; };\n'+script+
-            '\ninstall_packages && setup_acme_http'],env=env,check=True,timeout=150)
+            '\napt_system -o APT::Update::Error-Mode=any update && install_packages && setup_acme_http'],env=env,check=True,timeout=150)
         subprocess.run(['dpkg-query','-W','nginx','nginx-common','nginx-full'],check=True,timeout=10)
         subprocess.run(['nginx','-t'],check=True,timeout=10)
         subprocess.run(['systemctl','is-active','--quiet','nginx'],check=True,timeout=10)
@@ -133,7 +133,7 @@ configure_adguard_dot
         from test_installer_compatibility import complete_function, http_name_certificate
         from test_personal_xhttp import FIXTURE, render
 
-        cases = ('installed', 'no-dot', 'foreign-file', 'missing-rule', 'dangling-link', 'other-layout')
+        cases = ('installed', 'no-dot', 'foreign-file', 'missing-rule', 'dangling-link', 'other-layout', 'commented')
         for case in cases:
             with self.subTest(case=case), tempfile.TemporaryDirectory(prefix='dot-reinstall-') as directory:
                 root = Path(directory)
@@ -181,11 +181,16 @@ ipv6_available() { return 1; }
 agh_config() { AGH_DNS_PORT=15453; }
 nginx() { /usr/sbin/nginx -e stderr -p "$ROOT/" -c "$ROOT/etc/nginx/nginx.conf" "$@"; }
 ufw() {
+    if [[ $* == 'show added' ]]; then
+        if [[ $CASE == commented ]]; then echo "ufw allow 853/tcp comment 'keep'"
+        elif [[ -f "$ROOT/ufw-853" ]]; then echo 'ufw allow 853/tcp'; fi
+        return 0
+    fi
     printf '%s\n' "$*" >> "$ROOT/ufw-calls"
     [[ "$*" == 'delete allow 853/tcp' && -f "$ROOT/ufw-853" ]] && rm "$ROOT/ufw-853"
 }
 '''
-                env = {**os.environ, **FIXTURE, 'ROOT': str(root), 'AGH_TEMP': str(stage)}
+                env = {**os.environ, **FIXTURE, 'ROOT': str(root), 'CASE':case, 'AGH_TEMP': str(stage)}
 
                 def run(command):
                     return subprocess.run(['bash', '-eu', '-c', source + stubs + command], env=env,
@@ -217,8 +222,8 @@ ufw() {
                 self.assertEqual(dot_dir.exists(), case == 'foreign-file')
                 if case == 'foreign-file':
                     self.assertEqual(foreign.read_bytes(), b'# local configuration\n')
-                self.assertEqual(calls.read_text().splitlines(), ['delete allow 853/tcp'] if installed else [])
-                self.assertEqual(rule.exists(), case == 'no-dot')
+                self.assertEqual(calls.read_text().splitlines(), ['delete allow 853/tcp'] if installed and case not in ('missing-rule','commented') else [])
+                self.assertEqual(rule.exists(), case in ('no-dot','commented'))
                 if case == 'installed':
                     enabled = run('configure_adguard_dot && nginx -t')
                     self.assertEqual(enabled.returncode, 0, enabled.stderr)

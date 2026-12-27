@@ -232,11 +232,11 @@ else: sys.exit(1)
             body=request.call_args_list[0].args[1]
             self.assertEqual((body['port'],body['tag'],body['settings']),(8443,'inbound-8443-udp',{}))
         with patch.object(panel,'create',return_value={'id':42}), patch.object(panel,'request') as request, patch.object(module.subprocess,'run') as run:
-            run.side_effect=subprocess.CalledProcessError(1,['ufw'])
+            run.side_effect=[subprocess.CompletedProcess([],0,stdout=''),subprocess.CalledProcessError(1,['ufw'])]
             with self.assertRaises(ValueError):module.configure(panel,'panel.example.com')
             request.assert_called_once_with('panel/api/inbounds/del/42',{})
             self.assertEqual(run.call_args.args[0],['ufw','allow','8443/udp'])
-            self.assertEqual(run.call_count,1)
+            self.assertEqual(run.call_count,2)
 
     def test_api_rejection_and_uncertain_create_are_distinct(self):
         from test_integrated_features import helper
@@ -296,8 +296,13 @@ else: sys.exit(1)
                         return subprocess.CompletedProcess(argv,0)
                     self.fail('Unexpected firewall command')
                 with patch.object(panel,'create',return_value={'id':42}), patch.object(panel,'request') as request, patch.object(module.subprocess,'run',side_effect=command) as run:
-                    with self.assertRaises(ValueError):module.configure(panel,'panel.example.com')
-                    request.assert_called_once_with('panel/api/inbounds/del/42',{})
+                    if existing:
+                        self.assertEqual(module.configure(panel,'panel.example.com')['id'],42)
+                        request.assert_not_called()
+                        self.assertEqual(run.call_count,1)
+                    else:
+                        with self.assertRaises(ValueError):module.configure(panel,'panel.example.com')
+                        request.assert_called_once_with('panel/api/inbounds/del/42',{})
                     self.assertEqual(rules,[existing] if existing else [])
                     self.assertFalse(any('delete' in call.args[0] for call in run.call_args_list))
 
