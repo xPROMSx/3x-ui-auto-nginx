@@ -1128,7 +1128,7 @@ sleep() { :; }
                     for name in ('cover-sites','inbounds','diagnostics','clash','backup','adguard'):
                         archive.add(ROOT/'assets'/name, arcname='3x-ui-auto-nginx-'+sha+'/assets/'+name)
                 script = r'''
-backup_helper_compatible() { [[ $(bash "$1" capabilities recover-restore) == restore-recovery:2 ]]; }
+backup_helper_compatible() { [[ $(bash "$1" capabilities recover-restore) == restore-recovery:3 ]]; }
 backup_helper_path_safe() { :; }
 msg_err() { echo "$*" >&2; }
 msg_ok() { :; }

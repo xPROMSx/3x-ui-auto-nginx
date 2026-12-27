@@ -1561,6 +1561,7 @@ manager_menu
         return lock+'\n'+tail
 
     def test_pending_restore_never_calls_old_recovery_protocol(self):
+        import re
         from test_personal_backup import relocated
         f = self.f
         store = f.path('/var/backups/x-ui')
@@ -1577,11 +1578,12 @@ manager_menu
         legacy=subprocess.check_output(['git','-c','safe.directory='+str(ROOT),'show',
                                        revision+':assets/backup/x-ui-backup.sh'],cwd=ROOT,text=True)
         for available in ('yes', 'no'):
-            for kind in ('old', 'legacy', 'corrupt', 'current'):
+            for kind in ('old', 'v2', 'legacy', 'corrupt', 'current'):
                 with self.subTest(available=available, kind=kind):
+                    (f.root/'unsafe').unlink(missing_ok=True)
                     script = f.script.read_text()
-                    if kind in ('old','legacy'):
-                        script = legacy if kind=='legacy' else script.replace('restore-recovery:2', 'restore-recovery:1')
+                    if kind in ('old','v2','legacy'):
+                        script = legacy if kind=='legacy' else re.sub(r'restore-recovery:\d+', 'restore-recovery:2' if kind=='v2' else 'restore-recovery:1', script)
                         script += '\nif [[ $1 == recover-restore ]]; then touch "$FIXTURE_ROOT/unsafe"; exit 1; fi\n'
                         script = script.replace('if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi',
                                                 'if [[ $1 != recover-restore ]]; then main "$@"; fi')

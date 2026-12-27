@@ -706,8 +706,10 @@ location / {{ return 404; }} }}\n'''
         certroot.mkdir(); (certroot/'renewal-hooks/deploy').mkdir(parents=True)
         target_hook=certroot/'renewal-hooks/deploy/administrator'; target_hook.write_text('#!/bin/sh\nexit 0\n'); target_hook.chmod(0o755)
         backup_source=(ROOT/'assets/backup/x-ui-backup.sh').read_text()
-        script='\n'.join(relocate(function(name,backup_source),self.root) for name in ('check_xray_runtime','render_certificate_hook','restored_certificate_domains','restored_vision_domain','render_vision_hook','project_certbot_accounts','restore_project_certificates'))
-        subprocess.run(['bash','-eu','-c','die() { echo "$*" >&2; exit 1; };\n'+script+'\nrestore_project_certificates '+shlex.quote(str(saved))],check=True,capture_output=True,text=True)
+        script='\n'.join(relocate(function(name,backup_source),self.root) for name in ('check_xray_runtime','render_certificate_hook','restored_certificate_domains','restored_vision_domain','render_vision_hook','project_certbot_accounts','stage_project_certificates','reconcile_certbot'))
+        subprocess.run(['bash','-eu','-c','die() { echo "$*" >&2; exit 1; };\n'+script+
+            '\nROLLBACK_DIR='+shlex.quote(str(self.root/'snapshot'))+'; mkdir -p "$ROLLBACK_DIR/files"\n'
+            'stage_project_certificates '+shlex.quote(str(saved))+' "$ROLLBACK_DIR/files/certbot.next"\nreconcile_certbot apply'],check=True,capture_output=True,text=True)
         self.assertFalse((certroot/'renewal-hooks/deploy/foreign-import').exists())
         self.assertEqual(target_hook.read_text(),'#!/bin/sh\nexit 0\n')
         self.assertEqual({str(p.relative_to(certroot)):p.read_bytes() for p in (certroot/'accounts').rglob('*.json')},accounts)

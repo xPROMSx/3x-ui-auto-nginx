@@ -38,7 +38,7 @@ RESTORE_PATHS=("${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]:0:2}" 
                /etc/systemd/system/AdGuardHome.service /var/www/acme/.well-known/acme-challenge /var/www/diagnostics)
 declare -A OLD_ACTIVE=() OLD_ENABLED=()
 declare -A RESTORED_ACTIVE=() RESTORED_ENABLED=()
-BACKUP_SERVICE_STATES= RESTORE_DOT_WARNING=
+BACKUP_SERVICE_STATES= RESTORE_DOT_WARNING= BACKUP_ENABLED=''
 
 stage() { STAGE=$*; printf '\n==> %s\n' "$*"; }
 ok()    { printf '[OK] %s\n' "$*"; }
@@ -662,8 +662,14 @@ save_backup_services() {
             (( status == 1 )) || die "Cannot determine whether $service is enabled."
             enabled=false
         fi
+        # Compact policy bits for x-ui, certbot.timer, AdGuardHome, in that order.
+        case $service in
+            x-ui|certbot.timer|AdGuardHome)
+                if [[ $enabled == true ]]; then BACKUP_ENABLED+=1; else BACKUP_ENABLED+=0; fi ;;
+        esac
         records+=("$service" "$state" "$enabled")
     done
+    [[ $ADGUARD_HOME == true ]] || BACKUP_ENABLED+=0
     BACKUP_SERVICE_STATES=$(python3 - "${records[@]}" <<'PY'
 import json, sys
 args = sys.argv[1:]
@@ -967,25 +973,34 @@ matches_restore_sandbox() {
         cmp -s "$ROLLBACK_DIR/files/xui-sandbox.new" "$1"
 }
 
+# Remove the executable before touching the DB in either direction. A
+# reboot must never let the other version auto-migrate a just-returned DB.
+detach_panel_runtime() {
+    # Remove the saved unit first to avoid a restart loop while detached.
+    rm -f -- /etc/systemd/system/x-ui.service && sync -f /etc &&
+        rm -rf -- /usr/local/x-ui && sync -f /usr/local
+}
+
 replace_managed_state() {
     local path source
+    detach_panel_runtime || die 'Cannot detach x-ui binaries before replacing the database.'
     for path in "${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" /var/www/diagnostics; do
         source="$STAGING/files$path"
         if [[ "$path" == /etc/letsencrypt ]]; then
-            restore_project_certificates "$source"
+            reconcile_certbot apply || die 'Cannot apply project Certbot files.'
             continue
         fi
         if [[ "$path" == /etc/nginx ]]; then
             replace_nginx_state "$source" || die 'Cannot restore nginx configuration.'
             continue
         fi
-        rm -rf -- "$path"
+        if [[ $path != /usr/local/x-ui ]]; then rm -rf -- "$path"; fi
         mkdir -p "$(dirname "$path")"
         if [[ -e "$source" ]]; then cp -a -- "$source" "$path"; fi
     done
     for path in "${EXTRA_PATHS[@]:0:2}"; do
         mkdir -p "$(dirname "$path")"
-        rm -f -- "$path"
+        if [[ $path != /etc/systemd/system/x-ui.service ]]; then rm -f -- "$path"; fi
         cp -a -- "$STAGING/files$path" "$path"
     done
     if [[ -n "$sandbox_temp" ]]; then
@@ -1147,8 +1162,8 @@ for relative in sorted(selected):
 PYACCOUNTS
 }
 
-restore_project_certificates() {
-    local source=$1 domains vision name kind file accounts
+stage_project_certificates() {
+    local source=$1 target=$2 domains vision name file accounts
     local -a names
     [[ ! -L /etc/letsencrypt ]] || die 'Refusing symlinked target Certbot tree.'
     domains=$(restored_certificate_domains "$source/renewal-hooks/deploy/3x-ui-auto-nginx") || die 'Invalid project domains.'
@@ -1156,51 +1171,100 @@ restore_project_certificates() {
     vision=$(restored_vision_domain "$source/renewal-hooks/deploy/3x-ui-auto-nginx-vision") || die 'Invalid Vision declaration.'
     [[ -z "$vision" ]] || names+=("$vision")
     accounts=$(project_certbot_accounts "$source" "${names[@]}") || die 'Invalid/conflicting managed Certbot account metadata.'
-    # Replace only declared project lineages. Foreign target lineages/options/hooks win.
-    mkdir -p /etc/letsencrypt
+    # This directory contains only the declared incoming files, including
+    # the trusted renderings of both deploy hooks.
     for name in "${names[@]}"; do
-        for kind in live archive renewal; do
-            [[ ! -L "/etc/letsencrypt/$kind" ]] || die 'Refusing symlinked target Certbot directory.'
-            if [[ "$kind" == renewal ]]; then
-                rm -f -- "/etc/letsencrypt/$kind/$name.conf"
-            else
-                rm -rf -- "/etc/letsencrypt/$kind/$name"
-            fi
-        done
-    done
-    [[ ! -L /etc/letsencrypt/renewal-hooks && ! -L /etc/letsencrypt/renewal-hooks/deploy ]] || die 'Refusing symlinked target deploy directory.'
-    rm -f /etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx
-    rm -f /etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx-vision
-    for name in "${names[@]}"; do
-        mkdir -p "/etc/letsencrypt/live/$name" "/etc/letsencrypt/archive/$name" /etc/letsencrypt/renewal
-        cp -a -- "$source/renewal/$name.conf" "/etc/letsencrypt/renewal/$name.conf" || die 'Cannot restore project renewal configuration.'
+        mkdir -p "$target/live/$name" "$target/archive/$name" "$target/renewal"
+        cp -a -- "$source/renewal/$name.conf" "$target/renewal/$name.conf" || die 'Cannot restore project renewal configuration.'
         for file in cert.pem chain.pem fullchain.pem privkey.pem; do
             if [[ -e "$source/live/$name/$file" || -L "$source/live/$name/$file" ]]; then
-                cp -a -- "$source/live/$name/$file" "/etc/letsencrypt/live/$name/$file" || die 'Cannot restore project certificate link.'
+                cp -a -- "$source/live/$name/$file" "$target/live/$name/$file" || die 'Cannot restore project certificate link.'
             fi
         done
         for file in "$source/archive/$name/"*.pem; do
             [[ -e "$file" ]] || continue
             [[ ! -L "$file" && -f "$file" && "${file##*/}" =~ ^(cert|chain|fullchain|privkey)[0-9]+\.pem$ ]] || continue
-            cp -a -- "$file" "/etc/letsencrypt/archive/$name/" || die 'Cannot restore project certificate version.'
+            cp -a -- "$file" "$target/archive/$name/" || die 'Cannot restore project certificate version.'
         done
     done
-    mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+    mkdir -p "$target/renewal-hooks/deploy"
     for name in 3x-ui-auto-nginx 3x-ui-auto-nginx-vision; do
         [[ -f "$source/renewal-hooks/deploy/$name" ]] || continue
         if [[ "$name" == 3x-ui-auto-nginx-vision ]]; then
-            install -m 0755 <(render_vision_hook "$vision") "/etc/letsencrypt/renewal-hooks/deploy/$name" || die 'Cannot restore verified Vision hook.'
+            install -m 0755 <(render_vision_hook "$vision") "$target/renewal-hooks/deploy/$name" || die 'Cannot restore verified Vision hook.'
         else
-            install -m 0755 <(render_certificate_hook "${names[0]}" "${names[1]}") "/etc/letsencrypt/renewal-hooks/deploy/$name" || die 'Cannot restore verified project hook.'
+            install -m 0755 <(render_certificate_hook "${names[0]}" "${names[1]}") "$target/renewal-hooks/deploy/$name" || die 'Cannot restore verified project hook.'
         fi
     done
     while IFS= read -r file; do
         [[ -n "$file" ]] || continue
-        [[ -e "/etc/letsencrypt/$file" ]] && continue
-        mkdir -p -- "/etc/letsencrypt/${file%/*}" || die 'Cannot prepare account metadata directory.'
-        chmod 0700 -- "/etc/letsencrypt/${file%/*}"
-        cp -a -- "$source/$file" "/etc/letsencrypt/$file" && chmod 0600 -- "/etc/letsencrypt/$file" || die 'Cannot restore managed account metadata.'
+        mkdir -p -- "$target/${file%/*}" || die 'Cannot prepare account metadata directory.'
+        chmod 0700 -- "$target/${file%/*}"
+        cp -a -- "$source/$file" "$target/$file" && chmod 0600 -- "$target/$file" || die 'Cannot restore managed account metadata.'
     done <<< "$accounts"
+}
+
+# The same selected paths are used in both directions. An interrupted copy
+# can leave any mix of original and incoming files. Never replay the parent
+# tree, which also contains unrelated hooks, account keys and certificates.
+reconcile_certbot() {
+    python3 -I - "$ROLLBACK_DIR/files" /etc/letsencrypt "$1" <<'PYCERT'
+import os, re, stat, subprocess, sys, tempfile
+from pathlib import Path
+files, live = map(Path, sys.argv[1:3])
+before, after = files/live.relative_to('/'), files/'certbot.next'
+if not after.is_dir():
+    sys.exit('Нет списка изменений Certbot. / Missing Certbot rollback plan.')
+paths = {p.relative_to(after) for p in after.rglob('*') if p.is_symlink() or p.is_file()}
+paths.add(Path('renewal-hooks/deploy/3x-ui-auto-nginx-vision'))
+# A replaced lineage may have more numbered versions on the old host.
+for conf in (after/'renewal').glob('*.conf'):
+    for kind in ('live','archive'):
+        folder = before/kind/conf.stem
+        if folder.is_symlink():
+            sys.exit(f'Certbot: symlink / символическая ссылка {folder}')
+        for p in folder.glob('*.pem'):
+            if re.fullmatch(r'(cert|chain|fullchain|privkey)\d*\.pem', p.name):
+                paths.add(p.relative_to(before))
+
+def state(p):
+    try:
+        info = p.lstat()
+    except FileNotFoundError:
+        return None
+    if not (stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)):
+        sys.exit(f'Certbot: unexpected type / неожиданный тип {p}')
+    return (info.st_mode, info.st_uid, info.st_gid, os.readlink(p) if p.is_symlink() else p.read_bytes())
+
+source, target = (before,after) if sys.argv[3]=='apply' else (after,before)
+changes = []
+for rel in sorted(paths):
+    path = live/rel
+    for parent in rel.parents:
+        if (live/parent).is_symlink():
+            sys.exit(f'Certbot: symlink / символическая ссылка {live/parent}')
+    expected, current = state(target/rel), state(path)
+    if current == expected:
+        continue
+    if current != state(source/rel):
+        sys.exit(f'Certbot: independent change retained / сохранено стороннее изменение {path}')
+    changes.append((path, target/rel, expected))
+for path, original, expected in changes:
+    if expected is None:
+        path.unlink()
+    else:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix='.xui-cert-') as tmp:
+            prepared = Path(tmp)/'file'
+            subprocess.run(['cp','-aT','--',original,prepared],check=True)
+            prepared.replace(path)
+    if state(path) != expected:
+        sys.exit(f'Certbot: verification failed / ошибка проверки {path}')
+if target == before:
+    for parent in sorted({d for rel in paths for d in rel.parents},key=lambda d:-len(d.parts)):
+        if not (before/parent).exists() and (live/parent).is_dir() and not any((live/parent).iterdir()):
+            (live/parent).rmdir()
+PYCERT
 }
 
 repair_panel_certificates() {
@@ -2449,7 +2513,7 @@ write_restore_phase() {
     temporary=$(mktemp "$pending.XXXXXX") || return 1
     if ! (
         if [[ $phase == backup ]]; then
-            printf 'backup %s %s %s\n' "$RESUME_XUI" "$RESUME_AGH" "$RESUME_CERTBOT_TIMER"
+            printf 'backup %s %s %s%s\n' "$RESUME_XUI" "$RESUME_AGH" "$RESUME_CERTBOT_TIMER" "${BACKUP_ENABLED:+ $BACKUP_ENABLED}"
             exit $?
         fi
         printf '%s %s%s\n' "$phase" "${ROLLBACK_DIR##*/}" "${2:+ v2.$2}" || exit 1
@@ -2469,8 +2533,9 @@ read_restore_phase() {
     [[ -d "$BACKUP_STORE" && ! -L "$BACKUP_STORE" && $(stat -c '%u:%a' -- "$BACKUP_STORE") == "$EUID:700" &&
        -f "$pending" && ! -L "$pending" && $(stat -c '%u:%a:%h' -- "$pending") == "$EUID:600:1" ]] || return 1
     mapfile -t lines < "$pending" || return 1
-    if (( ${#lines[@]} == 1 )) && [[ ${lines[0]} =~ ^backup\ ([01])\ ([01])\ ([01])$ ]]; then
+    if (( ${#lines[@]} == 1 )) && [[ ${lines[0]} =~ ^backup\ ([01])\ ([01])\ ([01])(\ ([01]{3}))?$ ]]; then
         restore_phase=backup
+        BACKUP_ENABLED=${BASH_REMATCH[5]:-}
         RESUME_XUI=${BASH_REMATCH[1]} RESUME_AGH=${BASH_REMATCH[2]} RESUME_CERTBOT_TIMER=${BASH_REMATCH[3]}
         return 0
     fi
@@ -2642,6 +2707,7 @@ snapshot_restore_target() {
         [[ ! -e "$path" || -f "$ROLLBACK_DIR/files$path" ]] || die "Missing rollback file: $path"
     done
     if [[ -f "$DB" ]]; then quick_check "$ROLLBACK_DIR/files$DB"; fi
+    stage_project_certificates "$STAGING/files/etc/letsencrypt" "$ROLLBACK_DIR/files/certbot.next"
     restore_db_digest "$STAGING/files$DB" > "$ROLLBACK_DIR/files/incoming.sha256" ||
         die 'Cannot record incoming database before Restore.'
     restore_snapshot_digest > "$ROLLBACK_DIR/snapshot.sha256" &&
@@ -2701,8 +2767,16 @@ verify_restore_snapshot() {
     for effect in cron sysctl ufw; do
         marker="$ROLLBACK_DIR/$effect.changed"
         [[ -e "$marker" || -L "$marker" ]] || continue
-        digest=$(restore_effect_digest "$effect" 2>/dev/null) &&
-            [[ -f "$marker" && ! -L "$marker" && "$digest" == "$(cat -- "$marker")" ]] ||
+        if [[ $effect == sysctl && ${restore_phase:-} == committed &&
+              ! -e "$ROLLBACK_DIR/files/incoming.sha256" && ! -e "$ROLLBACK_DIR/sysctl.after" &&
+              ! -L "$ROLLBACK_DIR/sysctl.after" && -f "$ROLLBACK_DIR/sysctl.before" ]]; then
+            # v3.3.0 sealed the before-image alone. Only a verified commit can
+            # use that proof: it never writes sysctl or restores any file.
+            digest=$(restore_snapshot_digest sysctl.before) || return 1
+        else
+            digest=$(restore_effect_digest "$effect" 2>/dev/null) || digest=''
+        fi
+        [[ -n "$digest" && -f "$marker" && ! -L "$marker" && "$digest" == "$(cat -- "$marker")" ]] ||
             { warn "Restore rollback $effect data failed integrity check: $marker"; return 1; }
     done
 }
@@ -2711,6 +2785,7 @@ verify_restored_path() {
     local path=$1 saved="$ROLLBACK_DIR/files$1" relative=stream-dot.d/adguard-dot.conf
     local -a diff_options=(-qr --no-dereference)
     case "$path" in
+        /etc/letsencrypt) return 0 ;; # reconcile_certbot verified each selected file
         /var/www/diagnostics) diff_options+=(--exclude=testfiles) ;;
         /etc/nginx)
             # Compare the owned DoT fragment separately from its foreign neighbors.
@@ -2750,6 +2825,10 @@ recover_restore_target() {
         verify_restore_snapshot || return 1
     fi
     if [[ $phase == replacing || $phase == rolling-back ]]; then
+        if [[ ! -d $ROLLBACK_DIR/files/certbot.next ]]; then
+            warn "Нет плана Certbot. Сохраните текущие файлы и снимок. / Missing Certbot plan. Keep live files and $ROLLBACK_DIR."
+            return 1
+        fi
         # A cold boot can start the panel even during replacement. Check
         # before stopping a live installation and again after quiescing it.
         if (( ! returned )); then restore_db_unchanged || return 1; fi
@@ -2760,8 +2839,13 @@ recover_restore_target() {
         done
         if (( ! returned )); then restore_db_unchanged || return 1; fi
         write_restore_phase rolling-back "$returned" || { warn 'Cannot save the rollback phase.'; return 1; }
+        if (( ! returned )); then
+            detach_panel_runtime || { warn 'Cannot detach x-ui binaries before database rollback.'; return 1; }
+        fi
         for path in "${RESTORE_PATHS[@]:returned}"; do
-            if [[ "$path" == /etc/nginx ]]; then
+            if [[ "$path" == /etc/letsencrypt ]]; then
+                reconcile_certbot rollback || return 1
+            elif [[ "$path" == /etc/nginx ]]; then
                 replace_nginx_state "$ROLLBACK_DIR/files$path" rollback ||
                     { warn "Cannot copy original $path"; failed=1; }
             elif ! rm -rf -- "$path"; then
@@ -2889,25 +2973,38 @@ finish_pending_restore() {
         return 1
     fi
     if [[ $restore_phase == backup ]]; then
-        local service failed=0
+        local service failed=0 policy index
         for service in x-ui AdGuardHome certbot.timer; do
             case $service in
-                x-ui) (( RESUME_XUI )) || continue ;;
-                AdGuardHome) (( RESUME_AGH )) || continue ;;
-                certbot.timer) (( RESUME_CERTBOT_TIMER )) || continue ;;
+                x-ui) index=0; (( RESUME_XUI )) || continue ;;
+                certbot.timer) index=1; (( RESUME_CERTBOT_TIMER )) || continue ;;
+                AdGuardHome) index=2; (( RESUME_AGH )) || continue ;;
             esac
-            if systemctl is-active --quiet "$service" ||
-               { systemctl start "$service" && systemctl is-active --quiet "$service"; }; then
-                case $service in
-                    x-ui) RESUME_XUI=0 ;;
-                    AdGuardHome) RESUME_AGH=0 ;;
-                    certbot.timer) RESUME_CERTBOT_TIMER=0 ;;
+            if ! systemctl is-active --quiet "$service"; then
+                policy=$(systemctl is-enabled "$service" 2>/dev/null) || :
+                if [[ -z $policy ]]; then
+                    policy=$(systemctl show "$service" -p LoadState --value 2>/dev/null) || :
+                fi
+                case "$policy" in
+                    enabled|enabled-runtime) ;;
+                    disabled) [[ ${BACKUP_ENABLED:index:1} == 0 ]] && policy=resume ;;
+                    masked|masked-runtime|not-found) ;;
+                    *) warn "Не удалось проверить / Cannot read systemctl is-enabled $service"; failed=1; continue ;;
                 esac
-                write_restore_phase backup || return 1
-            else
-                warn "Не удалось запустить $service после Backup. / Cannot restore $service after Backup."
-                failed=1
+                if [[ $policy == disabled || $policy == masked* || $policy == not-found ]]; then
+                    warn "$service ($policy): запуск пропущен, проверьте службу. / Start skipped, check service policy."
+                elif ! systemctl start "$service" || ! systemctl is-active --quiet "$service"; then
+                    warn "Не удалось запустить $service после Backup. / Cannot restore $service after Backup."
+                    failed=1
+                    continue
+                fi
             fi
+            case $service in
+                x-ui) RESUME_XUI=0 ;;
+                AdGuardHome) RESUME_AGH=0 ;;
+                certbot.timer) RESUME_CERTBOT_TIMER=0 ;;
+            esac
+            write_restore_phase backup || return 1
         done
         (( ! failed )) && retire_restore_journal "$pending" || return 1
         return 0
@@ -3293,7 +3390,7 @@ main() {
     local BACKUP_JSON=0
     case ${1:-} in
         capabilities)
-            if [[ ${2:-} == recover-restore ]]; then printf 'restore-recovery:2\n'
+            if [[ ${2:-} == recover-restore ]]; then printf 'restore-recovery:3\n'
             else printf '%s\n' 'xui-backup:1 inspect backup-json lock-fd9'; fi
             return ;;
         telemt-check)

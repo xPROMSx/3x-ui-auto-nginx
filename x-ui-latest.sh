@@ -3917,11 +3917,11 @@ recover_pending_restore() (
     trap '[[ -z "$stage" ]] || rm -rf -- "$stage"' EXIT
     if ! { backup_helper_path_safe &&
         [[ -f "$helper" && ! -L "$helper" && $(stat -c '%u:%g:%a' "$helper") == 0:0:755 ]] &&
-        bash -n "$helper" && [[ $(bash "$helper" capabilities recover-restore) == restore-recovery:2 ]]; }; then
+        bash -n "$helper" && [[ $(bash "$helper" capabilities recover-restore) == restore-recovery:3 ]]; }; then
         if pin_project_source && stage=$(mktemp -d /run/xui-restore-recovery.XXXXXXXX) &&
             curl -q -fsSL --connect-timeout 10 --max-time 30 "$GITHUB_RAW/assets/backup/x-ui-backup.sh" -o "$stage/x-ui-backup.sh" &&
             bash -n "$stage/x-ui-backup.sh" &&
-            [[ $(bash "$stage/x-ui-backup.sh" capabilities recover-restore) == restore-recovery:2 ]]; then
+            [[ $(bash "$stage/x-ui-backup.sh" capabilities recover-restore) == restore-recovery:3 ]]; then
             helper="$stage/x-ui-backup.sh"
         else
             msg_err "$(ui_text 'Restore recovery helper unavailable. Changes are blocked. Keep the journal %s and rollback snapshot. Retry from SSH with the current manager.' 'Компонент восстановления Restore недоступен. Изменения заблокированы. Сохраните журнал %s и снимок отката. Повторите попытку из SSH с актуальным менеджером.' "$pending")" >&2
@@ -4231,7 +4231,7 @@ backup_helper_compatible() {
     backup_helper_path_safe || return 1
     [[ -f "$helper" && ! -L "$helper" && $(stat -c '%u:%g:%a' "$helper") == 0:0:755 ]] || return 1
     bash -n "$helper" && [[ $(bash "$helper" capabilities) == 'xui-backup:1 inspect backup-json lock-fd9' ]] || return 1
-    [[ $(bash "$helper" capabilities recover-restore) == restore-recovery:2 ]] || return 1
+    [[ $(bash "$helper" capabilities recover-restore) == restore-recovery:3 ]] || return 1
     # Functional contention probe: a version string alone does not prove locking.
     bash "$helper" lock-check 9>&- >/dev/null 2>&1 || status=$?
     [[ $status == 75 ]] || return 1
