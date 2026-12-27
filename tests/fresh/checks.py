@@ -24,7 +24,7 @@ import uuid
 import ssl
 
 from diagnostics import (
-    agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns,
+    require_listener, agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns,
 )
 
 ROOT = Path('/root/pilot')
@@ -398,8 +398,8 @@ def installed(cold=False, restored=False, *, legacy=False):
     deadline=time.monotonic()+90
     roles = json.loads(Path('/etc/x-ui/auto-nginx-managed.json').read_text())['inbound_roles']
     with sqlite3.connect('file:/etc/x-ui/x-ui.db?mode=ro', uri=True) as db:
-        pair = db.execute('SELECT enable,listen,port FROM inbounds WHERE id IN (?,?)', (roles['ws'], roles['grpc'])).fetchall()
-    assert len(pair) == 2 and all(enabled == 1 and address == '127.0.0.1' for enabled, address, _ in pair)
+        pair = db.execute('SELECT id,enable,listen,port FROM inbounds WHERE id IN (?,?)', (roles['ws'], roles['grpc'])).fetchall()
+    assert len(pair) == 2 and all(enabled == 1 and address == '127.0.0.1' for _, enabled, address, _ in pair)
     while True:
         missing=[u for u in units if subprocess.run(['systemctl','is-active','--quiet',u],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode]
         if not missing:break
@@ -439,29 +439,38 @@ def installed(cold=False, restored=False, *, legacy=False):
     deadline=time.monotonic()+45
     while True:
         try:
+            reason = 'x-ui process'
             xui=int(run('systemctl','show','x-ui','-p','MainPID','--value'))
+            assert xui > 1
+            reason = 'Xray child process'
             children=[int(value) for value in run('pgrep','-P',str(xui)).split()]
             xray=[pid for pid in children if Path(f'/proc/{pid}/exe').readlink().name.startswith('xray-linux-')]
             assert len(xray)==1
+            reason = 'TCP/UDP listener enumeration'
             listing=run('ss','-H','-lntup')
-            for _, address, port in pair:
-                listeners = [line for line in listing.splitlines() if line.startswith('tcp ') and
-                             line.split()[4].rsplit(':', 1)[-1] == str(port)]
-                assert len(listeners) == 1 and listeners[0].split()[4] == f'{address}:{port}' and f'pid={xray[0]},' in listeners[0]
-            for protocol,port,pid in (('tcp',8443,xray[0]),('udp',443,xray[0]),('udp',8443,xui)):
-                assert any(line.startswith(protocol+' ') and line.split()[4].rsplit(':',1)[-1]==str(port) and f'pid={pid},' in line for line in listing.splitlines())
+            for iid, _, address, port in pair:
+                role='WS' if iid==roles['ws'] else 'gRPC'
+                require_listener(listing, role, 'tcp', port, xray[0], address)
+            for role,protocol,port,pid in (('REALITY','tcp',8443,xray[0]),('Hysteria2','udp',443,xray[0]),('AWG','udp',8443,xui)):
+                require_listener(listing, role, protocol, port, pid)
+            reason = 'XHTTP Unix socket missing or wrong type'
             assert stat.S_ISSOCK(Path('/dev/shm/uds2023.sock').stat().st_mode)
+            reason = 'XHTTP Unix listener enumeration'
             unix=run('ss','-H','-lxnp')
-            assert any('/dev/shm/uds2023.sock' in line.split() and f'pid={xray[0]},' in line
-                       for line in unix.splitlines())
+            require_listener(unix,'XHTTP','u_str','/dev/shm/uds2023.sock',xray[0])
+            reason = 'AdGuard Home process'
             agh=int(run('systemctl','show','AdGuardHome','-p','MainPID','--value'))
+            assert agh > 1
+            reason = 'AdGuard Home listener metadata'
             metadata=json.loads(Path('/opt/AdGuardHome/managed.json').read_text())
-            for protocol,port in (('tcp',metadata['web_port']),('udp',metadata['dns_port'])):
-                assert any(line.startswith(protocol+' ') and line.split()[4]==f'127.0.0.1:{port}'
-                           and f'pid={agh},' in line for line in listing.splitlines())
+            for role,protocol,port in (('AGH HTTP','tcp',metadata['web_port']),('AGH DNS','udp',metadata['dns_port'])):
+                require_listener(listing,role,protocol,port,agh,'127.0.0.1')
             break
-        except (AssertionError, OSError, subprocess.CalledProcessError):
-            if time.monotonic()>=deadline:raise AssertionError('Installed Xray/AWG listener readiness deadline')
+        except (AssertionError, OSError, subprocess.CalledProcessError) as error:
+            if time.monotonic()>=deadline:
+                if isinstance(error,AssertionError) and error.args:
+                    reason=error.args[0]
+                raise AssertionError('Installed Xray/AWG listener readiness deadline: '+reason) from None
             time.sleep(.1)
     checks['Xray_and_AWG_listeners']=True
     binary = Path(f'/proc/{xray[0]}/exe').readlink()

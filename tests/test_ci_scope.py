@@ -1109,6 +1109,22 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         self.assertEqual(list(diagnostics.public_service_diagnostics(guest.encode())),
                          lines+['is-active check failed for apt-daily.timer'])
 
+    def test_listener_deadline_identifies_role_and_category_without_raw_output(self):
+        check=self.diagnostics().require_listener
+        for kind,role,port in (('tcp','WS',12000),('udp','AWG',8443),('u_str','XHTTP','/run/test.sock'),
+                               ('tcp','AGH HTTP',12002),('udp','AGH DNS',12003)):
+            with self.subTest(role=role):
+                endpoint = str(port) if kind=='u_str' else '127.0.0.1:'+str(port)
+                row = f'{kind} LISTEN 0 123 {endpoint} *:* sensitive pid=54321,fd=3'
+                check(row,role,kind,port,54321)
+                for listing,reason in (('', 'missing'),(row.replace('54321','456'),'owner')):
+                    with self.assertRaises(AssertionError) as failure:
+                        check(listing,role,kind,port,54321)
+                    self.assertIn(role,str(failure.exception))
+                    self.assertIn(reason,str(failure.exception))
+                    self.assertIn('Unix' if kind=='u_str' else kind.upper(),str(failure.exception))
+                    self.assertNotIn('sensitive',str(failure.exception))
+
     def test_dns_wire_contract_and_safe_probe_failures(self):
         d = self.diagnostics()
         ident=b'\x12\x34'

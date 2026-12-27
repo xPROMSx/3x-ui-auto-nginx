@@ -14,6 +14,21 @@ AGH_DIAGNOSTIC_UNITS = ('AdGuardHome', 'nginx', 'x-ui')
 UNIT_STATES = 'active|inactive|activating|deactivating|reloading|failed|maintenance|refreshing|unknown'
 
 
+def require_listener(listing, role, protocol, port, pid, address=None):
+    """Only the fixed role and category may escape the private guest."""
+    kind = 'Unix' if protocol == 'u_str' else protocol.upper()
+    lines = [line for line in listing.splitlines() if line.startswith(protocol+' ') and
+             (port in line.split() if kind == 'Unix' else
+              len(line.split()) > 4 and line.split()[4].rsplit(':',1)[-1] == str(port))]
+    assert lines, f'{role} {kind} listener missing'
+    if role in ('WS', 'gRPC'):
+        assert len(lines) == 1, f'{role} {kind} listener count'
+    if address:
+        lines = [line for line in lines if line.split()[4] == f'{address}:{port}']
+        assert lines, f'{role} {kind} listener address'
+    assert any(f'pid={pid},' in line for line in lines), f'{role} {kind} listener owner'
+
+
 def agh_listener_diagnostics(metadata_path):
     try:
         metadata = json.loads(Path(metadata_path).read_text())
