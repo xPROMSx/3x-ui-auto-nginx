@@ -439,6 +439,12 @@ def debian_acceptance(ref):
     invoke('checks.debian_stack()', 'debian-installed', 600)
     phase = 'debian-backup'
     invoke('checks.restore_source(dot=True, debian=True)', 'debian-backup', 180)
+    phase = 'backup-service-policy'
+    invoke('checks.cold_backup()', 'backup-policy', 180)
+    poweroff()
+    boot()
+    invoke('checks.cold_backup(cold=True)', 'backup-policy-cold', 180)
+    phase = 'debian-interrupted'
     invoke('checks.interrupted_stack()', 'debian-interrupted', 480)
     poweroff()
     phase = 'debian-source-cold-boot'
@@ -613,6 +619,12 @@ def fresh_acceptance(ref, group='all'):
         invoke('__import__("update").restore_previous_release()', 'restore-previous-release', 920)
         phase = 'native-panel-upgrade'
         invoke('__import__("update").native_panel_upgrade()', 'native-panel-upgrade', 720, tty=True)
+        phase = 'restore-pair-interruption'
+        invoke('__import__("update").cold_restore_pair()', 'restore-pair', 480)
+        poweroff()
+        phase = 'restore-pair-cold'
+        boot()
+        invoke('__import__("update").cold_restore_pair(cold=True)', 'restore-pair-cold', 480)
         poweroff()
     if group in ('all','negative'):
         phase = 'mandatory-dependency-negative'

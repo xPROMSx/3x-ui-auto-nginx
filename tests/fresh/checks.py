@@ -106,6 +106,33 @@ def restore_source(dot=False, debian=False):
             **({'installed_DoT_verified':True} if dot else {})}
 
 
+def cold_backup(cold=False):
+    helper = '/usr/local/bin/x-ui-backup'
+    pending = Path('/var/backups/x-ui/.restore-pending')
+    if not cold:
+        for service in ('x-ui', 'certbot.timer'):
+            run('systemctl','is-active','--quiet',service)
+            run('systemctl','is-enabled','--quiet',service)
+        run('systemctl','disable','x-ui')
+        result = subprocess.run(['bash','-c','''source "$1"
+systemctl() {
+    command systemctl "$@" || return $?
+    if [[ $* == "stop x-ui" ]]; then kill -KILL "$BASHPID"; fi
+}
+main backup''','fixture',helper],capture_output=True,timeout=120)
+        assert result.returncode == -signal.SIGKILL and pending.is_file()
+        run('systemctl','disable','certbot.timer')
+        return {'interrupted_disabled_service':True}
+    run(helper,'recover-restore')
+    assert not pending.exists()
+    run('systemctl','is-active','--quiet','x-ui')
+    assert run('systemctl','show','certbot.timer','-p','ActiveState','--value').strip()=='inactive'
+    for service in ('x-ui','certbot.timer'):
+        assert run('systemctl','show',service,'-p','UnitFileState','--value').strip()=='disabled'
+        run('systemctl','enable','--now',service)
+    return {'originally_disabled_resumed':True,'operator_disable_preserved':True}
+
+
 def interrupted_stack(cold=False):
     # Only in the existing disposable Debian source guest. Use the installed
     # helper, real systemctl and a private archive, without a product failpoint.

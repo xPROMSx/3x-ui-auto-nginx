@@ -1185,7 +1185,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
              'legacy-installation','legacy-installation','legacy-installation','mtr-start-intent-recovery',
              'restore-fixture-routes','post-start-failure-without-user-write',
              'restore-after-native-xray-failure','external-write-before-commit','external-write-before-commit',
-             'restore-previous-release','native-panel-upgrade']
+             'restore-previous-release','native-panel-upgrade','restore-pair-interruption','restore-pair-cold']
         negative=['mandatory-dependency-negative','DoT-outage-partial-install','DoT-outage-core-consumers',
                   'DoT-outage-vpm-backup','DoT-outage-backup-consumers']
         with tempfile.TemporaryDirectory() as directory:
@@ -1218,7 +1218,8 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                 env['fresh_acceptance']('a'*40,group)
                 positive_phases=[positive[0],'fresh-agh-external-outage',*positive[:6],'installed-renewal-hooks','cold-boot',*positive[6:],
                                  'dot-restore-source','dot-restore-source','dot-clean-target','dot-change-panel']
-                debian_phases=['debian-installation','debian-installed','debian-backup','debian-backup',
+                debian_phases=['debian-installation','debian-installed','debian-backup',
+                               'backup-service-policy','backup-service-policy','debian-interrupted',
                                'debian-source-cold-boot','debian-source-cold-boot',
                                'debian-restore','debian-restored','debian-target-cold-boot']
                 self.assertEqual([phase for kind,phase in events if kind=='phase'],
@@ -1245,11 +1246,12 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     '__import__("update").retained_without_user_write()',
                     '__import__("update").restore_previous_release(native=True)',
                     '__import__("update").await_external()','__import__("update").retained()',
-                    '__import__("update").restore_previous_release()','__import__("update").native_panel_upgrade()']
+                    '__import__("update").restore_previous_release()','__import__("update").native_panel_upgrade()',
+                    '__import__("update").cold_restore_pair()','__import__("update").cold_restore_pair(cold=True)']
                 negative_calls=['dependency','dot-outage','checks.transports(vision=False, ws_grpc=False)',
                     '__import__("update").dot_outage_backup()','checks.transports(vision=False, ws_grpc=False)']
                 debian_calls=['debian','checks.debian_stack()','checks.restore_source(dot=True, debian=True)',
-                    'checks.interrupted_stack()','checks.interrupted_stack(cold=True)',
+                    'checks.cold_backup()','checks.cold_backup(cold=True)','checks.interrupted_stack()','checks.interrupted_stack(cold=True)',
                     'checks.debian_stack(cold=True)','checks.restore_dot_target(debian=True)',
                     'checks.debian_stack(restored=True)','checks.debian_stack(cold=True, restored=True)']
                 self.assertEqual(calls,(positive_calls if group in ('all','positive') else [])+
@@ -1269,7 +1271,8 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                 if group == 'debian':
                     self.assertEqual(installs,[('debian',('a'*40,),{})])
                     self.assertEqual([event for event in events if event[0] in ('disk','boot','off')],
-                        [('disk','debian-installation'),('boot','debian-installation'),('off','debian-backup'),
+                        [('disk','debian-installation'),('boot','debian-installation'),('off','backup-service-policy'),
+                         ('boot','backup-service-policy'),('off','debian-interrupted'),
                          ('boot','debian-source-cold-boot'),('off','debian-source-cold-boot'),
                          ('disk','debian-restore'),('boot','debian-restore'),('off','debian-restored'),
                          ('boot','debian-target-cold-boot'),('off','debian-target-cold-boot')])
@@ -1286,7 +1289,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     self.assertEqual(events[restore-1:restore+2],[
                         ('off','external-write-before-commit'), ('boot','restore-previous-release'),
                         ('phase','restore-previous-release')])
-                    self.assertEqual(events[-1],('off','native-panel-upgrade'))
+                    self.assertEqual(events[-1],('off','restore-pair-cold'))
                 if group in ('all','negative'):
                     for phase in negative[:2]:
                         boot_index=events.index(('boot',phase))
