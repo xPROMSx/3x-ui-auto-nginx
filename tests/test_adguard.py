@@ -70,7 +70,8 @@ systemctl() {
             else echo 12345; fi ;;
         is-active) [[ -e "$ROOT/active" ]]; return $? ;;
         is-enabled) [[ -e "$ROOT/enabled" ]]; return $? ;;
-        enable) [[ "${FAIL:-}" != start ]] || return 1; touch "$ROOT/enabled" "$ROOT/active" ;;
+        enable) [[ "$unit" == AdGuardHome ]] || return 0
+            [[ "${FAIL:-}" != start ]] || return 1; touch "$ROOT/enabled" "$ROOT/active" ;;
         stop) [[ "${FAIL:-}" != cleanup ]] || return 1; rm -f "$ROOT/active" ;;
         disable) rm -f "$ROOT/enabled" ;;
         reload)
@@ -334,6 +335,48 @@ class AdGuardInstaller(unittest.TestCase):
             self.assertFalse((self.root/'opt/AdGuardHome').exists())
             self.assertNotIn('binary ',self.calls.read_text().split('core-health')[-1])
 
+    def test_unowned_adguard_is_never_stopped_or_removed(self):
+        names=('cleanup_adguard','adguard_stage','install_adguard')
+        data=self.root/'opt/AdGuardHome'
+        unit=self.root/'etc/systemd/system/AdGuardHome.service'
+        metadata=data/'managed.json'
+        installed=self.run_shell(names,'install_adguard')
+        self.assertEqual(installed.returncode,0,installed.stderr)
+        original=metadata.read_bytes()
+        native=unit.read_bytes()
+        for case in ('empty','invalid','mismatch','independent','unit','custom'):
+            with self.subTest(case=case):
+                metadata.write_bytes(original)
+                unit.write_bytes(native)
+                if case=='empty': metadata.write_bytes(b'')
+                if case=='invalid': metadata.write_bytes(b'{')
+                if case=='mismatch': metadata.write_text(json.dumps({**json.loads(original),'web_port':80}))
+                if case=='independent': metadata.unlink()
+                if case=='unit': unit.write_text('[Service]\nExecStart=/opt/other/AdGuardHome\n')
+                if case=='custom':
+                    with (data/'AdGuardHome.yaml').open('a') as out: out.write('\n# admin settings\n')
+                before=unit.read_bytes()
+                self.calls.write_text('')
+                result=self.run_shell(('cleanup_adguard',),'cleanup_adguard check')
+                self.assertEqual(result.returncode==0,case=='custom',result.stderr)
+                self.assertNotIn('systemctl stop',self.calls.read_text())
+                self.assertEqual(unit.read_bytes(),before)
+                self.assertTrue((data/'AdGuardHome.yaml').exists())
+
+    def test_interrupted_metadata_precedes_publication(self):
+        import signal
+        names=('cleanup_adguard','adguard_stage','install_adguard')
+        result=self.run_shell(names,'''
+python3() {
+    if [[ ${2:-} == */managed.json ]]; then kill -KILL "$BASHPID"; fi
+    command python3 "$@"
+}
+install_adguard''')
+        self.assertEqual(result.returncode,-signal.SIGKILL,result.stderr)
+        self.assertFalse((self.root/'opt/AdGuardHome').exists())
+        result=self.run_shell(names,'install_adguard')
+        self.assertEqual(result.returncode,0,result.stderr)
+
     def test_cleanup_precedes_core_and_preserves_core_on_failure(self):
         main=function('main')
         self.assertLess(main.index('cleanup_adguard'),main.index('clean_previous_install'))
@@ -346,7 +389,7 @@ class AdGuardInstaller(unittest.TestCase):
         self.assertFalse((self.root/'opt/AdGuardHome').exists())
 
     def test_core_first_and_opt_out_has_no_optional_installation(self):
-        operations=('preflight_base_os','prepare_base_os','prepare_system_dns','finish_initial_reboot','write_managed_state','select_security','select_vision','select_client','select_xhttp_cdn','preflight_xhttp_cdn','preflight_cover_sites','preflight_integrated_features','select_amneziawg','preflight_amneziawg','preflight_panel_release','make_port','confirm_destructive_reinstall','validate_domains','clean_previous_install','install_packages',
+        operations=('setup_swap','preflight_base_os','prepare_base_os','prepare_system_dns','finish_initial_reboot','write_managed_state','select_security','select_vision','select_client','select_xhttp_cdn','preflight_xhttp_cdn','preflight_cover_sites','preflight_integrated_features','select_amneziawg','preflight_amneziawg','preflight_panel_release','make_port','confirm_destructive_reinstall','validate_domains','clean_previous_install','install_packages',
                     'setup_firewall','get_server_ip','setup_acme_http','get_ssl_certs','install_panel','configure_nginx',
                     'configure_xui_db','install_clash_sub','install_fake_site','install_diagnostics','tune_system',
                     'install_backup_tool','setup_certificate_renewal','check_installation','show_results')

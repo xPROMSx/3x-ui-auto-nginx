@@ -471,11 +471,34 @@ remove_legacy_certbot_cron() {
 }
 
 cleanup_adguard() {
-    # Only the upstream-generated project unit is owned here; never run an old binary.
-    if systemctl cat AdGuardHome >/dev/null 2>&1 || systemctl is-active --quiet AdGuardHome 2>/dev/null; then
-        local fragment
+    local fragment unit=n
+    if [[ -e /etc/systemd/system/AdGuardHome.service || -L /etc/systemd/system/AdGuardHome.service ]] ||
+       systemctl cat AdGuardHome >/dev/null 2>&1 || systemctl is-active --quiet AdGuardHome 2>/dev/null; then
+        unit=y
         fragment=$(systemctl show -p FragmentPath --value AdGuardHome) || return 1
-        [[ "$fragment" == /etc/systemd/system/AdGuardHome.service ]] || return 1
+        [[ "$fragment" == /etc/systemd/system/AdGuardHome.service && ! -L $fragment ]] || {
+            msg_err "$(ui_text 'Unowned AdGuard Home unit at %s.' 'Чужой unit AdGuard Home по пути %s.' "$fragment")"
+            return 1
+        }
+    fi
+    if [[ $unit == y || -e /opt/AdGuardHome || -L /opt/AdGuardHome ||
+          -e /etc/nginx/snippets/x-ui-auto-optional/adguard.conf || -e /etc/nginx/snippets/adguard.conf ]]; then
+        # Use the selected project's parser. Do not source the old local helper.
+        (
+            . "$PANEL_STAGE/managed-adguard.sh" || exit 1
+            [[ -f /usr/local/lib/3x-ui-pro/managed-adguard.sh && ! -L /usr/local/lib/3x-ui-pro/managed-adguard.sh ]] &&
+                agh_config ownership >/dev/null 2>&1 || {
+                    msg_err "$(ui_text 'Cannot match /opt/AdGuardHome/managed.json to AdGuardHome.yaml. Files retained.' 'Не подтверждено соответствие /opt/AdGuardHome/managed.json и AdGuardHome.yaml. Файлы сохранены.')"
+                    exit 1
+                }
+            [[ $unit != y ]] || agh_unit >/dev/null 2>&1 || {
+                msg_err "$(ui_text 'Unrecognized ExecStart in %s. Service retained.' 'Неизвестный ExecStart в %s. Служба сохранена.' "$fragment")"
+                exit 1
+            }
+        ) || return 1
+    fi
+    [[ ${1:-} != check ]] || return 0
+    if [[ $unit == y ]]; then
         local was_active=n
         if systemctl is-active --quiet AdGuardHome; then was_active=y; fi
         if ! systemctl stop AdGuardHome || systemctl is-active --quiet AdGuardHome || ! systemctl disable AdGuardHome; then
@@ -2000,6 +2023,14 @@ preflight_cover_sites() {
     curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 \
         "https://codeload.github.com/xPROMSx/3x-ui-auto-nginx/tar.gz/$PROJECT_SOURCE_SHA" -o "$archive" || return 1
     local -a modules=()
+    local check_agh=n resource
+    for resource in /opt/AdGuardHome /etc/systemd/system/AdGuardHome.service \
+        /etc/nginx/snippets/x-ui-auto-optional/adguard.conf /etc/nginx/snippets/adguard.conf; do
+        if [[ -e $resource || -L $resource ]]; then check_agh=y; break; fi
+    done
+    if systemctl cat AdGuardHome >/dev/null 2>&1 || systemctl is-active --quiet AdGuardHome 2>/dev/null; then
+        check_agh=y
+    fi
     [[ ${INSTALL_SECURITY:-n} != y ]] || modules+=(security)
     [[ ${CREATE_CLIENT:-n} != y ]] || modules+=(client)
     [[ ${INSTALL_WARP_RU:-n} != y ]] || modules+=(warp)
@@ -2011,7 +2042,9 @@ preflight_cover_sites() {
           ${INSTALL_WARP_RU:-n} == y || ${INSTALL_XHTTP_CDN:-n} == y ]]; then
         modules+=(amneziawg)
     fi
-    python3 - "$archive" "$PANEL_STAGE/cover-source" "$PROJECT_SOURCE_SHA" "${INSTALL_AGH:-n}" "${modules[@]}" <<'PYCOVER' || return 1
+    local need_agh=${INSTALL_AGH:-n}
+    [[ $check_agh == n ]] || need_agh=y
+    python3 - "$archive" "$PANEL_STAGE/cover-source" "$PROJECT_SOURCE_SHA" "$need_agh" "${modules[@]}" <<'PYCOVER' || return 1
 import ast, pathlib, sys, tarfile
 archive, target, sha, agh, *modules = sys.argv[1:]
 target = pathlib.Path(target)
@@ -2059,8 +2092,11 @@ for name in ('managed.py','tools/generate.py','tools/check.py','data/variants.js
 PYCOVER
     local backup="$PANEL_STAGE/x-ui-backup.sh" hook=/etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx
     chmod 0755 "$backup" && backup_helper_compatible "$backup" || return 1
+    if [[ $need_agh == y ]]; then
+        bash -n "$PANEL_STAGE/managed-adguard.sh" || return 1
+        [[ $check_agh == n ]] || cleanup_adguard check || return 1
+    fi
     if [[ ${INSTALL_AGH:-n} == y ]]; then
-        bash -n "$PANEL_STAGE/managed-adguard.sh" &&
             ( . "$PANEL_STAGE/managed-adguard.sh" && agh_release "$(uname -m)" && declare -F agh_health >/dev/null ) || return 1
     fi
     if [[ -e $hook || -L $hook ]]; then
@@ -3158,8 +3194,8 @@ PY
     [[ -f "$AGH_TEMP/extracted/AdGuardHome/AdGuardHome" && ! -L "$AGH_TEMP/extracted/AdGuardHome/AdGuardHome" ]] || return 1
     chmod 0755 "$AGH_TEMP/extracted/AdGuardHome/AdGuardHome" || return 1
     [[ "$("$AGH_TEMP/extracted/AdGuardHome/AdGuardHome" --version)" == "AdGuard Home, version $AGH_VERSION" ]] || return 1
-    mv "$AGH_TEMP/extracted/AdGuardHome" /opt/AdGuardHome || return 1
-    chown -R root:root /opt/AdGuardHome && chmod 0700 /opt/AdGuardHome || return 1
+    local prepared="$AGH_TEMP/extracted/AdGuardHome"
+    chown -R root:root "$prepared" && chmod 0700 "$prepared" || return 1
     AGH_PASSWORD=$(gen_random_string 32) || return 1
     AGH_PATH="adg-$(gen_random_string 12)" || return 1
     AGH_DOH_PATH="dns-$(gen_random_string 12)" || return 1
@@ -3192,7 +3228,7 @@ PY
     local -a selected
     mapfile -t selected <<< "$ports"
     AGH_WEB_PORT=${selected[0]} AGH_DNS_PORT=${selected[1]} AGH_DOMAIN=$domain
-    cat > /opt/AdGuardHome/AdGuardHome.yaml <<EOFAGH
+    cat > "$prepared/AdGuardHome.yaml" <<EOFAGH
 http:
   address: 127.0.0.1:${AGH_WEB_PORT}
   doh:
@@ -3232,8 +3268,8 @@ tls:
 schema_version: 34
 EOFAGH
     [[ $? == 0 ]] || return 1
-    chmod 0600 /opt/AdGuardHome/AdGuardHome.yaml || return 1
-    python3 - /opt/AdGuardHome/managed.json "$domain" "$AGH_PATH" "$AGH_DOH_PATH" "$AGH_WEB_PORT" "$AGH_DNS_PORT" "$AGH_ARCH" "$AGH_VERSION" <<'PY'
+    chmod 0600 "$prepared/AdGuardHome.yaml" || return 1
+    python3 - "$prepared/managed.json" "$domain" "$AGH_PATH" "$AGH_DOH_PATH" "$AGH_WEB_PORT" "$AGH_DNS_PORT" "$AGH_ARCH" "$AGH_VERSION" <<'PY'
 import json, sys
 file, domain, path, doh_path, web, dns, arch, version = sys.argv[1:]
 with open(file, 'w') as out:
@@ -3241,7 +3277,8 @@ with open(file, 'w') as out:
                    doh_path=doh_path, web_port=int(web), dns_port=int(dns), arch=arch), out)
 PY
     [[ $? == 0 ]] || return 1
-    chmod 0600 /opt/AdGuardHome/managed.json || return 1
+    chmod 0600 "$prepared/managed.json" || return 1
+    [[ ! -e /opt/AdGuardHome && ! -L /opt/AdGuardHome ]] && mv -T -- "$prepared" /opt/AdGuardHome || return 1
     agh_install_trust_key || return 1
     agh_install_service || return 1
     local tree="$AGH_TEMP/tree" snippet=snippets/x-ui-auto-optional/adguard.conf
@@ -3281,7 +3318,7 @@ install_adguard() {
     local AGH_DOT_DIR_CREATED=0 AGH_DOT_FILE_ATTEMPTED=0 AGH_DOT_INCLUDE_ATTEMPTED=0
     local AGH_STATE_UNVERIFIED=0
     AGH_RESULT=failed_unchanged
-    AGH_TEMP=$(mktemp -d) || return 1
+    AGH_TEMP=$(mktemp -d /opt/.xui-agh.XXXXXXXX) || return 1
     chmod 0700 "$AGH_TEMP" || { rm -rf "$AGH_TEMP"; return 1; }
     if [[ -e /etc/nginx/snippets/x-ui-auto-optional/adguard.conf ]]; then
         AGH_RESULT=failed_unverified
@@ -3971,14 +4008,6 @@ main() {
     prepare_base_os || { msg_err "$(ui_text 'OS preparation failed; deployment was not removed, package changes may remain.' 'Подготовка ОС завершилась ошибкой; установка не удалена, но изменения пакетов могли сохраниться.')"; exit 1; }
     prepare_system_dns || { msg_err "$(ui_text 'DNS preparation failed; existing deployment was not removed.' 'Подготовка DNS завершилась ошибкой; существующая установка не удалена.')"; exit 1; }
     local previous_xui_stopped=n
-    if [[ -e /opt/AdGuardHome || -L /opt/AdGuardHome || -e /etc/systemd/system/AdGuardHome.service ||
-          -e /etc/nginx/snippets/x-ui-auto-optional/adguard.conf || -e /etc/nginx/snippets/adguard.conf ]]; then
-        [[ ! -L /opt/AdGuardHome && -f /opt/AdGuardHome/managed.json && ! -L /opt/AdGuardHome/managed.json &&
-           -f /usr/local/lib/3x-ui-pro/managed-adguard.sh && ! -L /usr/local/lib/3x-ui-pro/managed-adguard.sh ]] || {
-            msg_err "$(ui_text 'Cannot confirm ownership of /opt/AdGuardHome. Files retained.' 'Не подтверждена принадлежность /opt/AdGuardHome. Файлы сохранены.')"
-            exit 1
-        }
-    fi
     prepare_awg_reinstall || exit 1
     cleanup_adguard || {
         msg_err "$(ui_text 'Cannot clean AdGuard Home; core deployment was not removed.' 'Не удалось удалить управляемый AdGuard Home; основной стек не удалён.')"

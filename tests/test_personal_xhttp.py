@@ -1135,7 +1135,7 @@ msg_ok() { :; }
 chown() { :; }
 setcap() { :; }
 id() { return 0; }
-systemctl() { :; }
+systemctl() { [[ ${!#} != AdGuardHome ]]; }
 pin_project_source() { [[ $PROJECT_REF == "$REF" ]] || return 1; PROJECT_SOURCE_SHA=$SHA; PROJECT_REF=$SHA; }
 curl() {
     [[ "$*" == *"/tar.gz/$SHA "* ]] || return 1
