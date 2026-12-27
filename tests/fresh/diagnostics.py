@@ -382,7 +382,13 @@ def domain_failure_log(output):
 
 def domain_failure(log, source):
     matches=re.findall(r'Change Domains failed during ([^\r\n:]+): ([^\r\n]+)',log)
-    if not matches:return None
+    if not matches:
+        # The manager can exit before it launches the Python helper.
+        if ('Cannot prepare trusted Change Domains helpers' in log or
+                'Не удалось подготовить доверенные компоненты смены доменов' in log):
+            reason=next(name for name,pattern in EARLY_INSTALL_ERRORS.items() if re.search(pattern,log))
+            return {'stage':'preparing_helpers','reason':reason}
+        return None
     stage,reason=matches[-1]
     stages=('preflight','validating installed layout','recognizing managed configuration','checking target domains',
             'planning scoped changes','checking original stack','checking original nginx','checking original certificates','checking stack after Backup',

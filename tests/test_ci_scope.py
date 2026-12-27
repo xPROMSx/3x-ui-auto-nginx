@@ -605,6 +605,11 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         self.assertEqual(result,{'stage':'unknown','reason':'unknown'})
         self.assertNotIn(secret,json.dumps(result))
         self.assertIsNone(d.domain_failure(secret,source))
+        early='Cannot prepare trusted Change Domains helpers; installation was not changed.'
+        for line, expected in (('curl: (22) The requested URL returned error: 503','error_http_5xx'),
+                               ('Installer differs from selected source revision','error_source'),('','error_unknown')):
+            detail=d.domain_failure(line+'\n'+secret+'\n'+early,source)
+            self.assertEqual(detail,{'stage':'preparing_helpers','reason':expected})
         for reason in ('Managed health check failed (exit 1).','command failed (exit 1)',
                        'Required local component is missing/inaccessible (errno 1).'):
             self.assertEqual(d.domain_failure('Change Domains failed during preflight: '+reason,source)['reason'],reason)
