@@ -17,6 +17,7 @@ declare -F select_additional_connections >/dev/null || select_additional_connect
 }
 declare -F check_fresh_https >/dev/null || check_fresh_https() { :; }
 declare -F prepare_awg_reinstall >/dev/null || prepare_awg_reinstall() { :; }
+declare -F manage_cover_sites >/dev/null || manage_cover_sites() { :; }
 declare -F prepare_install_acme_account >/dev/null || prepare_install_acme_account() { :; }
 '''
 CERTBOT_SERVER = 'https://acme-v02.api.letsencrypt.org/directory'
@@ -59,7 +60,9 @@ def function(name, source=INSTALLER):
         'install_diagnostics': ['render_diagnostics_page','render_mtr_unit'],
         'prepare_install_acme_account': ['core_certificate_lineage'],
         'get_ssl_certs': ['core_certificate_lineage', 'issue_install_certificate'],
-        'install_vision': ['issue_install_certificate'],
+        'preflight_cover_sites': ['manage_cover_sites'],
+        'install_fake_site': ['manage_cover_sites'],
+        'install_vision': ['issue_install_certificate','manage_cover_sites'],
     }.get(name, [])
     if name == 'main':
         body = INSTALLER_OPTION_STUBS + body

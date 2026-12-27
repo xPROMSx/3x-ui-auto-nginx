@@ -225,11 +225,11 @@ class CoverPublication(unittest.TestCase):
         pid=os.fork()
         if not pid:
             try:
-                remove=self.m.remove_site
-                def interrupt(path):
-                    remove(path)
+                rename=Path.rename
+                def interrupt(path,destination):
+                    rename(path,destination)
                     os.kill(os.getpid(),signal.SIGKILL)
-                with patch.object(self.m,'remove_site',interrupt):
+                with patch.object(Path,'rename',interrupt):
                     self.m.clean(self.web,self.state,record)
             finally: os._exit(3)
         self.assertEqual(os.waitpid(pid,0)[1],signal.SIGKILL)
@@ -241,6 +241,154 @@ class CoverPublication(unittest.TestCase):
         self.assertFalse(self.state.exists())
         self.assertEqual(list(self.web.iterdir()),[])
         self.m.publish(stage,self.web,self.state,roles)
+
+    def test_installer_rechecks_historical_sites_before_destructive_cleanup(self):
+        from certificate_fixtures import function, relocate
+        from test_adguard_backup import AdGuardBackup
+        from test_adguard import HELPER
+        # Keep main, both stop paths, site handling, deletion and DNS EXIT
+        # cleanup. Stub network operations and stop at the next install step.
+        stubs = 'validate_domains select_security select_additional_connections confirm_destructive_reinstall ' \
+                'select_warp_ru select_adguard select_client preflight_base_os make_port preflight_amneziawg ' \
+                'preflight_integrated_features setup_swap prepare_base_os'
+        shell='\n'.join(n+'() { :; }' for n in stubs.split())+r'''
+msg_warn() { echo "$*" >&2; }
+msg_err() { echo "$*" >&2; }
+preflight_panel_release() { trap release_panel_preflight EXIT; }
+preflight_cover_sites() { manage_cover_sites check; }
+preflight_xhttp_cdn() {
+    if [[ -e "$CDN" ]]; then
+        XHTTP_CDN_PREVIOUS_SHA=$(sha256sum "$CDN" | cut -d ' ' -f1)
+        VISION_PREVIOUS_DOMAIN=vision.example
+        VISION_CERTIFICATE_TO_DELETE=$VISION_PREVIOUS_DOMAIN
+    fi
+}
+prepare_system_dns() {
+    DNS_PREPARED=y
+    case $FAULT in
+        early) echo edit > "$SITE" ;;
+        lost) rm -f "$(cat "$PANEL_STAGE/cover-preserved")/cover-panel/notes" ;;
+        damaged) echo corrupt > "$(cat "$PANEL_STAGE/cover-preserved")/cover-panel/notes" ;;
+        no-record) rm "$PANEL_STAGE/cover-preserved" ;;
+        substituted) mv "$PANEL_STAGE/cover-preserved" "$PANEL_STAGE/other"
+                     ln -s other "$PANEL_STAGE/cover-preserved" ;;
+        new-site) mkdir -p "${SITE%/*}"; echo edit > "$SITE" ;;
+    esac
+}
+rollback_system_dns() { touch "$ROOT/rolled-back"; }
+python3() {
+    if [[ $1 == -I && $2 == */cover-source/managed.py ]]; then
+        [[ $3 != clean || $FAULT != late ]] || echo edit > "$SITE"
+        set -- "$@" --web "$ROOT/var/www/html" --state "$ROOT/etc/x-ui/cover-sites.json"
+        if [[ $FAULT == space ]]; then
+            shift
+            command python3 -I -c 'import runpy, sys, unittest.mock
+with unittest.mock.patch("shutil.copytree", side_effect=OSError(28,"no space")):
+    sys.argv=sys.argv[1:]
+    runpy.run_path(sys.argv[0],run_name="__main__")' "$@"
+        elif [[ ( $FAULT == between || $FAULT == selection ) && $3 == clean ]]; then
+            shift
+            command python3 -I -c 'import json, os, pathlib, runpy, sys
+move=pathlib.Path.rename
+def rename(path,dest):
+    result=move(path,dest)
+    if path.name=="cover-panel":
+        if os.environ["FAULT"]=="selection":
+            state=pathlib.Path(sys.argv[-1])
+            data=json.loads(state.read_text())
+            data["panel"]["variants"]=None
+            state.write_text(json.dumps(data))
+        else:
+            (path.parent/"cover-vision"/"notes").write_text("edit")
+    return result
+pathlib.Path.rename=rename
+sys.argv=sys.argv[1:]
+runpy.run_path(sys.argv[0],run_name="__main__")' "$@"
+        else
+            command python3 "$@"
+        fi
+    else
+        command python3 "$@"
+    fi
+}
+systemctl() {
+    if [[ $* == 'stop x-ui' && $FAULT == panel ]]; then return 1; fi
+    if [[ $* == 'disable AdGuardHome' && $FAULT == agh ]]; then return 1; fi
+    command systemctl "$@"
+}
+certbot() { touch "$ROOT/deleted-cert"; }
+install_packages() { touch "$ROOT/installing"; return 73; }
+INSTALL_AGH=n INSTALL_AWG=n INSTALL_VISION=n INSTALL_XHTTP_CDN=n
+main
+'''
+        for fault, active, optional in (('early',True,True),('late',True,True),('late',False,True),
+                                        ('late',True,False),('lost',True,True),('damaged',True,True),
+                                        ('no-record',True,True),('substituted',True,True),
+                                        ('space',True,True),('new-site',True,False),('between',True,True),('selection',True,True),
+                                        ('panel',True,True),('agh',True,True),('ok',True,True)):
+            with self.subTest(fault=fault,active=active,optional=optional):
+                host=AdGuardBackup('runTest')
+                host.setUp()
+                self.addCleanup(host.doCleanups)
+                f=host.fixture
+                stage=f.root/'stage'
+                stage.mkdir()
+                (stage/'cover-source').symlink_to(SOURCE,target_is_directory=True)
+                web=f.path('/var/www/html')
+                state=f.path('/etc/x-ui/cover-sites.json')
+                roles=['panel','reality']
+                cdn='/etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf'
+                if optional:
+                    roles.append('vision')
+                    host.install_fixture(active=active)
+                    (stage/'managed-adguard.sh').write_text(relocate(HELPER,f.root))
+                    f.write(cdn,'old route',0o600)
+                    f.write('/etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx-vision','previous')
+                if not active:
+                    (f.root/'services.json').write_text(json.dumps({'AdGuardHome':'inactive','x-ui':'inactive'}))
+                    (f.root/'enabled.json').write_text(json.dumps({'AdGuardHome':False,'x-ui':False}))
+                if fault!='new-site':
+                    self.m.write_state(state,{role:dict(template=code,variants=[0,0,0,0])
+                                              for role,code in zip(roles,['A1','B1','B2'])})
+                    for role in roles:
+                        f.write('/var/www/html/cover-'+role+'/notes','admin')
+                site=web/'cover-panel/notes'
+                def snapshot():
+                    return {path:path.read_bytes() for name in ('etc','usr','opt','var/www/html')
+                            for path in (f.root/name).rglob('*') if path.is_file() and not path.is_symlink()}
+                before=snapshot()
+                policies=[(f.root/name).read_bytes() for name in ('services.json','enabled.json')]
+                code='\n'.join(relocate(function(name),f.root) for name in (
+                    'manage_cover_sites','main','prepare_awg_reinstall','cleanup_adguard','clean_previous_install',
+                    'has_managed_awg_inbound','release_panel_preflight'))
+                result=subprocess.run(['bash','-eu','-c',code+'\n'+shell],capture_output=True,text=True,timeout=18,
+                    env={**f.env,'FAULT':fault,'PANEL_STAGE':str(stage),'CDN':str(f.path(cdn)),'SITE':str(site)})
+                self.assertNotEqual(result.returncode,0)
+                if fault not in ('space','new-site'):
+                    saved,=web.parent.glob('.xui-cover-saved-*')
+                    self.assertEqual((saved/'cover-panel/notes').exists(),fault!='lost')
+                    if fault not in ('lost','damaged'):
+                        self.assertTrue(all((saved/('cover-'+role)/'notes').read_text()=='admin' for role in roles))
+                self.assertEqual((f.root/'rolled-back').exists(),fault!='space',result.stderr)
+                self.assertEqual((f.root/'installing').exists(),fault=='ok',result.stderr)
+                if fault=='ok':
+                    self.assertTrue((f.root/'deleted-cert').exists())
+                    self.assertFalse(site.exists() or state.exists() or f.path(cdn).exists() or f.path('/opt/AdGuardHome').exists())
+                    continue
+                if fault in ('early','late','new-site'): before[site]=b'edit\n'
+                if fault=='between': before[web/'cover-vision/notes']=b'edit'
+                if fault=='selection':
+                    changed=json.loads(before[state])
+                    changed['panel']['variants']=None
+                    before[state]=json.dumps(changed).encode()
+                if fault in ('early','lost','damaged','space','substituted','no-record','new-site'):
+                    self.assertFalse(any(c[:2]==['systemctl','stop'] for c in f.commands()))
+                if not active:
+                    self.assertFalse(any(c[:2]==['systemctl','start'] for c in f.commands()))
+                self.assertFalse((f.root/'deleted-cert').exists())
+                self.assertTrue(before==snapshot(),'Old deployment files changed')
+                self.assertEqual([json.loads((f.root/name).read_text()) for name in ('services.json','enabled.json')],
+                                 [json.loads(value) for value in policies])
 
     def test_saved_selection_reproduces_every_public_file(self):
         roles = ['panel', 'reality']

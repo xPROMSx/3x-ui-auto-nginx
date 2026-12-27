@@ -1448,8 +1448,7 @@ show_results() { echo "FINAL:$DOT_RESULT:$F2BAN_RESULT:$APT_RESULT:$config_usern
             root = Path(directory)
             for path in ('etc/nginx/sites-available','etc/nginx/sites-enabled','etc/letsencrypt/renewal-hooks/deploy'):
                 (root/path).mkdir(parents=True)
-            source = (ROOT/'x-ui-latest.sh').read_text()
-            script = relocated('install_vision() {'+source.split('install_vision() {',1)[1].split('\ninstall_security()',1)[0],root)
+            script = relocated(function('install_vision'),root)
             stubs = 'python3() { [[ $* != *cover-source/managed.py* ]] || return 0; echo \'# render fixture\'; }; ln() { return 1; }; nginx() { :; }; systemctl() { :; }; check_installation() { :; }; msg_warn() { :; }; make_port() { for destination in "$@"; do printf -v "$destination" %s "$((RANDOM+10000))"; done; };\n'
             result = subprocess.run(['bash','-eu','-c',stubs+script+'\nPANEL_STAGE=/stage; vision_domain=vision.example; install_vision || :; echo "$VISION_RESULT"'],capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
@@ -1462,8 +1461,7 @@ show_results() { echo "FINAL:$DOT_RESULT:$F2BAN_RESULT:$APT_RESULT:$config_usern
             root=Path(directory)
             for path in ('etc/nginx/sites-available','etc/nginx/sites-enabled','etc/letsencrypt/renewal-hooks/deploy','etc/letsencrypt/live/vision.example'):
                 (root/path).mkdir(parents=True)
-            source=(ROOT/'x-ui-latest.sh').read_text()
-            script=relocated('install_vision() {'+source.split('install_vision() {',1)[1].split('\ninstall_security()',1)[0],root)
+            script=relocated(function('install_vision'),root)
             stubs='test_install_nginx() { :; }; nginx() { :; }; systemctl() { :; }; check_installation() { :; }; check_webroot_lineage() { :; }; msg_warn() { :; }; make_port() { for destination in "$@"; do printf -v "$destination" %s "$((RANDOM+10000))"; done; }; render_vision_hook() { echo "#!/bin/bash"; }; chown() { :; }; certbot() { echo CERTIFICATE_DELETED; }; python3() { [[ $* != *cover-source/managed.py* ]] || return 0; if [[ \"$*\" == *--render-acme* ]]; then echo \'# render fixture\'; return 0; fi; echo \'{"status":"failed_unverified"}\'; return 1; };\n'
             result=subprocess.run(['bash','-eu','-c',stubs+script+'\nVISION_OWNED_LINEAGE=vision.example; vision_domain=vision.example; domain=panel.example; panel_path=test; config_username=test; config_password=test; PANEL_STAGE=/stage; AWG_HELPER=/helper; install_vision || :; echo "$VISION_RESULT"'],capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)

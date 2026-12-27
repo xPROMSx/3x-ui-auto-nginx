@@ -264,9 +264,6 @@ clean_previous_install() {
     fi
     local had_awg=n
     if [[ ${INSTALL_AWG:-n} != y ]] && has_managed_awg_inbound "${XUIDB:-/etc/x-ui/x-ui.db}"; then had_awg=y; fi
-    if [[ -e /etc/x-ui/cover-sites.json ]]; then
-        python3 -I "$PANEL_STAGE/cover-source/managed.py" clean "$PANEL_STAGE/cover-prepared" || return 1
-    fi
     rm -rf /etc/systemd/system/x-ui.service /usr/local/x-ui /etc/x-ui || return 1
     rm -rf /etc/nginx/sites-enabled/* || return 1
     rm -rf /etc/nginx/sites-available/* || return 1
@@ -505,13 +502,31 @@ cleanup_adguard() {
         ) || return 1
     fi
     [[ ${1:-} != check ]] || return 0
+    local was_active=n was_enabled=n failed=n
     if [[ $unit == y ]]; then
-        local was_active=n
         if systemctl is-active --quiet AdGuardHome; then was_active=y; fi
-        if ! systemctl stop AdGuardHome || systemctl is-active --quiet AdGuardHome || ! systemctl disable AdGuardHome; then
-            [[ $was_active != y ]] || systemctl start AdGuardHome || msg_warn 'Cannot restart AdGuard Home.'
-            return 1
+        if systemctl is-enabled --quiet AdGuardHome; then was_enabled=y; fi
+        if ! systemctl stop AdGuardHome || systemctl is-active --quiet AdGuardHome ||
+           ! systemctl disable AdGuardHome; then
+            failed=y
         fi
+    fi
+    # During reinstall, recheck the sites at the deletion boundary. Both
+    # service changes are still reversible and no project file was removed.
+    if [[ $failed == n && ${1:-} == clean-sites ]] && ! manage_cover_sites clean; then
+        failed=y
+    fi
+    if [[ $failed == y ]]; then
+        if [[ $was_enabled == y ]] && ! systemctl is-enabled --quiet AdGuardHome; then
+            systemctl enable AdGuardHome || msg_warn "$(ui_text 'Cannot re-enable AdGuard Home.' 'Не удалось вернуть автозапуск AdGuard Home.')"
+        fi
+        if [[ $was_active == y ]] && ! systemctl is-active --quiet AdGuardHome; then
+            systemctl start AdGuardHome && systemctl is-active --quiet AdGuardHome ||
+                msg_warn "$(ui_text 'Cannot confirm AdGuard Home restart.' 'Не удалось подтвердить запуск AdGuard Home.')"
+        fi
+        return 1
+    fi
+    if [[ $unit == y ]]; then
         rm -f /etc/systemd/system/AdGuardHome.service || return 1
         systemctl daemon-reload || return 1
     fi
@@ -2023,6 +2038,12 @@ install_clash_sub() {
     fi
 }
 
+manage_cover_sites() {
+    local action=$1
+    shift
+    python3 -I "${PANEL_STAGE:?Cover preflight required}/cover-source/managed.py" "$action" "$PANEL_STAGE/cover-prepared" "$@"
+}
+
 # Download one immutable project archive, never mix templates from mutable main.
 preflight_cover_sites() {
     [[ -n ${PROJECT_SOURCE_SHA:-} && $PROJECT_SOURCE_SHA == "${PROJECT_REF:-}" ]] || pin_project_source || return 1
@@ -2112,17 +2133,15 @@ PYCOVER
             return 1
         }
     fi
-    python3 -I "$PANEL_STAGE/cover-source/managed.py" check "$PANEL_STAGE/cover-prepared" || return 1
+    manage_cover_sites check || return 1
     local -a roles=(panel reality)
     [[ ${INSTALL_VISION:-n} != y ]] || roles+=(vision)
     # Full reinstall creates new selections; it does not adopt the previous sites.
-    python3 -I "$PANEL_STAGE/cover-source/managed.py" prepare "$PANEL_STAGE/cover-prepared" \
-        --state "$PANEL_STAGE/cover-absent.json" --roles "${roles[@]}"
+    manage_cover_sites prepare --state "$PANEL_STAGE/cover-absent.json" --roles "${roles[@]}"
 }
 
 install_fake_site() {
-    python3 -I "${PANEL_STAGE:?Cover preflight required}/cover-source/managed.py" publish \
-        "$PANEL_STAGE/cover-prepared" --roles panel reality
+    manage_cover_sites publish --roles panel reality
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -3837,7 +3856,7 @@ install_vision() {
         msg_warn 'Existing Vision lineage was not approved by project ownership preflight; preserved.'
         return 1
     fi
-    if python3 -I "$PANEL_STAGE/cover-source/managed.py" publish "$PANEL_STAGE/cover-prepared" --roles vision &&
+    if manage_cover_sites publish --roles vision &&
        ( tree=$(mktemp -d) || exit 1
          trap 'rm -rf -- "$tree"' EXIT
          cp -a -- /etc/nginx "$tree/nginx" &&
@@ -3870,7 +3889,7 @@ install_vision() {
         VISION_RESULT=failed_rolled_back
     fi
     if [[ "$VISION_RESULT" == failed_rolled_back || "$VISION_RESULT" == conflict ]]; then
-        python3 -I "$PANEL_STAGE/cover-source/managed.py" rollback-vision "$PANEL_STAGE/cover-prepared" || result=1
+        manage_cover_sites rollback-vision || result=1
         rm -f "$hook" || result=1
         rm -f /etc/nginx/sites-enabled/vision-acme.conf /etc/nginx/sites-available/vision-acme.conf || result=1
         if (( new_lineage )) && [[ -e "/etc/letsencrypt/live/$vision_domain" || -e "/etc/letsencrypt/renewal/$vision_domain.conf" ]]; then
@@ -4020,9 +4039,10 @@ main() {
     prepare_base_os || { msg_err "$(ui_text 'OS preparation failed; deployment was not removed, package changes may remain.' 'Подготовка ОС завершилась ошибкой; установка не удалена, но изменения пакетов могли сохраниться.')"; exit 1; }
     prepare_system_dns || { msg_err "$(ui_text 'DNS preparation failed; existing deployment was not removed.' 'Подготовка DNS завершилась ошибкой; существующая установка не удалена.')"; exit 1; }
     local previous_xui_stopped=n
+    manage_cover_sites check --from-saved || exit 1
     prepare_awg_reinstall || exit 1
-    cleanup_adguard || {
-        msg_err "$(ui_text 'Cannot clean AdGuard Home; core deployment was not removed.' 'Не удалось удалить управляемый AdGuard Home; основной стек не удалён.')"
+    cleanup_adguard clean-sites || {
+        msg_err "$(ui_text 'Previous deployment cleanup failed. The previous panel was retained.' 'Очистка перед переустановкой остановлена. Предыдущая панель сохранена.')"
         if [[ "$previous_xui_stopped" == y ]]; then
             if systemctl start x-ui && systemctl is-active --quiet x-ui; then
                 msg_warn "$(ui_text 'Reinstall aborted; previous x-ui is active and its configuration retained. AdGuard Home may require inspection.' 'Переустановка прервана; прежний x-ui работает, его конфигурация сохранена. Может потребоваться проверка AdGuard Home.')"

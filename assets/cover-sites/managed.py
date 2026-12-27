@@ -125,7 +125,7 @@ def tree(path):
     return result
 
 
-def check_paths(web, state):
+def check_paths(web, state, checked=None):
     data = read_state(state)
     parents(web)
     for role in ROLES:
@@ -134,13 +134,16 @@ def check_paths(web, state):
             continue  # A publication or a removal stopped at a directory boundary.
         if role not in data:
             raise ValueError('Foreign cover path; preserved: '+str(path))
+        content = tree(path)
+        if checked is not None:
+            checked[path] = content
         if 'render_seed' not in data[role]:
-            tree(path)  # Historical selection. Preserve the actual site before cleanup.
+            # Historical selection. Preserve the actual site before cleanup.
             continue
         with tempfile.TemporaryDirectory() as directory:
             original = Path(directory)
             render_site(original, role, data[role], module('generate'), module('check'))
-            if tree(path) != tree(original/path.name):
+            if content != tree(original/path.name):
                 raise ValueError('Cover changed independently; preserved: '+str(path))
     return data
 
@@ -152,13 +155,17 @@ def remove_site(path):
         sync_dir(path.parent)
 
 
-def preserve_legacy(web, state, data, record=None):
+def preserve_legacy(web, state, data, record=None, *, from_saved=False):
     sites = [web/('cover-'+role) for role, item in data.items()
              if 'render_seed' not in item and (web/('cover-'+role)).exists()]
     if not sites:
         return
-    if record and record.exists():
+    if record and (from_saved or record.exists()):
+        if record.is_symlink() or not record.is_file():
+            raise ValueError('Invalid saved site location / Неверный путь сохранённых сайтов: '+str(record))
         saved = Path(record.read_text())
+        if saved.parent != web.parent or not saved.name.startswith('.xui-cover-saved-') or saved.is_symlink():
+            raise ValueError('Unexpected site backup directory / Неожиданный каталог копии сайтов: '+str(record))
     else:
         saved = Path(tempfile.mkdtemp(prefix='.xui-cover-saved-', dir=web.parent))
         try:
@@ -180,13 +187,35 @@ def preserve_legacy(web, state, data, record=None):
 
 
 def clean(web, state, record=None):
-    data = check_paths(web, state)
-    preserve_legacy(web, state, data, record)
-    for role in data:
-        path = web/('cover-'+role)
-        if path.exists():
-            remove_site(path)
-    state.unlink(missing_ok=True)
+    checked = {}
+    data = check_paths(web, state, checked)
+    preserve_legacy(web, state, data, record, from_saved=True)
+    if not checked:
+        state.unlink(missing_ok=True)
+        return
+    # Keep all roles recoverable until the last rename. An edit to a later
+    # site or a failed rename must not leave earlier roles missing.
+    retired = Path(tempfile.mkdtemp(dir=web.parent, prefix='.xui-cover-'))
+    try:
+        for path in checked:
+            path.rename(retired/path.name)
+        sync_dir(web)
+        for path, content in checked.items():
+            if tree(retired/path.name) != content:
+                raise ValueError('Cover changed during cleanup / Сайт изменён при очистке: '+str(path))
+        if read_state(state) != data:
+            raise ValueError('Cover selection changed / Изменился выбор сайтов: '+str(state))
+        state.unlink()
+    except (OSError, ValueError, KeyError, TypeError):
+        for path in checked:
+            if (retired/path.name).exists() and not os.path.lexists(path):
+                (retired/path.name).rename(path)
+        if any(retired.iterdir()):
+            print('Сайты сохранены / Sites retained: '+str(retired), file=sys.stderr)
+        else:
+            retired.rmdir()
+        raise
+    shutil.rmtree(retired)
 
 
 def publish(stage, web, state, roles):
@@ -249,7 +278,7 @@ def main():
     if os.geteuid() != 0: raise ValueError('Cover publication requires root')
     record = args.stage.with_name('cover-preserved')
     if args.action == 'check':
-        preserve_legacy(args.web, args.state, check_paths(args.web, args.state), record)
+        preserve_legacy(args.web, args.state, check_paths(args.web, args.state), record, from_saved=args.from_saved)
     elif args.action == 'clean': clean(args.web, args.state, record)
     elif args.action == 'prepare': prepare(args.stage, args.state, args.roles, from_saved=args.from_saved)
     elif args.action == 'publish': publish(args.stage, args.web, args.state, args.roles)

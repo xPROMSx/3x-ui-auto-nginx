@@ -1469,14 +1469,14 @@ esac
                 cover.publish(stage,html,state,roles)
                 (html/'other').mkdir()
                 (f.root/'cover-source').symlink_to(ROOT/'assets/cover-sites',target_is_directory=True)
-                script='systemctl() { echo inactive; }; msg_err() { :; };\n'
+                script='systemctl() { if [[ $1 == is-active && $2 == x-ui ]]; then echo inactive; else return 1; fi; }; msg_err() { :; };\n'
                 script+='PANEL_STAGE='+str(f.root)+'\n'
                 script+='python3() { if [[ $1 == -I ]]; then command python3 "$@" --state '+str(state)+' --web '+str(html)+'; else command python3 "$@"; fi; }\n'
                 script+='\n'.join(relocated(function(name),f.root) for name in (
-                    'preflight_xhttp_cdn','prepare_awg_reinstall','has_managed_awg_inbound','clean_previous_install'))
+                    'preflight_xhttp_cdn','prepare_awg_reinstall','has_managed_awg_inbound','manage_cover_sites','cleanup_adguard','clean_previous_install'))
                 script+='\nINSTALL_XHTTP_CDN=n; preflight_xhttp_cdn; '
                 if foreign=='after-preflight':script+="printf '# changed route; preserve\\n' > "+str(route)+'; '
-                script+='prepare_awg_reinstall && clean_previous_install'
+                script+='manage_cover_sites check --from-saved && prepare_awg_reinstall && cleanup_adguard clean-sites && clean_previous_install'
                 result=subprocess.run(['bash','-eu','-c',script],capture_output=True,text=True)
                 self.assertEqual(result.returncode,0 if foreign=='none' else 1,result.stderr)
                 self.assertEqual(route.exists(),foreign!='none')
