@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import pwd
 import re
+import secrets
 import shutil
 import signal
 import socket
@@ -823,7 +824,7 @@ class Operation:
                 print('Внимание: AdGuard Home работает, но внешний DNS не подтверждён. Проверьте upstream/bootstrap в панели AGH.'
                       if os.environ.get('UI_LANG') == 'ru' else
                       'Warning: AdGuard Home is running, but external DNS is unverified. Check upstream/bootstrap in the AGH panel.')
-        if context['features']['amneziawg']:
+        if current['features']['amneziawg'] and current['rows'][current['inbound_roles']['amneziawg']]['enable']:
             self.check('amneziawg')
         self.https_checks(current)
 
@@ -860,16 +861,32 @@ class Operation:
         cert = '/etc/letsencrypt/live/'+panel+'/fullchain.pem'
         with self.connection(True) as db:
             settings = dict(db.execute('SELECT key,value FROM settings'))
-            def active_clients(protocols):
-                query = ("SELECT DISTINCT c.sub_id FROM clients c JOIN client_inbounds ci ON ci.client_id=c.id "
-                         "JOIN inbounds i ON i.id=ci.inbound_id WHERE c.enable=1 AND i.enable=1 AND c.sub_id<>'' "
-                         "AND i.protocol IN ("+','.join('?' for _ in protocols)+") ORDER BY c.id LIMIT 1")
-                return db.execute(query, protocols).fetchall()
-            clients = active_clients(('vless','trojan','hysteria','amneziawg'))
-            json_clients = active_clients(('vless','trojan','hysteria'))
+            subscriptions = settings.get('subEnable', 'true') == 'true'
+            json_enabled = subscriptions and settings.get('subJsonEnable', 'true') == 'true'
+            selected = {}
+            if subscriptions:
+                columns = {row[1] for row in db.execute('PRAGMA table_info(clients)')}
+                filters = ['c.enable=1', 'i.enable=1', "c.sub_id<>''"]
+                if 'limit_hwid' in columns:
+                    filters.append("NOT EXISTS (SELECT 1 FROM clients h WHERE h.sub_id=c.sub_id AND h.limit_hwid>0)")
+                if 'expiry_time' in columns:
+                    filters.append("COALESCE(c.expiry_time,0)<=0 OR c.expiry_time>unixepoch()*1000")
+                if 'node_id' in context['rows'][context['inbound_roles']['reality']]:
+                    filters.append('COALESCE(i.node_id,0)=0')
+                query = ("SELECT c.sub_id,i.protocol FROM clients c JOIN client_inbounds ci ON ci.client_id=c.id "
+                         "JOIN inbounds i ON i.id=ci.inbound_id WHERE (" + ") AND (".join(filters) + ") ORDER BY c.id")
+                for sub_id, protocol in db.execute(query):
+                    if protocol in ('vless','trojan','hysteria','amneziawg'):
+                        selected.setdefault('subURI', sub_id)
+                        if protocol != 'amneziawg':
+                            selected.setdefault('subJsonURI', sub_id)
+                    if len(selected) == 2: break
+                probe = secrets.token_hex(16)
+                while db.execute("SELECT 1 FROM clients WHERE sub_id=?", (probe,)).fetchone():
+                    probe = secrets.token_hex(16)
         pid = self.run('systemctl', 'show', 'x-ui', '-p', 'MainPID', '--value').decode().strip()
         listeners = self.run('ss', '-H', '-lntp').decode().splitlines()
-        for key in ('webPort', 'subPort'):
+        for key in (('webPort','subPort') if subscriptions else ('webPort',)):
             owners = {owner for line in listeners if len(line.split()) > 3 and line.split()[3] == '127.0.0.1:'+settings[key]
                       for owner in re.findall(r'pid=(\d+)', line)}
             require(owners == {pid}, 'Panel/subscription HTTPS listeners are not owned by the active panel.')
@@ -880,23 +897,30 @@ class Operation:
         vision = context['domains']['vision']
         if vision and context['rows'][context['inbound_roles']['vision']]['enable'] != 0:
             require(self.request(vision, '/', '/etc/letsencrypt/live/'+vision+'/fullchain.pem')[0] == 200, 'Existing Vision TLS fallback is unavailable.')
-        for key in ('subURI', 'subJsonURI'):
+        if not subscriptions:
+            return
+        for key in (('subURI','subJsonURI') if json_enabled else ('subURI',)):
             url = urlsplit(settings[key])
             require(url.hostname == panel, 'Subscription URL domain is inconsistent.')
-            selected = json_clients if key == 'subJsonURI' else clients
-            path = url.path+(quote(selected[0][0], safe='') if selected else 'xui-domains-health-invalid-id')
+            path = url.path + quote(selected.get(key, probe), safe='')
             code, body = self.request(panel, path, cert, headers={'User-Agent': 'x-ui-domain-health', 'Accept': 'application/json'})
-            enabled = settings.get('subEnable' if key == 'subURI' else 'subJsonEnable', 'true') == 'true'
-            if not selected or not enabled:
-                require(code in (400, 404), 'Subscription backend did not reject an unknown client.')
-            else:
-                format = 'JSON' if key == 'subJsonURI' else 'RAW'
+            format = 'JSON' if key == 'subJsonURI' else 'RAW'
+            if key in selected:
                 require(code == 200 and validate_subscription(body, format), f'{format} subscription validation failed.')
-        if clients and settings.get('subEnable', 'true') == 'true':
-            code, body = self.request(panel, settings['subPath']+quote(clients[0][0], safe=''), cert,
-                                      headers={'User-Agent': 'mihomo'})
-            require(code == 200 and b'proxy-providers:' in body and ('https://'+panel+'/').encode() in body,
-                    'Managed Clash/Mihomo subscription validation failed.')
+            else:
+                require(code == 404, f'{format} backend did not reject an unknown client.')
+                print(f'{format}: проверен маршрут без данных клиента.' if os.environ.get('UI_LANG') == 'ru'
+                      else f'{format}: route checked without client data.')
+        path = settings['subPath'] + quote(selected.get('subURI', probe), safe='')
+        headers = {'User-Agent':'mihomo'}
+        code, body = self.request(panel, path, cert, headers=headers)
+        require(code == 200 and b'proxy-providers:' in body and ('https://'+panel+'/').encode() in body,
+                'Managed Clash/Mihomo subscription validation failed.')
+        if 'subURI' not in selected:
+            provider = path+'?provider=1'
+            require(('https://'+panel+provider).encode() in body and
+                    self.request(panel, provider, cert, headers=headers)[0] == 404,
+                    'Mihomo provider did not reject the probe.')
 
     def target_preflight(self, context, panel, reality):
         old = context['domains']

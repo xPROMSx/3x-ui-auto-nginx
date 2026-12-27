@@ -677,7 +677,7 @@ preflight_base_os() {
     else
         msg_err 'No active SSH service/socket; refusing OS preparation.'; return 1;
     fi
-    getent ahosts debian.org >/dev/null || { msg_err 'Initial libc DNS resolution failed.'; return 1; }
+    getent ahosts debian.org >/dev/null || getent ahosts cloudflare.com >/dev/null || { msg_err 'Initial libc DNS resolution failed.'; return 1; }
 }
 
 verify_base_os() {
@@ -691,7 +691,7 @@ verify_base_os() {
     for binary in curl wget jq python3 openssl ip ss ufw htpasswd; do
         command -v "$binary" >/dev/null || return 1
     done
-    getent ahosts debian.org >/dev/null
+    getent ahosts debian.org >/dev/null || getent ahosts cloudflare.com >/dev/null
 }
 
 prepare_base_os() {
@@ -2707,7 +2707,12 @@ install_warp_ru() {
         [[ $status != 0 || "$output" != restored_pending_health ]] || rollback_ok=y
         if check_installation && [[ "$rollback_ok" == y ]]; then WARP_RESULT=failed_rolled_back; fi
     fi
-    # No later rollback: even unverified originals and sessions are discarded.
+    if [[ $WARP_RESULT == failed_unverified && -f $transaction/original.json && -f $transaction/save-attempted ]]; then
+        local saved
+        saved=$(mktemp -d /var/lib/xui-warp.XXXXXXXX) &&
+            install -m 0600 "$transaction/original.json" "$transaction/save-attempted" "$saved/" || return 1
+        msg_warn "$(ui_text 'Unverified WARP rollback. Original settings retained at %s.' 'Откат WARP не подтверждён. Исходные настройки сохранены в %s.' "$saved")"
+    fi
     rm -rf -- "$transaction" || return 1
     [[ "$WARP_RESULT" == configured ]]
 }
@@ -5653,12 +5658,16 @@ vpm_menu() {
 manager_menu() {
     local choice pending answer recovery_status=0 status=0 reported=0 completion vpm_eof=0
     UI_INTERACTIVE=1
-    recover_domain_operation menu || return $?
+    recover_domain_operation menu || recovery_status=$?
     while true; do
         reported=0
         pending=$(pending_operation)
         manager_home "$pending"
         IFS= read -r choice || return "$recovery_status"
+        if (( recovery_status )) && [[ $choice == [1245] ]]; then
+            recover_domain_operation menu || return $?
+            recovery_status=0
+        fi
         case "$choice" in
             0) return "$recovery_status" ;;
             r|R)

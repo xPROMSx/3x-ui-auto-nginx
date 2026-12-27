@@ -807,7 +807,11 @@ entrypoint
             self.assertLess(text.index('ВЫБЕРИТЕ ЯЗЫК'),text.index('RECOVERY_REQUIRED'))
             self.assertLess(text.index('RECOVERY_REQUIRED'),text.index('[1] Установка'))
             code,text=tty_run(script,b'2\n1\n',env={'RECOVERY_CODE':'75'})
-            self.assertEqual(code,75,text);self.assertNotIn('[1] Установка',text)
+            self.assertEqual(code,75,text);self.assertIn('[1] Установка',text)
+            code,text=tty_run(script,b'1\n7\n2\n0\n0\n3\n2\n0\n0\n',env={'RECOVERY_CODE':'75'})
+            self.assertEqual(code,75,text)
+            self.assertIn('VPS PREMIUM MANAGER',text)
+            self.assertIn('List backups',text)
             code,text=tty_run(script,b'3\n',env={'RECOVERY_CODE':'75'})
             self.assertEqual(code,0,text);self.assertNotIn('RECOVERY_REQUIRED',text)
 

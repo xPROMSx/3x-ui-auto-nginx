@@ -380,6 +380,59 @@ class Domains(unittest.TestCase):
                 self.assertFalse(any(args[:3]==['bash','fixture-backup','backup'] or args[0]=='certbot' for _,args in f.calls))
                 self.assertFalse(f.p(f.module.STATE+'/journal.json').exists())
 
+    def test_subscription_switches_and_hwid_safe_selection(self):
+        f=self.fixture(optional=True)
+        op=f.operation
+        op.https_checks=f.module.Operation.https_checks.__get__(op)
+        with op.connection(False) as db:
+            db.execute('ALTER TABLE clients ADD COLUMN limit_hwid INTEGER DEFAULT 0')
+            db.execute('UPDATE clients SET limit_hwid=1')
+            db.execute("INSERT INTO clients(id,sub_id,enable) VALUES(78,'eligible',1)")
+            db.execute('INSERT INTO client_inbounds SELECT 78,inbound_id,flow_override FROM client_inbounds WHERE client_id=77')
+        calls=[]
+        def request(name,path,cert,**kwargs):
+            if path.startswith(('/subscription/','/jsonsub/')):
+                calls.append(path)
+                self.assertNotIn('fixture-sub',path)
+                if 'eligible' not in path:
+                    if kwargs['headers']['User-Agent']=='mihomo' and '?' not in path:
+                        return 200,('proxy-providers:\n  url: https://'+name+path+'?provider=1\n').encode()
+                    return 404,b''
+                if path.startswith('/jsonsub/'): return 200,b'[{"outbounds":[{}]}]'
+                if kwargs['headers']['User-Agent']=='mihomo':return 200,f'proxy-providers: https://{name}/'.encode()
+                return 200,b'vless://fixture'
+            return 200,b'page'
+        op.request=request
+        for enabled,json_enabled,mode in ((False,True,'off'),(False,False,'off'),(True,False,'raw'),
+                                          (True,True,'both'),(True,True,'limited'),(True,True,'empty')):
+            with self.subTest(mode=mode,json_enabled=json_enabled):
+                with op.connection(False) as db:
+                    for key,value in (('subEnable',enabled),('subJsonEnable',json_enabled)):
+                        db.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)',(key,str(value).lower()))
+                    if mode=='limited':db.execute('UPDATE clients SET limit_hwid=2')
+                    if mode=='empty':db.execute('DELETE FROM clients')
+                calls.clear()
+                op.https_checks(op.discover())
+                self.assertEqual(bool(calls),enabled)
+                self.assertEqual(any(p.startswith('/jsonsub/') for p in calls),enabled and json_enabled)
+                if mode in ('raw','both'): self.assertIn('/subscription/eligible',calls)
+        op.request=lambda *a,**kw:(502,b'')
+        with self.assertRaises(f.module.Refusal): op.https_checks(op.discover())
+
+    def test_disabled_awg_keeps_identity_and_skips_runtime_check(self):
+        f=self.fixture(optional=True)
+        with f.operation.connection(False) as db:
+            db.execute('UPDATE inbounds SET enable=0 WHERE id=100')
+        check=f.operation.check
+        def verify(name,*args):
+            self.assertNotEqual(name,'amneziawg')
+            return check(name,*args)
+        f.operation.check=verify
+        f.change('new.example')
+        current=f.operation.discover()
+        self.assertEqual(current['rows'][100]['enable'],0)
+        self.assertEqual(current['rows'][100]['share_addr'],'new.example')
+
     def test_change_domains_checks_only_enabled_vision_endpoint(self):
         f = self.fixture(optional=True)
         op = f.operation

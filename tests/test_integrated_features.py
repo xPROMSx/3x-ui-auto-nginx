@@ -1131,6 +1131,34 @@ sysctl() {
             self.assertTrue(security.password_warning(policy))
         self.assertFalse(security.password_warning('passwordauthentication yes\nauthenticationmethods publickey'))
 
+    def test_dns_works_if_only_one_name_is_blocked(self):
+        security=helper('security')
+        for broken in ('cloudflare.com','debian.org','all'):
+            def command(*args):
+                if args[0]=='busctl': return 's "yes"'
+                if args[1]=='--json=short':
+                    return json.dumps([{'Server':name,'Type':'system'} for name in security.DOT_SERVERS])
+                if args[0]=='getent' or args[1]=='query':
+                    if broken=='all' or args[-1]==broken: raise ValueError('DNS failed')
+                return 'ok'
+            with self.subTest(broken=broken), patch.object(security,'command',side_effect=command):
+                if broken=='all':
+                    with self.assertRaises(ValueError): security.verify_dns()
+                else:
+                    security.verify_dns()
+
+    def test_ssh_socket_does_not_claim_other_systemd_listeners(self):
+        security=helper('security')
+        def command(*args,**kwargs):
+            if args[0]=='/usr/sbin/sshd': return 'port 22'
+            if args[1]=='is-active': return 'active' if args[2]=='ssh.socket' else 'inactive'
+            if args[1]=='show': return '[::]:2222 (Stream) 0.0.0.0:2200 (Stream)' if args[-2]=='Listen' else '0'
+            return ('LISTEN 0 128 [::]:2222 *:* pid=1,fd=1\n'
+                    'LISTEN 0 128 0.0.0.0:2200 *:* pid=1,fd=2\n'
+                    'LISTEN 0 128 127.0.0.1:9000 *:* pid=1,fd=3\n')
+        with patch.object(security,'command',side_effect=command), patch.dict(os.environ,{'SSH_CONNECTION':''}):
+            self.assertEqual(security.ufw_ssh_ports(Path('/')), [2200,2222])
+
     def test_dns_routes_preserve_interface_policy_and_warn(self):
         security = helper('security')
         dns=json.dumps([{'Server': address, 'Type': 'system'} for address in (
@@ -1148,7 +1176,6 @@ sysctl() {
                     return ''
                 with patch.object(security,'command',side_effect=command):
                     security.verify_dns()
-                self.assertIn(('resolvectl','query','--cache=no','cloudflare.com'),calls)
                 self.assertIn(('resolvectl','query','--cache=no','debian.org'),calls)
                 self.assertIn(('getent','ahosts','debian.org'),calls)
                 self.assertFalse(any(a[0]=='resolvectl' and a[1] in ('revert','default-route') or

@@ -205,6 +205,45 @@ class Warp(unittest.TestCase):
                 self.assertEqual(warp.rollback(panel, stage), 'restored_pending_health')
                 self.assertEqual(panel.template, ORIGINAL)
 
+    def test_concurrent_rule_and_url_survive_apply_and_rollback(self):
+        warp=helper('warp')
+        for case in ('before','after','url','lost'):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                panel=FakePanel()
+                stage=Path(directory)
+                original=panel.request
+                changed=False
+                def request(path,data=None,**opts):
+                    nonlocal changed
+                    value=original(path,data,**opts)
+                    if case=='before' and path.endswith('/testOutbound'):
+                        panel.template['routing']['rules'].append({'independent':True})
+                    if case=='url' and changed and path.endswith('/xray/'):
+                        obj=json.loads(value['obj'])
+                        obj['outboundTestUrl']='https://other.example'
+                        value['obj']=json.dumps(obj)
+                    if case=='lost' and changed and path.endswith('/update'):
+                        raise subprocess.TimeoutExpired('curl', 1)
+                    return value
+                panel.request=request
+                state=warp.apply(panel,stage)
+                changed=True
+                if case=='before':
+                    self.assertEqual(state,'conflict')
+                else:
+                    self.assertEqual(state,'applied_pending_health')
+                    if case=='after':
+                        panel.template['routing']['rules'].append({'independent':True})
+                    if case=='url':
+                        self.assertEqual(warp.rollback(panel,stage),'failed_unverified')
+                        self.assertEqual(sum(p.endswith('/update') for p,_,_ in panel.calls),1)
+                        continue
+                    self.assertEqual(warp.rollback(panel,stage),'restored_pending_health')
+                    self.assertEqual(warp.rollback(panel,stage),'restored_pending_health')
+                if case!='lost':
+                    self.assertEqual(panel.template['routing']['rules'][-1],{'independent':True})
+                self.assertEqual(panel.registrations,1)
+
     def test_probe_parser_checks_inner_success_and_accepts_http_errors(self):
         warp = helper('warp')
         good = dict(success=True, tag='warp-masque', mode='real', delay=1, httpStatus=204)
