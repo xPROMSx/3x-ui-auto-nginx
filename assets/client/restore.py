@@ -321,9 +321,33 @@ def recover_paths(root):
                              old.get('subPath', DEFAULT_SUB_PATHS['subPath']),
                              old.get('subJsonPath', DEFAULT_SUB_PATHS['subJsonPath']),
                              target['subPath'], target['subJsonPath']).encode()
-        attributes = previous['files'][str(path)]
-        files[path] = data, edited, tuple(attributes[key] for key in ('mode', 'uid', 'gid'))
-    candidate_nginx(snapshot / INCLUDES.name, root / INCLUDES)
+        live = root / path
+        info = live.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            return [path.name]
+        current = live.read_bytes()
+        if current not in (data, edited):
+            # Reverse just the generated headers/provider URL. A local comment
+            # or another location may have been added while the panel was down.
+            old_paths = [old.get(key, default) for key, default in DEFAULT_SUB_PATHS.items()]
+            try:
+                data = edited_file(path, current.decode(), previous['origin'],
+                                   target['subPath'], target['subJsonPath'], *old_paths).encode()
+                edited = current
+            except ValueError:
+                try:
+                    edited_file(path, current.decode(), previous['origin'], *old_paths, *old_paths)
+                except ValueError:
+                    return [path.name]
+                data = edited = current
+        attributes = (stat.S_IMODE(info.st_mode), info.st_uid, info.st_gid)
+        files[path] = data, edited, attributes
+    candidate = snapshot / 'candidate'
+    try:
+        candidate.write_bytes(files[INCLUDES][0])
+        candidate_nginx(candidate, root / INCLUDES)
+    finally:
+        candidate.unlink(missing_ok=True)
     failed = rollback_paths(root, None, old, target, files, True, list(files), True)
     if not failed:
         retire_paths(snapshot)

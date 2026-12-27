@@ -128,6 +128,28 @@ class ClientRestore(unittest.TestCase):
                     self.assertTrue(db.execute('SELECT 1 FROM clients WHERE id=?', (cut,)).fetchone())
                 self.assertEqual(list((self.root / 'var/lib').iterdir()), [])
 
+    def test_late_snippet_edit_survives_interrupted_path_recovery(self):
+        class Crash(BaseException):
+            pass
+        write = restore.atomic_write
+        def crash(target, *args):
+            write(target, *args)
+            raise Crash
+        with patch.object(restore, 'atomic_write', side_effect=crash), self.assertRaises(Crash):
+            self.apply()
+        snippet = self.root/restore.INCLUDES
+        addition = b'\n# independent change after crash\n'
+        snippet.write_bytes(snippet.read_bytes()+addition)
+        snippet.chmod(0o640)
+        with patch.object(restore, 'run', side_effect=self.service_call), \
+                patch.object(restore, 'service_active', side_effect=self.services.__getitem__), \
+                patch.object(restore, 'candidate_nginx'):
+            self.assertEqual(restore.recover_paths(self.root),[])
+        self.assertEqual(snippet.read_bytes(),self.before[restore.INCLUDES]+addition)
+        self.assertEqual(snippet.stat().st_mode & 0o777,0o640)
+        self.assertEqual(restore.local_settings(self.root),self.config_before)
+        self.assertTrue(self.services['x-ui'])
+
     def test_candidate_failure_does_not_touch_settings_files_or_services(self):
         def reject(*args):
             self.candidate(*args)
