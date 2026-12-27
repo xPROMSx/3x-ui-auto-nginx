@@ -64,6 +64,11 @@ schema_version: 34
 '''
 
 
+def adguard_metadata():
+    return dict(version='v0.107.79', arch='amd64', domain='example.com', path='adg-ABCDEFGHIJKL',
+                web_port=18081, dns_port=18082)
+
+
 def adguard_yaml(legacy):
     if legacy:
         return AGH_YAML
@@ -230,8 +235,7 @@ enable_agh_updates
         f=self.fixture
         f.write('/opt/AdGuardHome/AdGuardHome',BINARY,0o755)
         f.write('/opt/AdGuardHome/AdGuardHome.yaml', adguard_yaml(legacy), 0o600)
-        metadata = dict(version='v0.107.79', arch='amd64', domain='example.com', path='adg-ABCDEFGHIJKL',
-                        web_port=18081, dns_port=18082)
+        metadata = adguard_metadata()
         if doh_path is not None:
             metadata['doh_path'] = doh_path
         f.write('/opt/AdGuardHome/managed.json', json.dumps(metadata), 0o600)
@@ -478,16 +482,18 @@ enable_agh_updates
                     self.assertFalse((archive.parent/'.restore-pending').exists())
 
     def test_override_while_snapshotting_returns_previous_services(self):
-        f=self.fixture
-        start='snapshot_restore_target() {'
-        f.script.write_text(f.script.read_text().replace(start,
-            start+'\n    mv "$ROOT/override" "$ROOT/etc/systemd/system/AdGuardHome.service.d/local.conf"'))
-        self.check_late_override(during_stop=False)
+        self.check_late_override()
+
+    def test_loaded_override_during_snapshot_never_starts_on_rollback(self):
+        self.check_late_override(loaded=True)
+
+    def test_interrupted_snapshot_rechecks_agh_before_start(self):
+        self.check_late_override(loaded=True, interrupted=True)
 
     def test_override_during_restore_stop_returns_previous_services(self):
         self.check_late_override(during_stop=True)
 
-    def check_late_override(self, during_stop):
+    def check_late_override(self, during_stop=False, loaded=False, interrupted=False):
         f=self.fixture
         archive=f.backup()
         self.install_fixture()
@@ -501,6 +507,12 @@ enable_agh_updates
             """if command == 'stop' and service == 'x-ui':
         (root/'override').rename(root/'etc/systemd/system/AdGuardHome.service.d/local.conf')
     if command in ('start', 'stop'):"""))
+        else:
+            start='snapshot_restore_target() {'
+            inject='\n    mv "$ROOT/override" "$ROOT/etc/systemd/system/AdGuardHome.service.d/local.conf"'
+            if loaded:
+                inject+='\n    echo "/bin/sleep 600" > "$ROOT/loaded-override"'
+            f.script.write_text(f.script.read_text().replace(start,start+inject))
         protected=[f.path(p) for p in ('/etc/x-ui/x-ui.db','/etc/nginx/nginx.conf',
                                         '/opt/AdGuardHome/data/querylog.json')]
         before=[p.read_bytes() for p in protected]
@@ -508,14 +520,41 @@ enable_agh_updates
             return [json.loads((self.root/name).read_text()) for name in ('services.json','enabled.json')]
         old=policy()
         (self.root/'commands').write_text('')
-        result=f.run_tool('restore',archive)
+        if interrupted:
+            f.interrupt_restore(archive,'    preflight_target_adguard\n    write_restore_phase replacing 0')
+            result=f.run_tool('recover-restore')
+        else:
+            result=f.run_tool('restore',archive)
         self.assertTrue(drop.is_file())
         self.assertNotEqual(result.returncode,0)
         self.assertIn('ExecStart',result.stderr)
         self.assertEqual(any(c[:3]==['systemctl','stop','AdGuardHome'] for c in f.commands()),not during_stop)
         self.assertTrue(before==[p.read_bytes() for p in protected])
+        pending=archive.parent/'.restore-pending'
+        if not during_stop:
+            self.assertFalse((self.root/'overridden-command-started').exists(),'Started the loaded foreign command')
+            self.assertFalse(any(c[:3]==['systemctl','start','AdGuardHome'] for c in f.commands()))
+            self.assertNotIn('Previous managed state/service states restored and checked',result.stderr)
+            self.assertNotIn('/bin/sleep',result.stderr)
+            self.assertTrue(pending.read_text().startswith('services '))
+            paused=[{**old[0],'AdGuardHome':'inactive'},old[1]]
+            self.assertEqual(policy(),paused)
+            drop.unlink()
+            if loaded:
+                # Fixing the file alone has not yet changed systemd's command.
+                retry=f.run_tool('recover-restore')
+                self.assertNotEqual(retry.returncode,0)
+                self.assertIn('ExecStart',retry.stderr)
+                self.assertFalse((self.root/'overridden-command-started').exists())
+                self.assertTrue(pending.exists())
+                self.assertEqual(policy(),paused)
+                (self.root/'loaded-override').unlink()
+            retry=f.run_tool('recover-restore')
+            self.assertEqual(retry.returncode,0,retry.stderr)
+            self.assertEqual(f.commands().count(['systemctl','start','AdGuardHome']),1)
+            self.assertTrue(before==[p.read_bytes() for p in protected])
         self.assertEqual(old,policy())
-        self.assertFalse((archive.parent/'.restore-pending').exists())
+        self.assertFalse(pending.exists())
 
     def test_restore_accepts_absent_stopped_and_incomplete_owned_adguard(self):
         f = self.fixture
@@ -542,6 +581,23 @@ enable_agh_updates
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(unit.exists(), archive == with_agh)
                     self.assertEqual(f.path('/opt/AdGuardHome').exists(), archive == with_agh)
+
+    def test_rollback_owner_check_does_not_use_incoming_helper(self):
+        f=self.fixture
+        self.install_fixture()
+        helper=f.path('/usr/local/lib/3x-ui-pro/managed-adguard.sh')
+        helper.write_text(helper.read_text().replace('agh_config() {',
+            'agh_config() {\n    if [[ ${1:-} == ownership ]]; then touch "$ROOT/archived-check"; return 1; fi'))
+        archive=f.backup()
+        self.install_fixture(legacy=True)
+        original=helper.read_bytes()
+        result=f.run_tool('restore',archive,FAIL_HEALTH_SERVICE='mtr-backend',FAIL_ONCE='1')
+        self.assertNotEqual(result.returncode,0)
+        self.assertFalse((self.root/'archived-check').exists())
+        self.assertIn('Previous managed state/service states restored and checked',result.stderr)
+        self.assertTrue(helper.read_bytes()==original)
+        self.assertEqual(json.loads((self.root/'services.json').read_text())['AdGuardHome'],'active')
+        self.assertFalse((archive.parent/'.restore-pending').exists())
 
     def test_interruption_after_adguard_cleanup_uses_journal(self):
         f = self.fixture

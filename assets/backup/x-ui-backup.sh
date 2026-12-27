@@ -2097,6 +2097,9 @@ preflight_target_adguard() (
         [[ $fragment == "$unit" && -f $unit && ! -L $unit ]] ||
             die "AGH: чужая служба / unowned service: ${fragment:-$unit}"
     fi
+    if [[ ${1:-} == resume && $present != y ]]; then
+        die "AGH: невозможно проверить запуск / missing unit for restart: $unit"
+    fi
     [[ ! -e /etc/nginx/snippets/adguard.conf && ! -L /etc/nginx/snippets/adguard.conf ]] ||
         die 'AGH: неизвестный маршрут / unowned route: /etc/nginx/snippets/adguard.conf'
     if [[ $present == n && ! -e $AGH_DIR && ! -L $AGH_DIR && ! -e $snippet && ! -L $snippet ]]; then
@@ -2104,6 +2107,7 @@ preflight_target_adguard() (
     fi
     agh_config ownership >/dev/null 2>&1 ||
         die "AGH: не подтверждено соответствие / cannot match $AGH_DIR/managed.json and AdGuardHome.yaml."
+    [[ -n ${ARCH:-} ]] || host_identity  # Standalone recovery runs before cmd_restore.
     [[ $AGH_ARCH == "$ARCH" ]] || die "AGH: другая архитектура / architecture mismatch: $AGH_DIR/managed.json"
     [[ -f $helper && ! -L $helper ]] || die "AGH: нет файла проекта / missing project file: $helper"
     # A project installation can stop after publishing its metadata but before
@@ -3033,7 +3037,15 @@ recover_restore_target() {
     fi
     for service in "${RESTORE_SERVICES[@]}"; do
         if [[ "${OLD_ACTIVE[$service]}" == active ]]; then
-            systemctl is-active --quiet "$service" || systemctl start "$service" || failed=1
+            if ! systemctl is-active --quiet "$service"; then
+                # The unit may have changed while we were taking the snapshot.
+                # Keep the services journal and continue with the other units.
+                if [[ $service == AdGuardHome ]] && ! preflight_target_adguard resume; then
+                    failed=1
+                    continue
+                fi
+                systemctl start "$service" || failed=1
+            fi
         elif systemctl is-active --quiet "$service"; then
             systemctl stop "$service" || failed=1
         fi
@@ -3350,13 +3362,17 @@ cmd_restore() {
         chmod 0700 /opt/AdGuardHome
         chmod 0755 /opt/AdGuardHome/AdGuardHome
         chmod 0600 /opt/AdGuardHome/AdGuardHome.yaml /opt/AdGuardHome/managed.json
-        . /usr/local/lib/3x-ui-pro/managed-adguard.sh
-        agh_config && [[ "$AGH_ARCH" == "$ARCH" ]] || die 'Cannot validate restored AdGuard Home state.'
-        if [[ "${RESTORED_ACTIVE[AdGuardHome]}" == active ]]; then
-            agh_install_service || die 'Cannot recreate/start restored AdGuard Home service.'
-        else
-            prepare_stopped_adguard_service || die 'Cannot recreate stopped AdGuard Home service.'
-        fi
+        # The restored helper is for installation only. Its functions must
+        # not replace the embedded ownership checks used during rollback.
+        (
+            . /usr/local/lib/3x-ui-pro/managed-adguard.sh || exit 1
+            agh_config && [[ "$AGH_ARCH" == "$ARCH" ]] || die 'Cannot validate restored AdGuard Home state.'
+            if [[ "${RESTORED_ACTIVE[AdGuardHome]}" == active ]]; then
+                agh_install_service || die 'Cannot recreate/start restored AdGuard Home service.'
+            else
+                prepare_stopped_adguard_service || die 'Cannot recreate stopped AdGuard Home service.'
+            fi
+        ) || return 1
     fi
     repair_panel_certificates
     prepare_mtr_backend

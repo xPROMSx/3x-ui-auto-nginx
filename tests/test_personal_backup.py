@@ -162,10 +162,13 @@ if name == 'systemctl':
         if '--quiet' not in args:
             print(state)
         sys.exit(0 if active else 3)
+    loaded = root/'loaded-override'
+    if command == 'start' and service == 'AdGuardHome' and loaded.exists():
+        (root/'overridden-command-started').touch()
     if command == 'show' and service == 'AdGuardHome':
         unit = root / 'etc/systemd/system/AdGuardHome.service'
         if 'ExecStart' in args:
-            argv = unit.read_text().split('ExecStart=')[-1].splitlines()[0].strip()
+            argv = (loaded.read_text() if loaded.exists() else unit.read_text().split('ExecStart=')[-1]).strip().splitlines()[0]
             print('ExecStart={ path='+argv.split()[0]+' ; argv[]='+argv+' ; ignore_errors=no ; status=0 }')
             print('NeedDaemonReload=no')
         else:

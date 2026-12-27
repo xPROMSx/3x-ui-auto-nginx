@@ -506,6 +506,25 @@ apt_system() {
                 print('AGH fixture: network-online.target pending in offline VM',flush=True)
             paths['AdGuardHome'].write_text(original.replace(' network-online.target',''))
             run('systemctl','daemon-reload')
+            # The old service was stopped for a snapshot. Real systemd now
+            # has a different command ready to start under the same name.
+            from test_adguard_backup import adguard_metadata, adguard_yaml
+            (agh/'managed.json').write_text(json.dumps(adguard_metadata()))
+            (agh/'AdGuardHome.yaml').write_text(adguard_yaml(False))
+            installed=root/'managed-adguard.sh'
+            installed.write_text('exit 77\n')
+            backup=root/'backup.sh'
+            backup.write_text(source.replace('/etc/systemd/system/AdGuardHome.service',str(paths['AdGuardHome']))
+                              .replace('/opt/AdGuardHome',str(agh))
+                              .replace('/usr/local/lib/3x-ui-pro/managed-adguard.sh',str(installed)))
+            check_command('/bin/sleep',False)
+            refused=apply(f'source {backup}; ROLLBACK_DIR={root}; RESTORE_SERVICES=(AdGuardHome); '
+                          'OLD_ACTIVE[AdGuardHome]=active; OLD_ENABLED[AdGuardHome]=0; recover_restore_target services')
+            self.assertNotEqual(refused.returncode,0)
+            self.assertIn('ExecStart',refused.stderr)
+            self.assertNotIn('/bin/sleep',refused.stderr)
+            self.assertEqual(run('systemctl','show',unit,'-p','ActiveState','--value').strip(),'inactive')
+            print('REAL Restore services: loaded AGH override left inactive: PASS',flush=True)
             run('systemctl','start',unit)
             run('systemctl','is-active','--quiet',unit)
             check_command('/bin/sleep', False)
