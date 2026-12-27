@@ -498,7 +498,16 @@ apt_system() {
             check_command(native, True)
             drop.write_text('[Service]\nExecStart =\nExecStart = /bin/sleep 600\n')
             run('systemctl','daemon-reload')
+            check_command('/bin/sleep', False)
+            # This guest boots without a NIC. Keep only the temporary sleep
+            # process independent of the boot job for network-online.target.
+            original=paths['AdGuardHome'].read_text()
+            if 'network-online.target' in run('systemctl','list-jobs','--no-legend'):
+                print('AGH fixture: network-online.target pending in offline VM',flush=True)
+            paths['AdGuardHome'].write_text(original.replace(' network-online.target',''))
+            run('systemctl','daemon-reload')
             run('systemctl','start',unit)
+            run('systemctl','is-active','--quiet',unit)
             check_command('/bin/sleep', False)
             # The active unit stays loaded while only the on-disk file changes.
             drop.write_text(harmless)
@@ -506,6 +515,7 @@ apt_system() {
             self.assertTrue('path=/bin/sleep ;' in run('systemctl','show',unit,'-p','ExecStart','--value'))
             run('systemctl','stop',unit)
             drop.unlink()
+            paths['AdGuardHome'].write_text(original)
             run('systemctl','daemon-reload')
             check_command(native, True)
             print('REAL AGH ExecStart base, harmless drop-in, spaced override, stale manager: PASS',flush=True)
