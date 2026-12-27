@@ -525,6 +525,38 @@ class AuditRecovery(unittest.TestCase):
             self.assertEqual(archive.read_bytes(), original)
             self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), digest)
 
+    def test_expired_certificate_restores_data_without_claiming_ready_https(self):
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        import datetime
+        f=self.fixture
+        live=f.path('/etc/letsencrypt/live/example.com')
+        key=serialization.load_pem_private_key((live/'privkey.pem').read_bytes(),None)
+        original=(live/'fullchain.pem').read_bytes()
+        cert=x509.load_pem_x509_certificate(original)
+        start=datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=5)
+        expired=(x509.CertificateBuilder().subject_name(cert.subject).issuer_name(cert.issuer)
+                 .public_key(key.public_key()).serial_number(1).not_valid_before(start)
+                 .not_valid_after(start+datetime.timedelta(days=1))
+                 .add_extension(x509.SubjectAlternativeName([x509.DNSName('example.com')]),False)
+                 .sign(key,hashes.SHA256())).public_bytes(serialization.Encoding.PEM)
+        (live/'fullchain.pem').write_bytes(expired)
+        archive=f.backup()
+        (live/'fullchain.pem').write_bytes(original)
+        for fresh in (False,True):
+            if fresh:
+                shutil.rmtree(f.path('/etc/x-ui'))
+                shutil.rmtree(f.path('/etc/letsencrypt'))
+            result=f.run_tool('restore',archive,merge_output=True)
+            self.assertEqual(result.returncode,0,result.stdout)
+            self.assertIn('HTTPS: UNVERIFIED',result.stdout)
+            self.assertLess(result.stdout.index('expired'),result.stdout.index('Stopping services'))
+            self.assertNotIn('Restore completed successfully.',result.stdout)
+            self.assertTrue(f.path('/etc/x-ui/x-ui.db').is_file())
+            self.assertTrue((live/'fullchain.pem').read_bytes()==expired)
+            kept,=archive.parent.glob('.previous-*')
+            self.assertTrue((kept/f.member('/etc/letsencrypt/live/example.com/fullchain.pem')).read_bytes()==original)
+
     def test_json_user_choices_survive_backup_restore(self):
         from test_personal_backup import PersonalBackup
         # One case per distinct outcome of the URI repair: only enable=='true' with the

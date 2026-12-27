@@ -1310,18 +1310,6 @@ remove_legacy_certbot_cron() {
     rm -rf "$directory"
 }
 
-check_no_legacy_certbot_cron() {
-    command -v crontab >/dev/null || return 0
-    local directory
-    directory=$(mktemp -d) || return 1
-    if ! LC_ALL=C crontab -l > "$directory/current" 2> "$directory/error"; then
-        if grep -qi 'no crontab for' "$directory/error"; then rm -rf "$directory"; return 0; fi
-        rm -rf "$directory"; return 1
-    fi
-    if grep -Fxq -- "$LEGACY_CERTBOT_CRON" "$directory/current"; then rm -rf "$directory"; return 1; fi
-    rm -rf "$directory"
-}
-
 check_webroot_lineage() {
     python3 - "$1" <<'PY'
 import sys
@@ -1357,47 +1345,6 @@ except (OSError, ValueError, KeyError, ConfigObjError, x509.ExtensionNotFound) a
     print('[FAIL] Invalid webroot renewal lineage: ' + str(exc), file=sys.stderr)
     sys.exit(1)
 PY
-}
-
-check_acme_http() {
-    local domain=$1 reality_domain=$2 token body code failed=0
-    token=$(openssl rand -hex 16) || return 1
-    printf '%s' "$token" > "/var/www/acme/.well-known/acme-challenge/$token" || { rm -f "/var/www/acme/.well-known/acme-challenge/$token"; return 1; }
-    chmod 0644 "/var/www/acme/.well-known/acme-challenge/$token" || { rm -f "/var/www/acme/.well-known/acme-challenge/$token"; return 1; }
-    local d
-    for d in "$domain" "$reality_domain"; do
-        body=$(curl --noproxy '*' -fsS --connect-timeout 5 --max-time 10 -H "Host: $d" \
-            "http://127.0.0.1/.well-known/acme-challenge/$token") || failed=1
-        [[ "$body" == "$token" ]] || failed=1
-        code=$(curl --noproxy '*' -sS --connect-timeout 5 --max-time 10 -o /dev/null -w '%{http_code} %{redirect_url}' \
-            -H "Host: $d" http://127.0.0.1/) || failed=1
-        [[ "$code" == "301 https://$d/" ]] || failed=1
-    done
-    rm -f "/var/www/acme/.well-known/acme-challenge/$token" || return 1
-    (( ! failed ))
-}
-
-check_certificate_renewal() {
-    local domain=$1 reality_domain=$2 hook=/etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx
-    check_webroot_lineage "$domain" && check_webroot_lineage "$reality_domain" || return 1
-    [[ -f "$hook" && ! -L "$hook" && -x "$hook" && "$(stat -c '%u:%g:%a' "$hook")" == '0:0:755' ]] || return 1
-    bash -n "$hook" || return 1
-    # Verify restored/generated hook domains without executing arbitrary hook code.
-    python3 - "$hook" "$domain" "$reality_domain" <<'PY'
-import shlex, sys
-values = {}
-for line in open(sys.argv[1]):
-    for key in ('PANEL_DOMAIN', 'REALITY_DOMAIN'):
-        if line.startswith(key + '='):
-            parts = shlex.split(line.strip())
-            if len(parts) == 1:
-                values[key] = parts[0].split('=', 1)[1]
-if [values.get('PANEL_DOMAIN'), values.get('REALITY_DOMAIN')] != sys.argv[2:]:
-    sys.exit('Deploy hook domains do not match this installation')
-PY
-    [[ $? == 0 ]] || return 1
-    systemctl is-enabled --quiet certbot.timer && systemctl is-active --quiet certbot.timer || return 1
-    check_no_legacy_certbot_cron && nginx -t && check_acme_http "$domain" "$reality_domain"
 }
 
 restore_dot_firewall() {
@@ -1560,16 +1507,6 @@ PYVISION
         cmp -s "$hook" <(render_vision_hook "$value" previous) ||
         cmp -s "$hook" <(render_vision_hook "$value" legacy) || return 1
     printf '%s\n' "$value"
-}
-
-check_vision_renewal() {
-    local vision
-    vision=$(restored_vision_domain) || return 1
-    [[ -n "$vision" ]] || return 0
-    check_webroot_lineage "$vision" || return 1
-    [[ "$(stat -c '%u:%g:%a' /etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx-vision)" == '0:0:755' ]] || return 1
-    curl -q -fsS --noproxy '*' --http1.1 --resolve "$vision:443:127.0.0.1" \
-        --connect-timeout 5 --max-time 20 "https://$vision/" >/dev/null
 }
 
 render_vision_hook() {
@@ -2100,6 +2037,16 @@ for domain in (panel, reality, *([vision] if vision else [])):
     if public(cert.public_key()) != public(key.public_key()): raise ValueError('Certificate/private key mismatch')
     names = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
     if set(names) != {domain}: raise ValueError('Wrong certificate SAN')
+    import datetime
+    zone = datetime.timezone.utc
+    now = datetime.datetime.now(zone)
+    start = getattr(cert, 'not_valid_before_utc', None) or cert.not_valid_before.replace(tzinfo=zone)
+    end = getattr(cert, 'not_valid_after_utc', None) or cert.not_valid_after.replace(tzinfo=zone)
+    if not start <= now < end:
+        (root.parent/'tls-not-current').touch()
+        issue = 'истёк / expired' if now >= end else 'ещё не действует / not yet valid'
+        print(f'[WARN] {domain}: сертификат из архива / archived certificate {issue}. '
+              'Восстановление заменит текущий сертификат. / Restore will replace the current certificate.', file=sys.stderr)
     roots = params.get('webroot_path', [])
     if isinstance(roots, str): roots = [roots]
     mapping = params.get('webroot_map', {})
@@ -3193,7 +3140,17 @@ cmd_restore() {
         return 1
     }
     tune_conntrack || warn 'Conntrack: shared tuning helper could not run.'
-    printf '\nRestore completed successfully.\n'
+    if [[ -f $STAGING/tls-not-current ]]; then
+        local tls
+        if [[ ${XUI_RESTORE_LANG:-en} == ru ]]; then
+            tls='HTTPS: UNVERIFIED. Данные восстановлены. Проверьте время и DNS, обновите сертификаты через Certbot и проверьте HTTPS.'
+        else
+            tls='HTTPS: UNVERIFIED. Data restored. Check the clock and DNS, renew the certificates with Certbot and verify HTTPS.'
+        fi
+        if [[ ${XUI_RESTORE_WARNING_FD:-} == 5 ]]; then printf '%s\n' "$tls" >&5; else warn "$tls"; fi
+    else
+        printf '\nRestore completed successfully.\n'
+    fi
     warn 'Recovery uses the saved domains. On a new VPS, point their DNS to this VPS separately.'
     if [[ -n "$RESTORE_DOT_WARNING" ]]; then
         if [[ ${XUI_RESTORE_WARNING_FD:-} == 5 ]]; then

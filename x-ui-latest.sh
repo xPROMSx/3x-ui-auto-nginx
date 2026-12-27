@@ -4259,9 +4259,9 @@ post_restore_security() (
     if [[ "$ufw" == y ]]; then
         /usr/bin/python3 -I "$directory/managed.py" --enable-ufw < /dev/null > "$directory/ufw.json" || ufw_code=$?
     fi
-    /usr/bin/python3 -I - "$directory" "$apt" "$ufw" "$apt_code" "$ufw_code" "${UI_INTERACTIVE:-0}" <<'PYSECURITY'
+    /usr/bin/python3 -I - "$directory" "$apt" "$ufw" "$apt_code" "$ufw_code" "${UI_INTERACTIVE:-0}" "${4:-0}" <<'PYSECURITY'
 import json, pathlib, sys
-directory, apt, ufw, apt_code, ufw_code, interactive = sys.argv[1:]
+directory, apt, ufw, apt_code, ufw_code, interactive, tls_warning = sys.argv[1:]
 results = dict(APT='NOT_REQUESTED', Fail2ban='NOT_REQUESTED', UFW='NOT_REQUESTED')
 def read(name):
     try:
@@ -4299,7 +4299,7 @@ if failed:
         'PARTIAL' if any(v in ('CONFIGURED', 'PRESERVED') for v in results.values()) else 'FAILED')
     print('Security: ' + state)
     print('Restored data retained. Check ufw status verbose, SSH access, and Security services before retrying.')
-print('Overall: ' + ('PARTIAL' if failed else 'SUCCESS'))
+print('Overall: ' + ('PARTIAL' if failed or tls_warning == '1' else 'SUCCESS'))
 sys.exit(1 if failed else 0)
 PYSECURITY
 )
@@ -4410,14 +4410,20 @@ backup_action() (
         msg_err "$(ui_text 'Restore failed. See the details above before retrying.' 'Ошибка Restore. Перед повтором проверьте сообщение выше.')"
         exit "$status"
     fi
-    printf 'Restore: SUCCESS\n'
+    local tls_warning=0
+    if [[ $restore_warning == 'HTTPS: UNVERIFIED'* ]]; then
+        tls_warning=1
+        printf 'Restore: DATA RESTORED\n'
+    else
+        printf 'Restore: SUCCESS\n'
+    fi
     ui_text '' 'Данные восстановлены.\n'
     trap 'printf "Security: STATE_UNVERIFIED\nOverall: PARTIAL\n" >&2; ui_text "Check UFW, SSH access and Security services. Restored data retained.\n" "Проверьте UFW, доступ по SSH и службы Security. Восстановленные данные сохранены.\n" >&2; exit 130' INT
     trap 'printf "Security: STATE_UNVERIFIED\nOverall: PARTIAL\n" >&2; ui_text "Check UFW, SSH access and Security services. Restored data retained.\n" "Проверьте UFW, доступ по SSH и службы Security. Восстановленные данные сохранены.\n" >&2; exit 143' TERM
-    post_restore_security "$RESTORE_SECURITY_DIR" "$apt" "$ufw" || status=$?
+    post_restore_security "$RESTORE_SECURITY_DIR" "$apt" "$ufw" "$tls_warning" || status=$?
     if (( status )); then
         msg_warn "$(ui_text 'Restore is partial: restored data retained, but Security is incomplete. Check UFW, SSH access and Security services.' 'Restore завершён частично: данные сохранены, но настройка Security не завершена. Проверьте UFW, доступ по SSH и службы Security.')"
-    else
+    elif (( ! tls_warning )); then
         ui_complete
     fi
     if [[ -n "$restore_warning" ]]; then msg_warn "$restore_warning"; fi
