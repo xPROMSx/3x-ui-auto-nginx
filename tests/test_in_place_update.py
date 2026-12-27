@@ -452,7 +452,7 @@ acquire_stack_lock() {
     flock -n 9 || return 75
     case $RACE in
         replace) cp "$JOURNAL" "$JOURNAL.new"; mv "$JOURNAL.new" "$JOURNAL" ;;
-        change) echo '{"operation":"update","phase":"switching","id":2}' > "$JOURNAL" ;;
+        change) changed=$(sed 's/"id": 1/"id": 2/' "$JOURNAL"); echo "$changed" > "$JOURNAL" ;;
         remove) rm "$JOURNAL" ;;
     esac
     return "$BUSY"
@@ -471,6 +471,16 @@ done
         self.assertNotIn('MUTATED', run.stdout + run.stderr)
         return run
 
+    def update_journal(self, phase, db=False):
+        journal = dict(operation='update', phase=phase)
+        if phase in ('switching', 'rollback', 'start_intent', 'compare_target'):
+            journal.update(db=db, files={'/config': dict(kind='file', copy='0')})
+            if db:
+                journal['before_sha'] = database.digest(self.db)
+                if phase in ('start_intent', 'compare_target'):
+                    journal['stamp'] = database.digest(self.db)
+        return journal
+
     def test_pending_update_allows_independent_views_without_lock(self):
         self.manager_fixture()
         normal = self.manager('0\n', lock=75)
@@ -483,7 +493,7 @@ done
         for phase in ('switching', 'target_retained'):
             for lock, answers in ((0, '0\n'), (75, '7\n1\n2\n0\n0\n3\n2\n0\n0\n')):
                 with self.subTest(phase=phase, lock=lock):
-                    data = json.dumps(dict(operation='update', phase=phase))
+                    data = json.dumps(self.update_journal(phase))
                     self.journal.write_text(data)
                     result = self.manager(answers, lock=lock)
                     self.assertEqual(result.returncode, 0)
@@ -521,13 +531,122 @@ done
         self.assertIn('Result: FAILED', result.stdout)
         self.assertNotIn('SUCCESS', result.stdout)
         self.assertFalse(self.journal.exists())
-        phases = ['prepared', 'draining', 'switching', 'start_intent', 'compare_target',
-                  'rollback', 'old_ready', 'verified', 'committed']
-        for phase in phases:
-            self.journal.write_text(json.dumps(dict(operation='update', phase=phase)))
+        records = [self.update_journal(phase)
+                   for phase in ('prepared', 'draining', 'old_ready', 'verified', 'committed')]
+        for phase in ('switching', 'rollback', 'start_intent', 'compare_target'):
+            for db in (True, False):
+                record = self.update_journal(phase, db)
+                record['files'].update({'/link': dict(kind='link', copy='1'), '/new': dict(kind='absent')})
+                records.append(record)
+        # v3.0.x could also reference an executable in the saved Backup.
+        archived = self.update_journal('switching', True)
+        archived['files']['/panel'] = dict(kind='file', member='files/panel', digest='a' * 64)
+        records.append(archived)
+        for record in records:
+            self.journal.write_text(json.dumps(record))
             self.assertEqual(self.manager('r\nYES\n0\n').returncode, 0)
             self.assertFalse(self.journal.exists())
-        self.assertEqual(self.calls.read_text().splitlines(), ['close-retained'] * 2 + ['recover'] * len(phases))
+        self.assertEqual(self.calls.read_text().splitlines(), ['close-retained'] * 2 + ['recover'] * len(records))
+
+    def test_manager_prevents_partial_sqlite_rollback(self):
+        self.manager_fixture()
+        # Run the shipped record/recover/rollback/publish if the manager dispatches.
+        # Redirect only the private paths and the stopped-service checks.
+        self.driver.write_text(f'''set -eu
+flock -n 9
+echo "$1" > "$CALLS"
+exec python3 -I - <<'PY'
+import os, sys
+from pathlib import Path
+sys.path.insert(0, {str(Path(update.__file__).parent)!r})
+import managed as m
+m.JOURNAL = Path(os.environ['JOURNAL'])
+m.WORK = Path(os.environ['CALLS']).parent
+m.DB = m.WORK / 'x-ui.db'
+m.service = lambda action, unit: print(action, unit, flush=True)
+m.stopped = lambda: None
+m.database.assert_no_holders = lambda path: None
+m.recover(m.record())
+PY
+''')
+        before = self.root / 'before.db'
+        before.write_bytes(self.db.read_bytes())
+        config = self.root / 'config'
+        config.write_text('old')
+        (self.root / 'before').mkdir()
+        files = update.snapshot_files([str(config)])
+        config.write_text('new')
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("INSERT INTO clients VALUES(2,'new')")
+        current = self.db.read_bytes()
+        for phase in ('switching', 'rollback'):
+            for missing in ('files', 'copy'):
+                with self.subTest(phase=phase, missing=missing):
+                    self.db.write_bytes(current)
+                    record = dict(operation='update', phase=phase, db=True, before_sha=database.digest(before))
+                    if missing == 'copy':
+                        record['files'] = {str(config): dict(kind='file')}
+                    self.journal.write_text(json.dumps(record))
+                    result = self.manager('R\nYES\n0\n')
+                    with closing(sqlite3.connect(self.db)) as db:
+                        count = db.execute('SELECT count(*) FROM clients').fetchone()[0]
+                    self.assertEqual((count, config.read_text(), 'stop x-ui' in result.stdout), (2, 'new', False))
+                    self.assertFalse(self.calls.exists())
+                    self.assertEqual(self.db.read_bytes(), current)
+                    self.assertEqual(json.loads(self.journal.read_text()), record)
+                    self.assertEqual((self.root / 'before' / files[str(config)]['copy']).read_text(), 'old')
+                    self.assertIn(missing, result.stderr)
+
+    def test_incomplete_update_keeps_wal_snapshots_and_views(self):
+        self.manager_fixture()
+        snapshot = self.root / 'before.db'
+        snapshot.write_bytes(self.db.read_bytes())
+        binary = self.root / 'panel'
+        binary.write_bytes(b'current')
+        archive = self.root / 'fixture.tar.gz'
+        archive.write_bytes(b'original')
+        db = self.stack.enter_context(closing(sqlite3.connect(self.db)))
+        db.execute('PRAGMA journal_mode=WAL')
+        db.execute("INSERT INTO clients VALUES(2,'wal-only')")
+        db.commit()
+        wal = Path(str(self.db) + '-wal')
+        self.assertGreater(wal.stat().st_size, 0)
+        paths = (self.db, wal, binary, snapshot, archive, self.journal)
+        record = self.update_journal('switching', True)
+        record['before_sha'] = database.digest(snapshot)
+        cases = [('db', dict(db=value)) for value in (None, 1, 'false')]
+        cases += [('files', dict(files=value)) for value in ({}, [], {'/file': None})]
+        cases.append(('files', dict(db=False, files=None, before_sha=None)))
+        for field, entry in (
+            ('kind', {}), ('kind', dict(kind='other')), ('copy', dict(kind='link')),
+            ('copy', dict(kind='file', copy='')), ('member', dict(kind='file', member='', digest='a'*64)),
+            ('member', dict(kind='file', digest='a'*64)),
+            ('digest', dict(kind='file', member='files/panel')),
+            ('digest', dict(kind='file', member='files/panel', digest='A'*64)),
+        ):
+            cases.append((field, dict(files={**record['files'], '/panel': entry})))
+        for field, phases in (('before_sha', ('rollback',)), ('stamp', ('start_intent', 'compare_target'))):
+            for phase in phases:
+                for value in (None, 'a'*63, 'g'*64, 42):
+                    cases.append((field, dict(phase=phase, **{field: value})))
+        for field, changes in cases:
+            with self.subTest(field=field, changes=changes):
+                data = {k:v for k, v in {**record, **changes}.items() if v is not None}
+                self.journal.write_text(json.dumps(data))
+                saved = [database.digest(p) for p in paths]
+                result = self.manager('R\nYES\n7\n1\n2\n0\n0\n3\n2\n0\n0\n', result=43)
+                self.assertFalse(self.calls.exists())
+                self.assertEqual(result.returncode, 0)
+                self.assertNotIn('[R]', result.stdout)
+                self.assertNotIn('Type YES', result.stdout)
+                self.assertIn(field, result.stderr)
+                for item in ('/premium/#demo', 'TRANSFER CLIENTS', archive.name):
+                    self.assertIn(item, result.stdout)
+                blocked = self.manager('', 'backup_action', 'backup')
+                self.assertNotEqual(blocked.returncode, 0)
+                self.assertIn(str(self.journal), blocked.stderr)
+                self.assertIn(field, blocked.stderr)
+                self.assertEqual([database.digest(p) for p in paths], saved)
 
     def test_invalid_update_never_dispatches_rollback_or_domains(self):
         self.manager_fixture()
@@ -547,7 +666,7 @@ done
         self.manager_fixture()
         for race in ('change', 'replace', 'remove'):
             with self.subTest(race=race):
-                self.journal.write_text('{"operation":"update","phase":"switching","id":1}')
+                self.journal.write_text(json.dumps(dict(self.update_journal('switching'), id=1)))
                 result = self.manager('R\nYES\n0\n', race=race)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('changed', result.stderr)
@@ -556,7 +675,7 @@ done
 
     def test_update_blocks_conflicting_actions_without_dispatch(self):
         self.manager_fixture()
-        data = '{"operation":"update","phase":"switching"}'
+        data = json.dumps(self.update_journal('switching'))
         for action in (['entrypoint', '-install', 'y'], ['entrypoint', '--enable-agh-updates'],
                        ['change_domains_action'], ['backup_action', 'backup'], ['backup_action', 'backup', 'vpm'],
                        ['backup_action', 'restore'], ['restore_clients_action'], ['cascade_action', '1'],

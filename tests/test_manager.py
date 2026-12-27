@@ -158,6 +158,44 @@ prepare_backup_helper() { :; }
                         self.assertEqual('⣤⣀⣀' in plain, cols >= 80)
                         self.assertRegex(plain, r'https://xpromsx.github.io/3x-ui-auto-nginx/(en/)?premium/#demo')
 
+    def test_recovery_menu_fits_pty(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            journal = root/'change-domains/journal.json'
+            journal.parent.mkdir()
+            script = root/'menu.sh'
+            library = root/'library.sh'
+            library.write_text((ROOT/'x-ui-latest.sh').read_text().replace('/var/lib/3x-ui-auto-nginx', directory))
+            script.write_text(f'source "{library}"; UI_LANG=$LANGUAGE; manager_home "$(pending_operation)"\n')
+            valid = dict(operation='update', phase='switching', db=False, files={'/file': dict(kind='file', copy='0')})
+            for state, data in (
+                ('recover', json.dumps(valid)),
+                ('retained', '{"operation":"update","phase":"target_retained"}'),
+                ('unknown', '{"operation":"update","phase":"future"}'),
+                ('invalid', '{'),
+                ('incomplete', json.dumps(dict(valid, files={'/file': dict(kind='file')}))),
+            ):
+                journal.write_text(data)
+                for lang, prompt in (('ru', 'Выберите пункт: '), ('en', 'Select an option: ')):
+                    for rows, cols in ((24, 40), (24, 80), (30, 120)):
+                        with self.subTest(state=state, lang=lang, cols=cols):
+                            code, text = tty_run(script, b'', env={'LANGUAGE': lang}, size=(rows, cols))
+                            self.assertEqual(code, 0)
+                            lines = text.splitlines()
+                            self.assertLessEqual(sum(max(1, (len(line)+cols-1)//cols) for line in lines), rows)
+                            self.assertTrue(all(len(line) <= cols for line in lines))
+                            self.assertTrue(text.endswith(prompt))
+                            self.assertEqual(re.findall(r'\[([0-7])\]', text), list('12345670'))
+                            recoverable = state in ('recover', 'retained')
+                            self.assertEqual('[R]' in text, recoverable)
+                            if not recoverable:
+                                self.assertIn('journal.json', text)
+                                self.assertIn('Сохраните журнал и снимки' if lang == 'ru' else
+                                              'Keep the journal and snapshots', text)
+                                self.assertIn('за помощью' if lang == 'ru' else 'support', text)
+                            if state == 'incomplete':
+                                self.assertIn('copy', text)
+
     def test_vpm_only_after_successful_interactive_install(self):
         # Exercise the actual post-install branch without running installation.
         source = (ROOT/'x-ui-latest.sh').read_text()

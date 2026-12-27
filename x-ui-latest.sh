@@ -4449,7 +4449,18 @@ pending_operation() {
         return
     fi
     python3 -I - "$base/change-domains/journal.json" <<'PY' || echo invalid
-import hashlib, json, os, sys
+import hashlib, json, os, re, sys
+
+def invalid(field):
+    print("invalid:" + field)
+    sys.exit()
+
+def valid_sha256(value):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value)
+
+def nonempty(value):
+    return isinstance(value, str) and value.strip()
+
 try:
     with open(sys.argv[1], "rb") as f:
         stamp = os.fstat(f.fileno())
@@ -4461,12 +4472,36 @@ if not isinstance(journal, dict):
     sys.exit(1)
 phase = journal.get("phase")
 if journal.get("operation") == "update":
+    action = "recover"
     if phase == "target_retained":
         action = "close-retained"
-    elif phase in ("prepared", "draining", "switching", "start_intent", "compare_target",
-                   "rollback", "old_ready", "verified", "committed"):
-        action = "recover"
-    else:
+    elif phase in ("switching", "rollback", "start_intent", "compare_target"):
+        # Historical rollback publishes before.db before reading the file records.
+        if not isinstance(journal.get("db"), bool):
+            invalid("db")
+        files = journal.get("files")
+        if not isinstance(files, dict) or not files:
+            invalid("files")
+        for name, entry in files.items():
+            if not name or not isinstance(entry, dict):
+                invalid("files")
+            kind = entry.get("kind")
+            if kind not in ("file", "link", "absent"):
+                invalid("files.kind")
+            if "member" in entry or "digest" in entry:
+                # v3.0.x could reuse a binary from the retained Backup.
+                if kind != "file" or not nonempty(entry.get("member")):
+                    invalid("files.member")
+                if not valid_sha256(entry.get("digest")):
+                    invalid("files.digest")
+            elif kind != "absent" and not nonempty(entry.get("copy")):
+                invalid("files.copy")
+        if journal["db"]:
+            if not valid_sha256(journal.get("before_sha")):
+                invalid("before_sha")
+            if phase in ("start_intent", "compare_target") and not valid_sha256(journal.get("stamp")):
+                invalid("stamp")
+    elif phase not in ("prepared", "draining", "old_ready", "verified", "committed"):
         print("unknown")
         sys.exit()
     print(action, stamp.st_dev, stamp.st_ino, stamp.st_ctime_ns, hashlib.sha256(data).hexdigest(), sep=":")
@@ -4478,17 +4513,21 @@ PY
 }
 
 recovery_advice() {
-    ui_text 'Keep the journal and snapshots. Contact support before making changes.\n' 'Сохраните журнал и снимки. Перед изменениями обратитесь за помощью.\n' >&2
+    local join=' '
+    if (( ${1:-78} < 70 )); then join=$'\n'; fi
+    ui_text 'Keep the journal and snapshots.%sContact support before making changes.\n' 'Сохраните журнал и снимки.%sПеред изменениями обратитесь за помощью.\n' "$join" >&2
 }
 
 recovery_problem() {
     local journal=/var/lib/3x-ui-auto-nginx/change-domains/journal.json
+    if [[ -n ${2:-} ]]; then journal=journal.json; fi
     case $1 in
-        unknown) msg_err "$(ui_text 'Unknown or missing Update phase in %s.' 'Неизвестная или отсутствующая фаза Update в %s.' "$journal")" >&2 ;;
-        invalid) msg_err "$(ui_text 'Cannot read recovery journal %s.' 'Не удалось прочитать журнал восстановления %s.' "$journal")" >&2 ;;
+        unknown) msg_err "$(ui_text '%s — unknown Update phase' '%s — неизвестная фаза Update' "$journal")" >&2 ;;
+        invalid) msg_err "$(ui_text 'Cannot read %s.' 'Ошибка чтения %s.' "$journal")" >&2 ;;
+        invalid:*) msg_err "$(ui_text '%s — invalid %s' '%s — ошибка в %s' "$journal" "${1#*:}")" >&2 ;;
         *) msg_err "$(ui_text 'Finish Update recovery with [R] in the manager first.' 'Сначала завершите восстановление Update через [R] в менеджере.')" >&2; return ;;
     esac
-    recovery_advice
+    recovery_advice "${2:-}"
 }
 
 recover_saved_update() (
@@ -5456,10 +5495,10 @@ manager_home() {
     ui_text '  [5] Cascade\n  [6] My server details\n\n' '  [5] Каскад\n  [6] Данные моего сервера\n\n'
     ui_wrap '1;38;5;172' '  [7] VPS PREMIUM MANAGER' "$width"
     vpm_pitch '      '
-    printf '\n'
     case ${1:-none} in
-        recover:*|close-retained:*) ui_text '  [R] Recover interrupted Update\n' '  [R] Восстановление после Update\n' ;;
-        unknown|invalid) recovery_problem "$1" ;;
+        recover:*|close-retained:*) ui_text '\n  [R] Recover interrupted Update\n' '\n  [R] Восстановление после Update\n' ;;
+        unknown|invalid|invalid:*) recovery_problem "$1" "$width" ;;
+        *) printf '\n' ;;
     esac
     ui_back "$(ui_text '  [0] Exit' '  [0] Выход')"
     if (( width >= 60 )); then ui_rule; fi
