@@ -33,7 +33,8 @@ RESUME_CERTBOT_TIMER=0
 RESUME_AGH=0 ADGUARD_HOME=false AGH_ARCH=
 RESTORE_RECOVERY=0 BACKUP_TRACKING=0 ROLLBACK_DIR=
 RESTORE_SERVICES=(x-ui mtr-backend AdGuardHome nginx certbot.timer)
-RESTORE_PATHS=("${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]}"
+# Diagnostics is one rollback tree. Its three archive members are not separate rollback steps.
+RESTORE_PATHS=("${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]:0:2}" "$SYSCTL_FILE"
                /etc/systemd/system/AdGuardHome.service /var/www/acme/.well-known/acme-challenge /var/www/diagnostics)
 declare -A OLD_ACTIVE=() OLD_ENABLED=()
 declare -A RESTORED_ACTIVE=() RESTORED_ENABLED=()
@@ -165,6 +166,8 @@ pause_certbot_timer() {
     if (( RESUME_CERTBOT_TIMER )); then
         if (( BACKUP_TRACKING )); then write_restore_phase backup || die 'Cannot save certbot.timer state.'; fi
         systemctl stop certbot.timer || die 'Cannot pause certbot.timer.'
+        timer_state=$(systemctl is-active certbot.timer) || :
+        [[ $timer_state == inactive || $timer_state == failed ]] || die 'Cannot confirm certbot.timer stopped.'
     fi
     service_state=$(systemctl is-active certbot.service) || :
     case "$service_state" in
@@ -843,7 +846,7 @@ cmd_backup() {
         active)
             RESUME_XUI=1
             write_restore_phase backup || die 'Cannot save x-ui state.'
-            systemctl stop x-ui || die 'Cannot stop x-ui for a consistent snapshot.'
+            stop_snapshot_service x-ui "$initial_state" || die 'Cannot stop x-ui for a consistent snapshot.'
             ;;
         inactive|failed) ;;
         *) die 'x-ui is in a transitional or unknown state; retry when it is active or inactive.' ;;
@@ -866,11 +869,10 @@ cmd_backup() {
             active)
                 RESUME_AGH=1
                 write_restore_phase backup || die 'Cannot save AdGuard Home state.'
-                systemctl stop AdGuardHome || die 'Cannot stop AdGuard Home for snapshot.' ;;
+                stop_snapshot_service AdGuardHome "$initial_state" || die 'Cannot stop AdGuard Home for snapshot.' ;;
             inactive|failed) ;;
             *) die 'AdGuard Home service state is transitional or unknown.' ;;
         esac
-        systemctl is-active --quiet AdGuardHome && die 'AdGuard Home is still running; snapshot refused.'
     fi
     stage 'Collecting managed configuration and web content'
     for path in "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]}"; do collect_path "$path"; done
@@ -2666,7 +2668,9 @@ restore_db_unchanged() {
         incoming=$(cat "$ROLLBACK_DIR/files/incoming.sha256") || return 1
     [[ $live == "$incoming" || $live == "$original" ]] && return 0
     # A database failing the mandatory check in this invocation cannot run.
-    if (( RESTORE_RECOVERY )) && [[ -f $DB && ! -e $DB-wal && $(stat -c %s "$DB") -lt 100 ]]; then
+    local bytes
+    if (( RESTORE_RECOVERY )) && [[ -f $DB && ! -e $DB-wal ]] &&
+       bytes=$(stat -c %s "$DB") && (( bytes < 100 )); then
         # Less than an SQLite header. Never infer corruption from a lock or I/O failure.
         if [[ ! -d $ROLLBACK_DIR/damaged ]]; then
             mkdir "$ROLLBACK_DIR/damaged" && cp -a --parents /etc/x-ui /usr/local/x-ui "$ROLLBACK_DIR/damaged/" &&
@@ -2728,9 +2732,9 @@ verify_restored_path() {
     fi
 }
 
-stop_restore_service() {
-    local service=$1 state
-    state=$(systemctl is-active "$service") || :
+stop_snapshot_service() {
+    local service=$1 state=${2:-}
+    if [[ -z $state ]]; then state=$(systemctl is-active "$service") || :; fi
     case "$state" in
         inactive|failed) return 0 ;;
         active) systemctl stop "$service" || return 1
@@ -2741,8 +2745,8 @@ stop_restore_service() {
 }
 
 recover_restore_target() {
-    local phase=$1 service path state enabled failed=0
-    if [[ $phase != services ]]; then
+    local phase=$1 service path parent state enabled failed=0
+    if [[ $phase != services || -f $ROLLBACK_DIR/ready ]]; then
         verify_restore_snapshot || return 1
     fi
     if [[ $phase == replacing || $phase == rolling-back ]]; then
@@ -2752,7 +2756,7 @@ recover_restore_target() {
         (pause_certbot_timer) || return 1
         for service in "${RESTORE_SERVICES[@]}"; do
             [[ "$service" != certbot.timer ]] || continue
-            stop_restore_service "$service" || { warn "Cannot stop $service for Restore rollback."; return 1; }
+            stop_snapshot_service "$service" || { warn "Cannot stop $service for Restore rollback."; return 1; }
         done
         if (( ! returned )); then restore_db_unchanged || return 1; fi
         write_restore_phase rolling-back "$returned" || { warn 'Cannot save the rollback phase.'; return 1; }
@@ -2770,7 +2774,6 @@ recover_restore_target() {
             verify_restored_path "$path" || { warn "Cannot verify restored files at $path"; failed=1; }
             (( ! failed )) || return 1
             returned=$((returned + 1))
-            local parent
             parent=$(dirname "$path") || return 1
             while [[ ! -d "$parent" ]]; do parent=$(dirname "$parent") || return 1; done
             sync -f "$parent" || return 1
@@ -2906,15 +2909,15 @@ finish_pending_restore() {
                 failed=1
             fi
         done
-        (( ! failed )) && retire_restore_journal "$pending"
-        return
+        (( ! failed )) && retire_restore_journal "$pending" || return 1
+        return 0
     fi
     if [[ "$restore_phase" == committed ]]; then
         local previous="$BACKUP_STORE/.previous-${ROLLBACK_DIR##*/.rollback-}"
         (if [[ -e "$previous" || -L "$previous" ]]; then ROLLBACK_DIR=$previous; fi
          verify_restore_snapshot) || return 1
-        finish_committed_restore "$pending"
-        return
+        finish_committed_restore "$pending" || return 1
+        return 0
     fi
     recover_restore_target "$restore_phase" || {
         warn "Restore rollback data retained at $ROLLBACK_DIR"
@@ -3099,7 +3102,7 @@ cmd_restore() {
     pause_certbot_timer
     # Quiesce only after incoming staged state passes all static/native checks.
     for service in nginx x-ui mtr-backend AdGuardHome; do
-        stop_restore_service "$service" || die "Cannot stop $service before rollback snapshot."
+        stop_snapshot_service "$service" || die "Cannot stop $service before rollback snapshot."
     done
     snapshot_restore_target
     write_restore_phase replacing 0 || die 'Cannot arm rollback before replacing managed state.'

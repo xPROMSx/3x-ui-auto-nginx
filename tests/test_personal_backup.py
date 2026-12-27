@@ -1683,7 +1683,7 @@ ln() { sandbox_io ln "$@"; }
 
     def test_retry_after_service_failure_preserves_late_writes(self):
         for mode, failure in (('delete', 'certbot.timer'), ('wal', 'nginx'), ('wal', 'mtr-backend'),
-                              ('wal', 'kill'), ('delete', 'check'), ('delete', 'retire')):
+                              ('wal', 'kill'), ('delete', 'check'), ('delete', 'retire'), ('wal', 'sync')):
             with self.subTest(mode=mode, failure=failure):
                 f = PersonalBackup('runTest')
                 f.setUp()
@@ -1696,6 +1696,10 @@ systemctl() {
     if [[ $1 == start && $2 == "$FAIL" ]]; then return 1; fi
     command systemctl "$@" || return $?
     if [[ $1 == start && $2 == x-ui && $FAIL == kill ]]; then kill -KILL "$$" "$BASHPID"; fi
+}
+sync() {
+    if [[ $FAIL == sync && $# == 0 ]] && systemctl is-active --quiet x-ui; then return 1; fi
+    command sync "$@"
 }
 rm() {
     if [[ ${!#} == */.restore-pending && $FAIL == retire ]]; then return 1; fi
@@ -1774,6 +1778,23 @@ systemctl() {
         self.assertIn(['systemctl', 'stop', 'x-ui'], calls)
         self.assertLess(calls.index(['systemctl', 'stop', 'x-ui']),
                         next(i for i,c in enumerate(calls) if c[0]=='cp' and '.rollback-' in c[-1]))
+
+    def test_backup_signals_resume_only_active_units(self):
+        source=self.script.read_text()
+        for interrupt in ('INT','TERM'):
+            with self.subTest(interrupt=interrupt):
+                self.script.write_text(source+"""
+systemctl() {
+    command systemctl "$@" || return $?
+    if [[ $* == 'stop x-ui' ]]; then kill "-$INTERRUPT" "$BASHPID"; fi
+}
+""")
+                result=self.run_tool('backup',INTERRUPT=interrupt)
+                self.assertEqual(result.returncode,128+getattr(signal,'SIG'+interrupt),result.stderr)
+                for unit in ('x-ui','certbot.timer'):
+                    self.assertEqual(json.loads((self.root/'services.json').read_text())[unit], 'active')
+                self.assertFalse(self.path('/var/backups/x-ui/.restore-pending').exists())
+                self.assertFalse(list(self.path('/var/backups/x-ui').glob('*.tar.gz')))
 
     def test_backup_sigkill_recovers_only_paused_services(self):
         for service in ('certbot.timer', 'x-ui', 'AdGuardHome'):

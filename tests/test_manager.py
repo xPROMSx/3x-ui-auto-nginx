@@ -1573,12 +1573,15 @@ manager_menu
         manager.write_text(source.replace(str(f.root)+'/proc/', '/proc/').replace(
             '/run/3x-ui-auto-nginx', str(f.root/'run/3x-ui-auto-nginx')).replace(' /usr ', ' '+str(f.root/'usr')+' '))
         helper = '/usr/local/bin/x-ui-backup'
+        revision=(ROOT/'tests/fresh/legacy-update-ref').read_text().strip()
+        legacy=subprocess.check_output(['git','-c','safe.directory='+str(ROOT),'show',
+                                       revision+':assets/backup/x-ui-backup.sh'],cwd=ROOT,text=True)
         for available in ('yes', 'no'):
-            for kind in ('old', 'corrupt', 'current'):
+            for kind in ('old', 'legacy', 'corrupt', 'current'):
                 with self.subTest(available=available, kind=kind):
                     script = f.script.read_text()
-                    if kind == 'old':
-                        script = script.replace('restore-recovery:2', 'restore-recovery:1')
+                    if kind in ('old','legacy'):
+                        script = legacy if kind=='legacy' else script.replace('restore-recovery:2', 'restore-recovery:1')
                         script += '\nif [[ $1 == recover-restore ]]; then touch "$FIXTURE_ROOT/unsafe"; exit 1; fi\n'
                         script = script.replace('if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi',
                                                 'if [[ $1 != recover-restore ]]; then main "$@"; fi')

@@ -557,6 +557,24 @@ class AuditRecovery(unittest.TestCase):
             kept,=archive.parent.glob('.previous-*')
             self.assertTrue((kept/f.member('/etc/letsencrypt/live/example.com/fullchain.pem')).read_bytes()==original)
 
+        from test_personal_backup import INSTALLER, relocated
+        manager=f.root/'manager.sh'
+        manager.write_text(relocated(INSTALLER,f.root).replace('/usr/local/bin/x-ui-backup','/usr/local/bin/private-backup'))
+        f.write('/usr/local/bin/private-backup', f.script.read_text(), 0o755)
+        script='''
+source "$1"
+acquire_stack_lock() { :; }
+recover_domain_operation() { :; }
+prepare_backup_helper() { :; }
+UI_LANG=ru UI_INTERACTIVE=1 backup_action restore
+'''
+        result=subprocess.run(['bash','-c',script,'fixture',manager],env=f.env,input=f'{archive}\nn\nn\nYES\n',
+                              capture_output=True,text=True,timeout=90)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('Overall: PARTIAL',result.stdout)
+        self.assertIn('HTTPS: UNVERIFIED',result.stdout+result.stderr)
+        self.assertNotIn('Restore: SUCCESS',result.stdout)
+
     def test_json_user_choices_survive_backup_restore(self):
         from test_personal_backup import PersonalBackup
         # One case per distinct outcome of the URI repair: only enable=='true' with the
