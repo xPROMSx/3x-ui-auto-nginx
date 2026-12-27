@@ -1556,6 +1556,44 @@ manager_menu
         lock=function('acquire_stack_lock').replace('/run/3x-ui-auto-nginx',str(self.f.root)+'/run/3x-ui-auto-nginx')
         return lock+'\n'+tail
 
+    def test_pending_restore_never_calls_old_recovery_protocol(self):
+        from test_personal_backup import relocated
+        f = self.f
+        store = f.path('/var/backups/x-ui')
+        store.mkdir(parents=True, mode=0o700)
+        pending = store/'.restore-pending'
+        pending.write_text('invalid\n')
+        pending.chmod(0o600)
+        manager = f.root/'menu.sh'
+        source = relocated((ROOT/'x-ui-latest.sh').read_text(), f.root)
+        manager.write_text(source.replace(str(f.root)+'/proc/', '/proc/').replace(
+            '/run/3x-ui-auto-nginx', str(f.root/'run/3x-ui-auto-nginx')).replace(' /usr ', ' '+str(f.root/'usr')+' '))
+        helper = '/usr/local/bin/x-ui-backup'
+        for available in ('yes', 'no'):
+            for kind in ('old', 'corrupt', 'current'):
+                with self.subTest(available=available, kind=kind):
+                    script = f.script.read_text()
+                    if kind == 'old':
+                        script = script.replace('restore-recovery:2', 'restore-recovery:1')
+                        script += '\nif [[ $1 == recover-restore ]]; then touch "$FIXTURE_ROOT/unsafe"; exit 1; fi\n'
+                        script = script.replace('if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi',
+                                                'if [[ $1 != recover-restore ]]; then main "$@"; fi')
+                    elif kind == 'corrupt':
+                        script = 'if then'
+                    f.write(helper, script, 0o755)
+                    result = subprocess.run(['bash', '-c', """
+source "$1"
+pin_project_source() { GITHUB_RAW=https://fixture.invalid; [[ $AVAILABLE == yes ]]; }
+curl() { command cp "$SAFE" "${@: -1}"; }
+acquire_stack_lock
+""", 'fixture', str(manager)],
+                        env={**f.env, 'SAFE': str(f.script), 'AVAILABLE': available}, capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse((f.root/'unsafe').exists())
+                    self.assertIn('Invalid or unreadable Restore journal' if kind == 'current' or available == 'yes'
+                                  else 'helper unavailable', result.stderr)
+                    self.assertTrue(pending.exists())
+
     def test_pending_restore_blocks_all_locked_manager_changes(self):
         store = self.f.path('/var/backups/x-ui')
         store.mkdir(mode=0o700, parents=True)

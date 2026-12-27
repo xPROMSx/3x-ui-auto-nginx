@@ -1481,7 +1481,7 @@ ln() { sandbox_io ln "$@"; }
                 if fault == 'after':
                     self.assertEqual(path.read_text(), sandbox)
                     source = f.script.read_text()
-                    anchor = '        local files_failed=$failed'
+                    anchor = '        sync && write_restore_phase effects 0'
                     self.assertEqual(source.count(anchor), 1)
                     f.script.write_text(source.replace(anchor, '        kill -KILL "$$" "$BASHPID"\n'+anchor))
                     self.assertEqual(f.run_tool('backup').returncode, -signal.SIGKILL)
@@ -1599,7 +1599,7 @@ ln() { sandbox_io ln "$@"; }
                 source = f.script.read_text()
                 anchors = {
                     'snapshot-incomplete': '    mkdir "$ROLLBACK_DIR/files" || die',
-                    'snapshot-ready': '    write_restore_phase replacing || die',
+                    'snapshot-ready': '    write_restore_phase replacing 0 || die',
                     'replacing': '        mkdir -p "$(dirname "$path")"\n        if [[ -e "$source" ]]; then',
                     'committed': '    finish_committed_restore "$BACKUP_STORE/.restore-pending" || {',
                 }
@@ -1609,7 +1609,7 @@ ln() { sandbox_io ln "$@"; }
                 interrupted = f.run_tool('restore', archive)
                 self.assertEqual(interrupted.returncode, -signal.SIGKILL, interrupted.stderr + interrupted.stdout)
                 self.assertEqual(pending.stat().st_mode & 0o777, 0o600)
-                saved_phase, rollback = pending.read_text().splitlines()[0].split()
+                saved_phase, rollback, *_ = pending.read_text().splitlines()[0].split()
                 self.assertEqual(saved_phase, 'services' if phase.startswith('snapshot-') else
                                  'committed' if phase == 'committed' else 'replacing')
                 snapshot = store / rollback
@@ -1646,6 +1646,165 @@ ln() { sandbox_io ln "$@"; }
                     self.assertEqual(actual_states, old_states)
                     self.assertEqual(actual_enabled, old_enabled)
                     self.assertNotIn(['systemctl', 'start', 'x-ui'], f.commands())
+
+    def interrupt_restore(self, archive, anchor):
+        source = self.script.read_text()
+        self.assertEqual(source.count(anchor), 1)
+        self.script.write_text(source.replace(anchor, '    kill -KILL "$BASHPID"\n' + anchor))
+        try:
+            result = self.run_tool('restore', archive, SCOPED_EFFECTS='1')
+            self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
+        finally:
+            self.script.write_text(source)
+        return archive.parent / '.restore-pending'
+
+    def test_failed_effect_retries_preserve_foreign_changes(self):
+        archive = self.backup()
+        pending = self.interrupt_restore(archive, "    stage 'Restoring saved service states'")
+        result = self.run_tool('recover-restore', FAIL_SYSCTL_RECOVERY='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('sysctl', result.stderr)
+        self.assertTrue(pending.exists())
+        hook = '/etc/letsencrypt/renewal-hooks/deploy/third-party'
+        self.write(hook, 'keep')
+        self.write('/etc/ufw/user.rules', 'administrator')
+        result = self.run_tool('recover-restore')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.path('/etc/ufw/user.rules').read_text(), 'administrator')
+        self.assertEqual(self.path(hook).read_text(), 'keep')
+
+    def test_ufw_changed_before_rollback_is_not_overwritten(self):
+        archive = self.backup()
+        self.interrupt_restore(archive, "    stage 'Restoring saved service states'")
+        self.write('/etc/ufw/user.rules', 'administrator')
+        result = self.run_tool('recover-restore')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('user.rules', result.stderr)
+        self.assertEqual(self.path('/etc/ufw/user.rules').read_text(), 'administrator')
+
+    def test_retry_after_service_failure_preserves_late_writes(self):
+        for mode, failure in (('delete', 'certbot.timer'), ('wal', 'nginx'), ('wal', 'mtr-backend'),
+                              ('wal', 'kill'), ('delete', 'check'), ('delete', 'retire')):
+            with self.subTest(mode=mode, failure=failure):
+                f = PersonalBackup('runTest')
+                f.setUp()
+                self.addCleanup(f.doCleanups)
+                archive = f.backup()
+                pending = f.interrupt_restore(archive, "    stage 'Restoring saved service states'")
+                source = f.script.read_text()
+                f.script.write_text(source + """
+systemctl() {
+    if [[ $1 == start && $2 == "$FAIL" ]]; then return 1; fi
+    command systemctl "$@" || return $?
+    if [[ $1 == start && $2 == x-ui && $FAIL == kill ]]; then kill -KILL "$$" "$BASHPID"; fi
+}
+rm() {
+    if [[ ${!#} == */.restore-pending && $FAIL == retire ]]; then return 1; fi
+    command rm "$@"
+}
+""")
+                result = f.run_tool('backup', FAIL=failure, FAIL_HEALTH_SERVICE='nginx' if failure == 'check' else '')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(pending.exists(), result.stderr)
+                f.script.write_text(source)
+                for path in ('/etc/letsencrypt/renewal-hooks/deploy/independent',
+                             '/etc/ufw/user.rules', '/etc/nginx/late.conf', '/crontab'):
+                    f.write(path, 'independent')
+                db = sqlite3.connect(f.path('/etc/x-ui/x-ui.db'))
+                try:
+                    db.execute('pragma journal_mode=' + mode)
+                    db.execute("UPDATE clients SET uuid='edited'")
+                    db.execute("INSERT INTO clients VALUES ('added')")
+                    if mode == 'wal':
+                        db.execute("DELETE FROM clients WHERE uuid='edited'")
+                    db.commit()
+                    result = f.run_tool('recover-restore')
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                finally:
+                    db.close()
+                with sqlite3.connect(f.path('/etc/x-ui/x-ui.db')) as check:
+                    self.assertEqual(check.execute("SELECT count(*) FROM clients WHERE uuid IN ('added','edited')").fetchone()[0],
+                                     1 if mode == 'wal' else 2)
+                for path in ('/etc/letsencrypt/renewal-hooks/deploy/independent',
+                             '/etc/ufw/user.rules', '/etc/nginx/late.conf', '/crontab'):
+                    self.assertEqual(f.path(path).read_text(), 'independent')
+                self.assertFalse(pending.exists())
+
+    def test_interrupted_incoming_or_legacy_restore_retains_both_pairs(self):
+        for legacy in ('', 'replacing', 'rolling-back'):
+            with self.subTest(legacy=legacy):
+                f = PersonalBackup('runTest')
+                f.setUp()
+                self.addCleanup(f.doCleanups)
+                archive = f.backup()
+                f.write('/etc/x-ui/before', 'original')
+                pending = f.interrupt_restore(archive, '    check_health\n')
+                snapshot, = archive.parent.glob('.rollback-*')
+                if legacy:
+                    lines = pending.read_text().splitlines()
+                    lines[0] = legacy + ' ' + snapshot.name
+                    pending.write_text('\n'.join(lines) + '\n')
+                database = f.path('/etc/x-ui/x-ui.db')
+                db = sqlite3.connect(database)
+                try:
+                    db.execute('pragma journal_mode=wal')
+                    db.execute("INSERT INTO clients VALUES ('later')")
+                    db.commit()
+                    result = f.run_tool('recover-restore')
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('WAL', result.stderr)
+                    self.assertTrue(Path(str(database)+'-wal').exists())
+                    self.assertTrue(pending.exists())
+                    self.assertTrue((snapshot / f.member('/etc/x-ui/before')).exists())
+                    self.assertFalse(f.path('/etc/x-ui/before').exists())
+                finally:
+                    db.close()
+
+    def test_restore_stops_active_panel_even_when_cat_fails(self):
+        archive = self.backup()
+        (self.root/'commands').write_text('')
+        self.script.write_text(self.script.read_text()+"""
+systemctl() {
+    if [[ $1 == cat && $2 == x-ui ]]; then return 1; fi
+    command systemctl "$@"
+}
+""")
+        result = self.run_tool('restore', archive)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.commands()
+        self.assertIn(['systemctl', 'stop', 'x-ui'], calls)
+        self.assertLess(calls.index(['systemctl', 'stop', 'x-ui']),
+                        next(i for i,c in enumerate(calls) if c[0]=='cp' and '.rollback-' in c[-1]))
+
+    def test_backup_sigkill_recovers_only_paused_services(self):
+        for service in ('certbot.timer', 'x-ui', 'AdGuardHome'):
+            with self.subTest(service=service):
+                f = PersonalBackup('runTest')
+                f.setUp()
+                self.addCleanup(f.doCleanups)
+                states = f.root / 'services.json'
+                states.write_text(json.dumps({**json.loads(states.read_text()), 'AdGuardHome': 'active'}))
+                f.script.write_text(f.script.read_text()+"""
+load_adguard_backup_state() { ADGUARD_HOME=true; }
+systemctl() {
+    command systemctl "$@" || return $?
+    if [[ $1 == stop && $2 == "${KILL_STOP:-}" ]]; then kill -KILL "$BASHPID"; fi
+}
+""")
+                result = f.run_tool('backup', KILL_STOP=service)
+                self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
+                self.assertEqual(json.loads(states.read_text())[service], 'inactive')
+                if service == 'AdGuardHome':
+                    states.write_text(json.dumps({**json.loads(states.read_text()), 'x-ui': 'inactive'}))
+                result = f.run_tool('backup', FAIL_TIMER_OPERATION='start')
+                self.assertNotEqual(result.returncode, 0)
+                result = f.run_tool('backup')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Run the requested command again', result.stderr)
+                self.assertEqual(json.loads(states.read_text())[service], 'active')
+                if service == 'AdGuardHome':
+                    self.assertEqual(json.loads(states.read_text())['x-ui'], 'inactive')
+                self.assertFalse(list(f.path('/var/backups/x-ui').glob('*.tar.gz')))
 
     def test_interrupted_restore_retains_unverified_recovery_materials(self):
         archive = self.backup()
@@ -1687,7 +1846,7 @@ ln() { sandbox_io ln "$@"; }
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn('Cannot verify certbot.timer is active', failed.stderr)
         self.assertIn('Changes are blocked', failed.stderr)
-        self.assertTrue(pending.read_text().startswith('rolling-back '))
+        self.assertTrue(pending.read_text().startswith('services '))
         self.assertTrue(ready.is_file())
         self.assertTrue(previous_file.is_file())
         for args in (('list',), ('inspect', archive)):
@@ -2844,7 +3003,8 @@ ln() { sandbox_io ln "$@"; }
                 result=self.run_tool('backup',**failure)
                 self.assertNotEqual(result.returncode,0)
                 self.assertNotIn('Backup completed successfully.',result.stdout)
-                self.assertIn(['systemctl','start','certbot.timer'],self.commands())
+                self.assertEqual(['systemctl','start','certbot.timer'] in self.commands(),
+                                 failure.get('FAIL_TIMER_OPERATION') != 'stop')
                 if failure.get('FAIL_TIMER_OPERATION')!='start':
                     self.assertEqual(json.loads((self.root/'services.json').read_text())['certbot.timer'],'active')
                 else:self.assertIn('Cannot restore certbot.timer',result.stderr)

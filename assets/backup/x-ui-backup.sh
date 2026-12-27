@@ -31,7 +31,7 @@ STAGING= OUTPUT= STAGE=preflight
 BACKUP_FINISHED=0 RESUME_XUI=0 APT_UPDATED=0
 RESUME_CERTBOT_TIMER=0
 RESUME_AGH=0 ADGUARD_HOME=false AGH_ARCH=
-RESTORE_RECOVERY=0 ROLLBACK_DIR=
+RESTORE_RECOVERY=0 BACKUP_TRACKING=0 ROLLBACK_DIR=
 RESTORE_SERVICES=(x-ui mtr-backend AdGuardHome nginx certbot.timer)
 RESTORE_PATHS=("${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]}"
                /etc/systemd/system/AdGuardHome.service /var/www/acme/.well-known/acme-challenge /var/www/diagnostics)
@@ -103,18 +103,9 @@ cleanup() {
         fi
         warn "$label: $ROLLBACK_DIR"
     fi
-    if (( RESUME_XUI )); then
-        if systemctl start x-ui && systemctl is-active --quiet x-ui; then
-            ok 'x-ui returned to its original active state after failure'
-        else
-            printf '[FAIL] Cannot recover x-ui; run systemctl start x-ui.\n' >&2
-            result=1
-        fi
+    if (( BACKUP_TRACKING )) && [[ -e "$BACKUP_STORE/.restore-pending" ]]; then
+        finish_pending_restore "$BACKUP_STORE/.restore-pending" failure || result=1
     fi
-    if (( RESUME_AGH )); then
-        systemctl start AdGuardHome && systemctl is-active --quiet AdGuardHome || { warn 'Cannot recover AdGuardHome; run systemctl start AdGuardHome.'; result=1; }
-    fi
-    resume_certbot_timer || { warn 'Cannot restore certbot.timer; run systemctl start certbot.timer.'; result=1; }
     if [[ -n "$OUTPUT" ]] && (( ! BACKUP_FINISHED )); then
         rm -f -- "$OUTPUT" || { warn 'Cannot remove incomplete archive'; result=1; }
     fi
@@ -172,6 +163,7 @@ pause_certbot_timer() {
         *) die 'Cannot determine certbot.timer state; retry after checking systemd.' ;;
     esac
     if (( RESUME_CERTBOT_TIMER )); then
+        if (( BACKUP_TRACKING )); then write_restore_phase backup || die 'Cannot save certbot.timer state.'; fi
         systemctl stop certbot.timer || die 'Cannot pause certbot.timer.'
     fi
     service_state=$(systemctl is-active certbot.service) || :
@@ -836,8 +828,9 @@ cmd_backup() {
     command -v python3 >/dev/null && command -v sqlite3 >/dev/null || die 'Backup requires python3 and sqlite3.'
     load_adguard_backup_state
     save_backup_services
-    pause_certbot_timer
     prepare_store backup
+    BACKUP_TRACKING=1
+    pause_certbot_timer
     local estimate available path initial_state existing=()
     for path in "${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]}"; do
         [[ ! -e "$path" && ! -L "$path" ]] || existing+=("$path")
@@ -849,6 +842,7 @@ cmd_backup() {
     case "$initial_state" in
         active)
             RESUME_XUI=1
+            write_restore_phase backup || die 'Cannot save x-ui state.'
             systemctl stop x-ui || die 'Cannot stop x-ui for a consistent snapshot.'
             ;;
         inactive|failed) ;;
@@ -861,6 +855,7 @@ cmd_backup() {
     if (( RESUME_XUI )); then
         systemctl start x-ui && systemctl is-active --quiet x-ui || die 'Cannot return x-ui to its original active state.'
         RESUME_XUI=0
+        write_restore_phase backup || die "Cannot record Backup service recovery."
         ok 'x-ui returned to its original active state'
     else
         ok 'x-ui remains inactive'
@@ -868,7 +863,10 @@ cmd_backup() {
     if [[ "$ADGUARD_HOME" == true ]]; then
         initial_state=$(systemctl is-active AdGuardHome) || :
         case "$initial_state" in
-            active) RESUME_AGH=1; systemctl stop AdGuardHome || die 'Cannot stop AdGuard Home for snapshot.' ;;
+            active)
+                RESUME_AGH=1
+                write_restore_phase backup || die 'Cannot save AdGuard Home state.'
+                systemctl stop AdGuardHome || die 'Cannot stop AdGuard Home for snapshot.' ;;
             inactive|failed) ;;
             *) die 'AdGuard Home service state is transitional or unknown.' ;;
         esac
@@ -879,6 +877,7 @@ cmd_backup() {
     if (( RESUME_AGH )); then
         systemctl start AdGuardHome && systemctl is-active --quiet AdGuardHome || die 'Cannot recover AdGuard Home after snapshot.'
         RESUME_AGH=0
+        write_restore_phase backup || die "Cannot record Backup service recovery."
     fi
     if [[ -e "$XUI_SANDBOX" || -L "$XUI_SANDBOX" ]]; then
         if check_xui_sandbox "$XUI_SANDBOX"; then
@@ -897,6 +896,8 @@ cmd_backup() {
     chmod 0600 "$OUTPUT"
     validate_archive "$OUTPUT"
     resume_certbot_timer || die 'Cannot restore certbot.timer after snapshot.'
+    if [[ -e $BACKUP_STORE/.restore-pending ]]; then retire_restore_journal "$BACKUP_STORE/.restore-pending" || exit 1; fi
+    BACKUP_TRACKING=0
     mv -- "$OUTPUT" "$BACKUP_STORE/$name"
     OUTPUT="$BACKUP_STORE/$name"
     BACKUP_FINISHED=1
@@ -1403,7 +1404,7 @@ restore_dot_firewall() {
         if [[ "$action" == limit ]]; then limited=1; else blocked=1; fi
     done <<< "$rules"
     if [[ -z "$delete_commands" ]]; then
-        ufw allow 853/tcp || die 'Cannot restore the DoT firewall rule for 853/tcp.'
+        restore_allow 853/tcp || die 'Cannot restore the DoT firewall rule for 853/tcp.'
         return
     fi
     if [[ ${XUI_RESTORE_LANG:-en} == ru ]]; then
@@ -1439,13 +1440,27 @@ snapshot_restore_firewall() {
     for path in /etc/ufw/user.rules /etc/ufw/user6.rules; do
         if [[ -e "$path" || -L "$path" ]]; then cp -a -- "$path" "$ROLLBACK_DIR/ufw/" || return 1; fi
     done
-    arm_restore_effect ufw
+    mkdir "$ROLLBACK_DIR/ufw.after" && arm_restore_effect ufw
 }
 
 recover_restore_firewall() {
     [[ -f "$ROLLBACK_DIR/ufw.changed" ]] || return 0
-    local path saved status expected failed=0
+    local path saved status expected after failed=0
     [[ -d "$ROLLBACK_DIR/ufw" && ! -L "$ROLLBACK_DIR/ufw" ]] || return 1
+    # Check both families before replacing either file. No merge of rules.
+    expected=$(cat "$ROLLBACK_DIR/ufw.state") || return 1
+    status=$(LC_ALL=C ufw status) || return 1
+    [[ $status == "Status: $expected"* ]] || { warn 'UFW activation changed independently.'; return 1; }
+    for path in /etc/ufw/user.rules /etc/ufw/user6.rules; do
+        saved="$ROLLBACK_DIR/ufw/${path##*/}"
+        after="$ROLLBACK_DIR/ufw.after/${path##*/}"
+        if [[ ! -e $path && ! -e $saved && ! -L $path ]]; then continue; fi
+        if ! { cmp -s "$path" "$saved" && [[ $(stat -c %u:%g:%a "$path") == "$(stat -c %u:%g:%a "$saved")" ]]; } &&
+           ! { cmp -s "$path" "$after" && [[ $(stat -c %u:%g:%a "$path") == "$(stat -c %u:%g:%a "$after")" ]]; }; then
+            warn "Стороннее изменение UFW сохранено. / Independent UFW change retained at $path."
+            return 1
+        fi
+    done
     for path in /etc/ufw/user.rules /etc/ufw/user6.rules; do
         saved="$ROLLBACK_DIR/ufw/${path##*/}"
         if [[ -e "$saved" || -L "$saved" ]]; then
@@ -1456,18 +1471,26 @@ recover_restore_firewall() {
         fi
     done
     (( ! failed )) || return 1
-    expected=$(cat "$ROLLBACK_DIR/ufw.state") || return 1
     case "$expected" in active) ufw reload || return 1 ;; inactive) ;; *) return 1 ;; esac
     status=$(LC_ALL=C ufw status) || return 1
     [[ "$status" == "Status: $expected"* ]]
 }
 
+restore_allow() {
+    local path
+    ufw allow "$1" || return 1
+    for path in /etc/ufw/user.rules /etc/ufw/user6.rules; do
+        [[ ! -e $path ]] || cp -a -- "$path" "$ROLLBACK_DIR/ufw.after/" || return 1
+    done
+    sync -f "$ROLLBACK_DIR"
+}
+
 restore_firewall() {
     snapshot_restore_firewall || die 'Cannot save current UFW rules/state.'
-    for rule in 80/tcp 443/tcp 443/udp; do ufw allow "$rule"; done
+    for rule in 80/tcp 443/tcp 443/udp; do restore_allow "$rule"; done
     local awg status
     awg=$(sqlite3 "$DB" "SELECT count(*) FROM inbounds WHERE protocol='amneziawg' AND tag='inbound-8443-udp' AND port=8443 AND enable=1 AND listen='0.0.0.0';") || die 'Cannot read restored AmneziaWG firewall state.'
-    if [[ "$awg" == 1 ]]; then ufw allow 8443/udp || die 'Cannot restore AmneziaWG firewall rule.'; fi
+    if [[ "$awg" == 1 ]]; then restore_allow 8443/udp || die 'Cannot restore AmneziaWG firewall rule.'; fi
     if [[ -f /etc/nginx/stream-dot.d/adguard-dot.conf && ! -L /etc/nginx/stream-dot.d/adguard-dot.conf &&
           ! -L /etc/nginx/stream-dot.d ]]; then
         restore_dot_firewall
@@ -2466,7 +2489,11 @@ write_restore_phase() {
     local phase=$1 pending="$BACKUP_STORE/.restore-pending" temporary service
     temporary=$(mktemp "$pending.XXXXXX") || return 1
     if ! (
-        printf '%s %s\n' "$phase" "${ROLLBACK_DIR##*/}" || exit 1
+        if [[ $phase == backup ]]; then
+            printf 'backup %s %s %s\n' "$RESUME_XUI" "$RESUME_AGH" "$RESUME_CERTBOT_TIMER"
+            exit $?
+        fi
+        printf '%s %s%s\n' "$phase" "${ROLLBACK_DIR##*/}" "${2:+ v2.$2}" || exit 1
         for service in "${RESTORE_SERVICES[@]}"; do
             printf '%s %s %s\n' "$service" "${OLD_ACTIVE[$service]}" "${OLD_ENABLED[$service]}" || exit 1
         done
@@ -2483,10 +2510,28 @@ read_restore_phase() {
     [[ -d "$BACKUP_STORE" && ! -L "$BACKUP_STORE" && $(stat -c '%u:%a' -- "$BACKUP_STORE") == "$EUID:700" &&
        -f "$pending" && ! -L "$pending" && $(stat -c '%u:%a:%h' -- "$pending") == "$EUID:600:1" ]] || return 1
     mapfile -t lines < "$pending" || return 1
+    if (( ${#lines[@]} == 1 )) && [[ ${lines[0]} =~ ^backup\ ([01])\ ([01])\ ([01])$ ]]; then
+        restore_phase=backup
+        RESUME_XUI=${BASH_REMATCH[1]} RESUME_AGH=${BASH_REMATCH[2]} RESUME_CERTBOT_TIMER=${BASH_REMATCH[3]}
+        return 0
+    fi
     (( ${#lines[@]} == ${#RESTORE_SERVICES[@]} + 1 )) || return 1
     read -r restore_phase name extra <<< "${lines[0]}"
-    [[ $name =~ ^\.rollback-[a-zA-Z0-9]{6}$ && -z $extra ]] || return 1
-    case "$restore_phase" in services|replacing|rolling-back|committed) ;; *) return 1 ;; esac
+    [[ $name =~ ^\.rollback-[a-zA-Z0-9]{6}$ ]] || return 1
+    case "$restore_phase" in
+        services|committed) [[ -z $extra ]] || return 1 ;;
+        replacing|rolling-back|effects)
+            if [[ -z $extra && $restore_phase != effects ]]; then
+                warn "Старый журнал $restore_phase. Нельзя безопасно заменить БД. Сохраните БД, WAL, бинарники и снимок $BACKUP_STORE/$name."
+                warn "Legacy $restore_phase journal. Cannot safely replace database. Keep live DB, WAL, binaries and snapshot $BACKUP_STORE/$name."
+                return 1
+            fi
+            [[ $extra =~ ^v2\.(0|[1-9][0-9]?)$ ]] || return 1
+            returned=${BASH_REMATCH[1]}
+            (( returned <= ${#RESTORE_PATHS[@]} )) || return 1
+            [[ $restore_phase == rolling-back || $returned == 0 ]] || return 1 ;;
+        *) return 1 ;;
+    esac
     for expected in "${RESTORE_SERVICES[@]}"; do
         index=$((index + 1))
         read -r service state enabled extra <<< "${lines[$index]}"
@@ -2500,7 +2545,7 @@ read_restore_phase() {
 restore_effect_digest() {
     case "$1" in
         cron) restore_snapshot_digest cron.before cron.after ;;
-        sysctl) restore_snapshot_digest sysctl.before ;;
+        sysctl) restore_snapshot_digest sysctl.before sysctl.after ;;
         ufw) restore_snapshot_digest ufw.state ufw ;;
     esac
 }
@@ -2518,6 +2563,7 @@ arm_restore_effect() {
 snapshot_restore_sysctl() {
     local line key value
     local -A seen=()
+    : > "$ROLLBACK_DIR/sysctl.after" || return 1
     : > "$ROLLBACK_DIR/sysctl.before" || return 1
     while IFS= read -r line || [[ -n "$line" ]]; do
         line=${line%%#*}; line=${line%%;*}
@@ -2527,6 +2573,7 @@ snapshot_restore_sysctl() {
             value=$(sysctl -n "$key") || return 1
             [[ "$value" != *$'\n'* ]] || return 1
             printf '%s=%s\n' "$key" "$value" >> "$ROLLBACK_DIR/sysctl.before" || return 1
+            printf '%s=%s\n' "$key" "${line#*=}" >> "$ROLLBACK_DIR/sysctl.after" || return 1
             seen[$key]=1
         elif [[ "$line" =~ [^[:space:]] ]]; then
             warn 'Cannot snapshot unsupported managed sysctl assignment.'; return 1
@@ -2537,7 +2584,17 @@ snapshot_restore_sysctl() {
 
 recover_restore_sysctl() {
     [[ -f "$ROLLBACK_DIR/sysctl.changed" ]] || return 0
-    local key value actual
+    local key value actual expected
+    local -A applied=()
+    while IFS='=' read -r key value; do applied[$key]=$value; done < "$ROLLBACK_DIR/sysctl.after"
+    while IFS='=' read -r key value; do
+        actual=$(sysctl -n "$key") || return 1
+        expected=${applied[$key]}
+        if [[ $actual != "$value" && $(awk '{$1=$1;print}' <<< "$actual") != "$(awk '{$1=$1;print}' <<< "$expected")" ]]; then
+            warn "Стороннее изменение sysctl сохранено. / Independent sysctl change retained for $key."
+            return 1
+        fi
+    done < "$ROLLBACK_DIR/sysctl.before"
     sysctl -p "$ROLLBACK_DIR/sysctl.before" || return 1
     while IFS='=' read -r key value; do
         actual=$(sysctl -n "$key") && [[ "$actual" == "$value" ]] || return 1
@@ -2566,6 +2623,10 @@ recover_restore_acme_parents() {
             fi
         else
             read -r uid gid mode <<< "$saved"
+            local current
+            current=$(stat -c '%u %g %a' -- "$path") || return 1
+            [[ $current != "$saved" ]] || continue
+            [[ $current == '0 0 755' ]] || { warn "ACME: independent permissions retained at $path."; return 1; }
             [[ -d "$path" && ! -L "$path" ]] &&
                 chown "$uid:$gid" -- "$path" && chmod "$mode" -- "$path" &&
                 [[ "$(stat -c '%u %g %a' -- "$path")" == "$saved" ]] || return 1
@@ -2622,11 +2683,43 @@ snapshot_restore_target() {
         [[ ! -e "$path" || -f "$ROLLBACK_DIR/files$path" ]] || die "Missing rollback file: $path"
     done
     if [[ -f "$DB" ]]; then quick_check "$ROLLBACK_DIR/files$DB"; fi
+    restore_db_digest "$STAGING/files$DB" > "$ROLLBACK_DIR/files/incoming.sha256" ||
+        die 'Cannot record incoming database before Restore.'
     restore_snapshot_digest > "$ROLLBACK_DIR/snapshot.sha256" &&
         sync -f -- "$ROLLBACK_DIR" &&
         printf 'complete\n' > "$ROLLBACK_DIR/ready" &&
         sync -f -- "$ROLLBACK_DIR" ||
         die 'Cannot make rollback snapshot durable and mark it ready.'
+}
+
+# Include WAL frames but not the volatile shared-memory index.
+restore_db_digest() {
+    local path
+    for path in "$1" "$1-wal"; do
+        if [[ -f $path ]]; then sha256sum < "$path" || return 1
+        elif [[ ! -e $path && ! -L $path ]]; then printf 'absent\n'
+        else return 1; fi
+    done
+}
+
+restore_db_unchanged() {
+    local live original incoming
+    [[ -e $DB || -e $DB-wal ]] || return 0
+    live=$(restore_db_digest "$DB") && original=$(restore_db_digest "$ROLLBACK_DIR/files$DB") &&
+        incoming=$(cat "$ROLLBACK_DIR/files/incoming.sha256") || return 1
+    [[ $live == "$incoming" || $live == "$original" ]] && return 0
+    # A database failing the mandatory check in this invocation cannot run.
+    if (( RESTORE_RECOVERY )) && [[ -f $DB && ! -e $DB-wal && $(stat -c %s "$DB") -lt 100 ]]; then
+        # Less than an SQLite header. Never infer corruption from a lock or I/O failure.
+        if [[ ! -d $ROLLBACK_DIR/damaged ]]; then
+            mkdir "$ROLLBACK_DIR/damaged" && cp -a --parents /etc/x-ui /usr/local/x-ui "$ROLLBACK_DIR/damaged/" &&
+                sync -f "$ROLLBACK_DIR" || return 1
+        fi
+        return 0
+    fi
+    warn "БД или WAL изменились после запуска. Сохранены текущая установка и снимок $ROLLBACK_DIR."
+    warn "DB or WAL changed after cutover. Live database and binaries retained alongside $ROLLBACK_DIR."
+    return 1
 }
 
 restore_snapshot_digest() {
@@ -2678,24 +2771,35 @@ verify_restored_path() {
     fi
 }
 
+stop_restore_service() {
+    local service=$1 state
+    state=$(systemctl is-active "$service") || :
+    case "$state" in
+        inactive|failed) return 0 ;;
+        active) systemctl stop "$service" || return 1
+            state=$(systemctl is-active "$service") || : ;;
+    esac
+    [[ $state == inactive || $state == failed ]] ||
+        { warn "Cannot confirm $service is stopped for Restore rollback (state: ${state:-unknown})."; return 1; }
+}
+
 recover_restore_target() {
     local phase=$1 service path state enabled failed=0
-    if [[ "$phase" != services ]]; then
+    if [[ $phase != services ]]; then
         verify_restore_snapshot || return 1
-        write_restore_phase rolling-back || { warn 'Cannot save the rollback phase.'; return 1; }
-        # An interrupted attempt may have restarted the timer and applications.
+    fi
+    if [[ $phase == replacing || $phase == rolling-back ]]; then
+        # A cold boot can start the panel even during replacement. Check
+        # before stopping a live installation and again after quiescing it.
+        if (( ! returned )); then restore_db_unchanged || return 1; fi
         (pause_certbot_timer) || return 1
         for service in "${RESTORE_SERVICES[@]}"; do
             [[ "$service" != certbot.timer ]] || continue
-            state=$(systemctl is-active "$service") || :
-            if [[ "$state" != inactive && "$state" != failed ]]; then
-                systemctl stop "$service" || { warn "Cannot stop $service for Restore rollback."; return 1; }
-                state=$(systemctl is-active "$service") || :
-            fi
-            [[ "$state" == inactive || "$state" == failed ]] ||
-                { warn "Cannot confirm $service is stopped for Restore rollback (state: ${state:-unknown})."; return 1; }
+            stop_restore_service "$service" || { warn "Cannot stop $service for Restore rollback."; return 1; }
         done
-        for path in "${RESTORE_PATHS[@]}"; do
+        if (( ! returned )); then restore_db_unchanged || return 1; fi
+        write_restore_phase rolling-back "$returned" || { warn 'Cannot save the rollback phase.'; return 1; }
+        for path in "${RESTORE_PATHS[@]:returned}"; do
             if [[ "$path" == /etc/nginx ]]; then
                 replace_nginx_state "$ROLLBACK_DIR/files$path" rollback ||
                     { warn "Cannot copy original $path"; failed=1; }
@@ -2707,6 +2811,13 @@ recover_restore_target() {
                     { warn "Cannot copy original $path"; failed=1; }
             fi
             verify_restored_path "$path" || { warn "Cannot verify restored files at $path"; failed=1; }
+            (( ! failed )) || return 1
+            returned=$((returned + 1))
+            local parent
+            parent=$(dirname "$path") || return 1
+            while [[ ! -d "$parent" ]]; do parent=$(dirname "$parent") || return 1; done
+            sync -f "$parent" || return 1
+            write_restore_phase rolling-back "$returned" || return 1
         done
         if [[ -f "$ROLLBACK_DIR/files/xui-sandbox.new" && ( -e "$XUI_SANDBOX" || -L "$XUI_SANDBOX" ) ]]; then
             matches_restore_sandbox "$XUI_SANDBOX" &&
@@ -2720,14 +2831,31 @@ recover_restore_target() {
         fi
         if [[ -f "$ROLLBACK_DIR/files$DB" ]]; then (quick_check "$DB") || failed=1; fi
         if [[ "${OLD_ACTIVE[nginx]}" == active ]]; then nginx -t || { warn 'nginx -t failed during Restore rollback.'; failed=1; }; fi
-        local files_failed=$failed
-        recover_restore_acme_parents || { warn 'Cannot verify original ACME parent directories; independent contents retained.'; failed=1; }
-        recover_restore_firewall || { warn 'Cannot verify original UFW rules/state.'; failed=1; }
-        recover_restore_cron || { warn 'Cannot verify original root crontab.'; failed=1; }
-        recover_restore_sysctl || { warn 'Cannot verify original runtime sysctl values.'; failed=1; }
+        (( ! failed )) || return 1
         systemctl daemon-reload || { warn 'Cannot reload systemd during Restore rollback.'; return 1; }
         rm -f -- "$XHTTP_SOCKET" || { warn "Cannot remove stale socket $XHTTP_SOCKET"; return 1; }
-        (( ! files_failed )) || return 1
+        sync && write_restore_phase effects 0 || return 1
+        phase=effects
+    fi
+    if [[ $phase == effects ]]; then
+        local effect
+        for effect in acme_parents firewall cron sysctl; do
+            [[ ! -f "$ROLLBACK_DIR/$effect.done" ]] || continue
+            if "recover_restore_$effect"; then
+                sync && touch "$ROLLBACK_DIR/$effect.done" && sync -f "$ROLLBACK_DIR" || return 1
+            else
+                case $effect in
+                    acme_parents) warn 'Cannot verify original ACME parent directories; independent contents retained.' ;;
+                    firewall) warn 'Cannot verify original UFW rules/state.' ;;
+                    cron) warn 'Cannot verify original root crontab.' ;;
+                    sysctl) warn 'Cannot verify original runtime sysctl values.' ;;
+                esac
+                failed=1
+            fi
+        done
+        # Even if a system effect needs attention the original applications
+        # can now run. Neither phase below ever replaces files.
+        if (( ! failed )); then write_restore_phase services || return 1; fi
     fi
     for service in "${RESTORE_SERVICES[@]}"; do
         if [[ "${OLD_ACTIVE[$service]}" == active ]]; then
@@ -2796,10 +2924,34 @@ finish_committed_restore() {
 }
 
 finish_pending_restore() {
-    local pending=$1 restore_phase
+    local pending=$1 restore_phase returned=0
     if ! read_restore_phase "$pending"; then
         warn "Invalid or unreadable Restore journal: $pending"
         return 1
+    fi
+    if [[ $restore_phase == backup ]]; then
+        local service failed=0
+        for service in x-ui AdGuardHome certbot.timer; do
+            case $service in
+                x-ui) (( RESUME_XUI )) || continue ;;
+                AdGuardHome) (( RESUME_AGH )) || continue ;;
+                certbot.timer) (( RESUME_CERTBOT_TIMER )) || continue ;;
+            esac
+            if systemctl is-active --quiet "$service" ||
+               { systemctl start "$service" && systemctl is-active --quiet "$service"; }; then
+                case $service in
+                    x-ui) RESUME_XUI=0 ;;
+                    AdGuardHome) RESUME_AGH=0 ;;
+                    certbot.timer) RESUME_CERTBOT_TIMER=0 ;;
+                esac
+                write_restore_phase backup || return 1
+            else
+                warn "Не удалось запустить $service после Backup. / Cannot restore $service after Backup."
+                failed=1
+            fi
+        done
+        (( ! failed )) && retire_restore_journal "$pending"
+        return
     fi
     if [[ "$restore_phase" == committed ]]; then
         local previous="$BACKUP_STORE/.previous-${ROLLBACK_DIR##*/.rollback-}"
@@ -2814,7 +2966,12 @@ finish_pending_restore() {
     }
     sync || { warn 'Cannot synchronize verified Restore rollback.'; return 1; }
     retire_restore_journal "$pending" || return 1
-    rm -rf -- "$ROLLBACK_DIR" || warn "Cannot remove temporary snapshot: $ROLLBACK_DIR"
+    if [[ -d "$ROLLBACK_DIR/damaged" ]]; then
+        mv -T "$ROLLBACK_DIR" "$BACKUP_STORE/.damaged-${ROLLBACK_DIR##*-}" || return 1
+        warn "Повреждённая БД сохранена. / Damaged DB retained in $BACKUP_STORE/.damaged-${ROLLBACK_DIR##*-}"
+    else
+        rm -rf -- "$ROLLBACK_DIR" || warn "Cannot remove temporary snapshot: $ROLLBACK_DIR"
+    fi
     ROLLBACK_DIR=''
     if [[ ${2:-} == failure ]]; then
         warn 'Previous managed state/service states restored and checked; restore failed.'
@@ -2827,12 +2984,14 @@ warn_restore_blocked() {
 }
 
 recover_pending_restore() {
+    local operation=Restore
+    if [[ -f $1 && ! -L $1 ]] && grep -q '^backup ' "$1"; then operation=Backup; fi
     if (export LC_ALL=C; finish_pending_restore "$1"); then
         if [[ ${2:-} == recover-restore ]]; then
-            ok 'Interrupted Restore recovery completed and verified.'
+            ok "Interrupted $operation recovery completed and verified."
             return 0
         fi
-        warn 'Interrupted Restore recovery completed and verified. Run the requested command again.'
+        warn "Interrupted $operation recovery completed and verified. Run the requested command again."
     else
         warn_restore_blocked "$1"
     fi
@@ -2938,7 +3097,6 @@ cmd_restore() {
     host_identity
     # Bootstrap archive tools before validation/extraction; managed state is untouched.
     install_missing_packages python3 gzip tar
-    gzip -t -- "$archive" || die 'Archive gzip integrity check failed.'
     validate_archive "$archive"
     prepare_store restore
     tar -xzf "$archive" -C "$STAGING" --same-owner
@@ -2985,12 +3143,10 @@ cmd_restore() {
     pause_certbot_timer
     # Quiesce only after incoming staged state passes all static/native checks.
     for service in nginx x-ui mtr-backend AdGuardHome; do
-        if systemctl cat "$service" >/dev/null 2>&1; then
-            systemctl stop "$service" || die "Cannot stop $service before rollback snapshot."
-        fi
+        stop_restore_service "$service" || die "Cannot stop $service before rollback snapshot."
     done
     snapshot_restore_target
-    write_restore_phase replacing || die 'Cannot arm rollback before replacing managed state.'
+    write_restore_phase replacing 0 || die 'Cannot arm rollback before replacing managed state.'
     cleanup_adguard || die 'Cannot clean target AdGuard Home; core state was not replaced.'
     stage 'Stopping services and restoring managed state'
     replace_managed_state
@@ -3162,7 +3318,7 @@ main() {
     local BACKUP_JSON=0
     case ${1:-} in
         capabilities)
-            if [[ ${2:-} == recover-restore ]]; then printf 'restore-recovery:1\n'
+            if [[ ${2:-} == recover-restore ]]; then printf 'restore-recovery:2\n'
             else printf '%s\n' 'xui-backup:1 inspect backup-json lock-fd9'; fi
             return ;;
         telemt-check)
@@ -3194,7 +3350,6 @@ main() {
            ! -L /var/lib/3x-ui-auto-nginx/change-domains && ! -L /var/lib/3x-ui-auto-nginx ]] ||
             die 'Unfinished Change Domains or Update operation: start the manager through SSH for verified recovery before Backup/Restore.' ;;
     esac
-    local BACKUP_JSON=0
     if [[ ${1:-} == backup && ${2:-} == --json && $# == 2 ]]; then
         BACKUP_JSON=1
         exec 3>&1 1>&2
