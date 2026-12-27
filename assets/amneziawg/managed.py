@@ -149,8 +149,8 @@ def configure(panel, domain):
 
 
 def main():
-    domain, path, username = sys.argv[1:]
-    password = sys.stdin.read()
+    domain, path = sys.argv[1:]
+    username, password = sys.stdin.read().split("\0")
     # Cookie state and credentials never enter argv or persistent storage.
     with tempfile.TemporaryDirectory(prefix='xui-awg-') as directory:
         os.chmod(directory,0o700)

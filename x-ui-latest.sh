@@ -697,7 +697,7 @@ verify_base_os() {
     systemctl is-active --quiet "$BASE_SSH_UNIT" || {
         msg_err "Original SSH activation unit is not active after OS preparation: $BASE_SSH_UNIT."; return 1;
     }
-    for binary in curl wget jq python3 openssl ip ss ufw; do
+    for binary in curl wget jq python3 openssl ip ss ufw htpasswd; do
         command -v "$binary" >/dev/null || return 1
     done
     getent ahosts debian.org >/dev/null
@@ -710,7 +710,7 @@ prepare_base_os() {
     apt_system -s -y dist-upgrade || { msg_err "$(ui_text 'Full upgrade simulation failed (exit %s). No deployment cleanup was performed.' 'Проверка полного обновления завершилась ошибкой (exit %s). Данные установки не удалялись.' "$?")"; return 1; }
     apt_system -y dist-upgrade || { msg_err "$(ui_text 'Full OS upgrade failed (exit %s). Package changes are not rolled back.' 'Полное обновление ОС завершилось ошибкой (exit %s). Изменения пакетов не откатываются.' "$?")"; return 1; }
     apt_system -y --no-install-recommends install curl wget jq python3 openssl \
-        ca-certificates procps iproute2 ufw tar gzip || { msg_err "$(ui_text 'System dependency installation failed (exit %s). Package changes are not rolled back.' 'Установка системных зависимостей завершилась ошибкой (exit %s). Изменения пакетов не откатываются.' "$?")"; return 1; }
+        ca-certificates procps iproute2 ufw tar gzip apache2-utils || { msg_err "$(ui_text 'System dependency installation failed (exit %s). Package changes are not rolled back.' 'Установка системных зависимостей завершилась ошибкой (exit %s). Изменения пакетов не откатываются.' "$?")"; return 1; }
     verify_base_os || return 1
     BASE_OS_RESULT=configured
 }
@@ -1574,24 +1574,47 @@ _arch() {
     esac
 }
 
-_panel_initial_config() {
-    /usr/local/x-ui/x-ui setting -username "$config_username" -password "$config_password" \
-        -port "$panel_port" -webBasePath "$panel_path" || return 1
-    /usr/local/x-ui/x-ui migrate || return 1
-    # No service is started until the managed backend bind is persisted.
-    sqlite3 "$XUIDB" "BEGIN; DELETE FROM settings WHERE key='webListen';
-        INSERT INTO settings(key,value) VALUES('webListen','127.0.0.1'); COMMIT;" || return 1
-    # The upstream CLI can report individual setting errors with exit code 0.
-    local initialized
-    initialized=$(sqlite3 "$XUIDB" "SELECT
-        (SELECT username FROM users ORDER BY id LIMIT 1),
-        COALESCE((SELECT value FROM settings WHERE key='webListen'), ''),
-        (SELECT value FROM settings WHERE key='webPort'),
-        (SELECT value FROM settings WHERE key='webBasePath');") || return 1
-    [[ "$initialized" == "$config_username|127.0.0.1|$panel_port|/$panel_path/" ]] || {
+_panel_initial_config() { (
+    umask 077
+    [[ ! -e $XUIDB && ! -L $XUIDB && -n $config_username && -n $config_password && -n $panel_path ]] || return 1
+    /usr/local/x-ui/x-ui setting -port "$panel_port" >/dev/null 2>&1 || return 1
+    /usr/local/x-ui/x-ui migrate >/dev/null 2>&1 || return 1
+    [[ -f $XUIDB && ! -L $XUIDB ]] && chmod 0600 "$XUIDB" || return 1
+    # Older releases seed a single user. Newer migrations leave users empty.
+    if ! printf '%s\0%s\0%s' "$config_username" "$config_password" "$panel_path" |
+        python3 -I -c '
+import re, sqlite3, subprocess, sys
+user, password, path = sys.stdin.read().split("\0")
+db, port = sys.argv[1:]
+result = subprocess.run(["htpasswd", "-niB", "-C", "10", "panel"], input=password + "\n",
+                        check=True, capture_output=True, text=True)
+digest = result.stdout.strip().removeprefix("panel:")
+if not re.fullmatch(r"\$2[aby]\$10\$[./0-9A-Za-z]{53}", digest):
+    sys.exit(1)
+with sqlite3.connect(db) as conn:
+    conn.execute("BEGIN IMMEDIATE")
+    if conn.execute("SELECT value FROM settings WHERE key=?", ("webPort",)).fetchall() != [(port,)]:
+        sys.exit(1)
+    count = conn.execute("SELECT count(*) FROM users").fetchone()[0]
+    if count == 0:
+        conn.execute("INSERT INTO users(username,password) VALUES(?,?)", (user,digest))
+    elif count == 1:
+        conn.execute("UPDATE users SET username=?, password=?", (user,digest))
+    else:
+        sys.exit(1)
+    settings = {"webListen":"127.0.0.1", "webBasePath":"/"+path+"/"}
+    for key, value in settings.items():
+        conn.execute("DELETE FROM settings WHERE key=?", (key,))
+        conn.execute("INSERT INTO settings(key,value) VALUES(?,?)", (key,value))
+    if (conn.execute("SELECT username,password FROM users").fetchall() != [(user,digest)]
+            or any(conn.execute("SELECT value FROM settings WHERE key=?", (k,)).fetchall() != [(v,)]
+                   for k,v in settings.items())):
+        sys.exit(1)
+' "$XUIDB" "$panel_port" 2>/dev/null; then
         msg_err "$(ui_text '3X-UI initial settings were not saved correctly.' 'Первоначальные настройки 3X-UI не удалось сохранить корректно.')"
         return 1
-    }
+    fi
+)
 }
 
 # Single release baseline for the installer and real integration/Canary tooling.
@@ -2853,7 +2876,7 @@ install_amneziawg() {
     [[ "${INSTALL_AWG:-n}" == y ]] || return 0
     AWG_RESULT=failed_unverified
     local output
-    if ! output=$(printf '%s' "$config_password" | python3 "${AWG_HELPER:?AmneziaWG preflight is required}" "$domain" "$panel_path" "$config_username"); then
+    if ! output=$(printf '%s\0%s' "$config_username" "$config_password" | python3 "${AWG_HELPER:?AmneziaWG preflight is required}" "$domain" "$panel_path"); then
         case "$output" in
             failed_unchanged) AWG_RESULT=$output ;;
             failed_rolled_back) if awg_port_available; then AWG_RESULT=$output; fi ;;
@@ -2986,7 +3009,7 @@ adguard_stage() {
     install -o root -g root -m 0600 "$AGH_TEMP/helper" /usr/local/lib/3x-ui-pro/managed-adguard.sh || return 1
     . /usr/local/lib/3x-ui-pro/managed-adguard.sh
     agh_release "$(uname -m)" || return 1
-    apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends apache2-utils gnupg gpgv || return 1
+    apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends gnupg gpgv || return 1
     curl -fsSL --connect-timeout 15 --max-time 180 \
         "https://github.com/AdguardTeam/AdGuardHome/releases/download/${AGH_VERSION}/AdGuardHome_linux_${AGH_ARCH}.tar.gz" \
         -o "$AGH_TEMP/archive" || return 1
@@ -3655,8 +3678,8 @@ install_vision() {
          else check_webroot_lineage "$vision_domain";
          fi; } &&
        { vision_stage='installing Vision renewal hook'; render_vision_hook "$vision_domain" > "$hook" && chown root:root "$hook" && chmod 0755 "$hook" && bash -n "$hook"; } &&
-       { vision_stage='configuring Vision inbound/nginx/HTTPS'; vision_output=$(printf '%s' "$config_password" | python3 "$PANEL_STAGE/managed-vision.py" "$AWG_HELPER" \
-           "$domain" "$panel_path" "$config_username" "$vision_domain" "$vision_port" "$fallback_port" "${emoji_flag:-🌐}"); }; then
+       { vision_stage='configuring Vision inbound/nginx/HTTPS'; vision_output=$(printf '%s\0%s' "$config_username" "$config_password" | python3 "$PANEL_STAGE/managed-vision.py" "$AWG_HELPER" \
+           "$domain" "$panel_path" "$vision_domain" "$vision_port" "$fallback_port" "${emoji_flag:-🌐}"); }; then
         VISION_RESULT=configured
         return 0
     else
@@ -3702,8 +3725,8 @@ install_security() {
 
 install_initial_client() {
     CLIENT_RESULT=failed_unverified
-    CLIENT_OUTPUT=$(printf '%s' "$config_password" | python3 "$PANEL_STAGE/managed-client.py" \
-        "$AWG_HELPER" "$domain" "$panel_path" "$config_username") || return 1
+    CLIENT_OUTPUT=$(printf '%s\0%s' "$config_username" "$config_password" | python3 "$PANEL_STAGE/managed-client.py" \
+        "$AWG_HELPER" "$domain" "$panel_path") || return 1
     CLIENT_RESULT=configured
 }
 

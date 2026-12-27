@@ -1102,6 +1102,8 @@ PYFRESHSECRETS
         result=subprocess.run(['bash','-eu','-c','msg_err() { :; };\n'+script],env=env,capture_output=True,timeout=30)
         self.assertEqual(result.returncode,0,'Native bootstrap rejected fresh secret sizes')
         values=json.loads(credentials.read_text())
+        for key in ('config_username','config_password'):
+            self.assertFalse(values[key].encode() in result.stdout+result.stderr)
         self.assertEqual({name:len(value) for name,value in values.items()},
                          dict(config_username=10,config_password=20,panel_path=16,xhttp_path=16,diag_path=22))
         with sqlite3.connect(fresh/'x-ui.db') as db:
@@ -1109,11 +1111,14 @@ PYFRESHSECRETS
             self.assertTrue(path=='/'+values['panel_path']+'/','Native panel changed the generated path')
             for key,value in (('webCertFile',str(self.cert)),('webKeyFile',str(self.key)),('subEnable','false')):
                 db.execute('DELETE FROM settings WHERE key=?',(key,));db.execute('INSERT INTO settings(key,value) VALUES(?,?)',(key,value))
-        panel=self.launch([self.xui],'fresh-secret-panel',env);self.ready(panel,('127.0.0.1',self.backends['panel']))
-        api=helper('amneziawg').Panel(f'https://deploy.example:{self.backends["panel"]}'+path,
-            values['config_username'],values['config_password'],self.root,
-            ['--cacert',str(self.cert),'--resolve',f'deploy.example:{self.backends["panel"]}:127.0.0.1'])
-        api.request('panel/api/inbounds/list')
+        for attempt in range(2):
+            panel=self.launch([self.xui],f'fresh-secret-panel-{attempt}',env)
+            self.ready(panel,('127.0.0.1',self.backends['panel']))
+            api=helper('amneziawg').Panel(f'https://deploy.example:{self.backends["panel"]}'+path,
+                values['config_username'],values['config_password'],self.root,
+                ['--cacert',str(self.cert),'--resolve',f'deploy.example:{self.backends["panel"]}:127.0.0.1'])
+            api.request('panel/api/inbounds/list')
+            stop(panel)
         self.passed.append('Fresh secrets: native 16-character panel path / 20-character password / real login')
 
     def test_fresh_https_requires_native_login_and_matching_sites(self):

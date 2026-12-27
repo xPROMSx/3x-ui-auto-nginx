@@ -1158,26 +1158,55 @@ curl() {
             log = root / "calls"
             executable = root / "panel"
             executable.write_text('''#!/usr/bin/env python3
-import json, os, sys
-with open(os.environ["PANEL_TEST_LOG"], "a") as log: log.write(json.dumps(sys.argv[1:]) + "\\n")
-sys.exit(1 if sys.argv[1] == os.environ["FAIL_PANEL_COMMAND"] else 0)
+import json, os, sqlite3, sys
+with open(os.environ["PANEL_TEST_LOG"], "a") as log:
+    log.write(json.dumps([sys.argv[1], any('fixture-' in a for a in sys.argv[2:])]) + "\\n")
+if sys.argv[1] == os.environ["FAIL_PANEL_COMMAND"]:
+    sys.exit(1)
+if sys.argv[1] == "setting":
+    with sqlite3.connect(os.environ['XUIDB']) as db:
+        db.execute("CREATE TABLE users(id INTEGER PRIMARY KEY, username, password)")
+        db.execute("CREATE TABLE settings(key,value)")
+        if os.environ['FAIL_PANEL_COMMAND'] == 'older':
+            db.execute("INSERT INTO users VALUES(1,'old','old')")
+        if os.environ['FAIL_PANEL_COMMAND'] != 'unsaved-state':
+            db.execute("INSERT INTO settings VALUES('webPort',?)", (sys.argv[sys.argv.index('-port')+1],))
 ''')
             executable.chmod(0o755)
-            script = 'sqlite3() { [[ "$*" == *SELECT* ]] && echo "$PANEL_SAVED_STATE"; return 0; }\nmsg_err() { echo "$*" >&2; }\n' + initial.replace("/usr/local/x-ui/x-ui", str(executable)) + "\n_panel_initial_config\n"
-            for failed in ("", "setting", "migrate", "unsaved-state"):
+            script = 'msg_err() { echo "$*" >&2; }\n' + initial.replace('/usr/local/x-ui/x-ui', str(executable)) + '\n_panel_initial_config\n'
+            database = root/'db'
+            for failed in ('', 'setting', 'migrate', 'unsaved-state', 'older'):
                 with self.subTest(failed=failed):
-                    log.write_text("")
-                    result = subprocess.run(["bash", "-u", "-c", script], capture_output=True, text=True, env={
-                        **os.environ, "PANEL_TEST_LOG": str(log), "FAIL_PANEL_COMMAND": failed,
-                        "config_username": "fixture-user", "config_password": "fixture-secret",
-                        "panel_port": "10002", "panel_path": "fixture-path", "XUIDB": str(root / "db"),
-                        "PANEL_SAVED_STATE": "admin|0.0.0.0|2053|/" if failed == "unsaved-state" else "fixture-user|127.0.0.1|10002|/fixture-path/",
-                    })
+                    database.unlink(missing_ok=True)
+                    log.write_text('')
+                    env = {**os.environ, 'PANEL_TEST_LOG':str(log), 'FAIL_PANEL_COMMAND':failed,
+                           'config_username':'fixture-user', 'config_password':'fixture-secret',
+                           'panel_port':'10002','panel_path':'fixture-path','XUIDB':str(database)}
+                    result = subprocess.run(['bash','-u','-c',script], capture_output=True, text=True, env=env)
                     calls = [json.loads(line) for line in log.read_text().splitlines()]
-                    self.assertEqual(calls[0], ["setting", "-username", "fixture-user", "-password", "fixture-secret",
-                                                "-port", "10002", "-webBasePath", "fixture-path"])
-                    self.assertEqual(calls[1:], [] if failed == "setting" else [["migrate"]])
-                    self.assertEqual(result.returncode, 1 if failed else 0)
+                    self.assertFalse(any(secret for _,secret in calls))
+                    self.assertFalse('fixture-' in result.stdout + result.stderr)
+                    self.assertEqual([name for name,_ in calls], ['setting'] if failed=='setting' else ['setting','migrate'])
+                    success = failed in ('','older')
+                    self.assertEqual(result.returncode, 0 if success else 1)
+                    if success:
+                        with sqlite3.connect(database) as db:
+                            user, = db.execute('SELECT username,password FROM users').fetchall()
+                            self.assertTrue(user[0] == env['config_username'] and user[1].startswith('$2y$10$'))
+                            self.assertEqual(dict(db.execute('SELECT * FROM settings')), {
+                                'webListen':'127.0.0.1','webPort':'10002','webBasePath':'/fixture-path/'})
+                        self.assertEqual(database.stat().st_mode & 0o777, 0o600)
+                        before = database.read_bytes()
+                        self.assertNotEqual(subprocess.run(['bash','-u','-c',script],capture_output=True,env=env).returncode,0)
+                        self.assertTrue(database.read_bytes()==before)
+
+    def test_install_helpers_keep_both_credentials_off_argv(self):
+        for name in ('install_amneziawg','install_vision','install_initial_client'):
+            body = function(name)
+            with self.subTest(name=name):
+                self.assertIn(r'''printf '%s\0%s' "$config_username" "$config_password" | python3''', body)
+                self.assertEqual(body.count('"$config_username"'), 1)
+                self.assertEqual(body.count('"$config_password"'), 1)
 
     def test_firewall_does_not_open_panel_port_for_mtls_automatically(self):
         for status, connection, expected in (

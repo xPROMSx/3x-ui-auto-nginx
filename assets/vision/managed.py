@@ -291,13 +291,14 @@ def main():
     if sys.argv[1:2] == ['--preflight-nginx'] and len(sys.argv)==4:
         print(nginx_artifact_domain(*sys.argv[2:]))
         return
-    helper, domain, path, username, vision, port, fallback, flag = sys.argv[1:]
+    helper, domain, path, vision, port, fallback, flag = sys.argv[1:]
+    username, password = sys.stdin.read().split("\0")
     spec = importlib.util.spec_from_file_location('awg_session', helper)
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     with tempfile.TemporaryDirectory(prefix='xui-vision-') as directory:
         os.chmod(directory, 0o700)
         try:
-            panel = module.Panel(f'https://{domain}/{path}/', username, sys.stdin.read(), directory,
+            panel = module.Panel(f'https://{domain}/{path}/', username, password, directory,
                                  ['--resolve', f'{domain}:443:127.0.0.1'])
         except Exception as error:
             raise Failure('failed_rolled_back', 'local API initialization', safe_reason(error)) from None
