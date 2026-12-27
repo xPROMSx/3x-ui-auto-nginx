@@ -52,14 +52,6 @@ def blob(ref, path):
     return git('show', ref+':'+path)
 
 
-def presentation(path):
-    return (path in {'assets/cover-sites/tools/generate.py', 'assets/cover-sites/data/variants.json',
-                     'assets/diagnostics/index.html', 'assets/diagnostics/librespeed/speedtest.js',
-                     'assets/diagnostics/librespeed/speedtest_worker.js'}
-            or (path.startswith('assets/cover-sites/templates/')
-                and PurePosixPath(path).suffix in ('.html', '.css', '.js', '.ico', '.svg', '.txt')))
-
-
 def classify(event, payload, sha):
     if event not in ('pull_request', 'push'):
         return 'full', 'Manual or unknown event', None
@@ -77,34 +69,37 @@ def classify(event, payload, sha):
         if event == 'pull_request':
             base = git('merge-base', base, head).decode().strip()
         else:
+            if payload['ref'] != 'refs/heads/main' or payload['after'] != head:
+                raise ValueError('Unexpected push ref or revision')
             git('merge-base', '--is-ancestor', base, head)
         changes = changed_paths(git('diff', '--name-status', '-z', '-M', '-C', '--find-copies-harder', base, head, '--'))
+        docs_only = all(allowed(path) for _, path in changes)
         for status, path in changes:
             for ref in ([base] if status == 'D' else [head] if status == 'A' else [base, head]):
                 entry = git('ls-tree', ref, '--', path).split(b'\t')[0].split()
                 if len(entry) != 3 or entry[1] != b'blob' or entry[0] not in (b'100644', b'100755'):
                     raise ValueError('Unknown or nonregular file type')
-                if entry[0] != b'100644' and (event == 'pull_request' or allowed(path)):
-                    raise ValueError('Executable outside the lightweight scope')
+                if entry[0] != b'100644':
+                    docs_only = False
 
-        docs = (base, head, changes) if all(allowed(path) for _, path in changes) else None
+        docs = (base, head, changes) if docs_only else None
         if event == 'pull_request':
-            repo = payload.get('repository') or {}
-            source = payload['pull_request']['head'].get('repo') or {}
-            if not repo.get('id') or source.get('id') != repo['id']:
+            pr = payload['pull_request']
+            source = pr['head'].get('repo') or {}
+            repo_id = payload['repository']['id']
+            if not repo_id or source.get('id') != repo_id:
                 return 'full', 'External or unidentified PR source', docs
+            action = payload['action']
+            draft = pr.get('draft')
+            if (type(draft) is not bool or action not in ('opened', 'reopened', 'synchronize', 'ready_for_review')
+                    or (action == 'ready_for_review' and draft)):
+                return 'full', 'Uncertain PR stage', docs
+            if not draft and not docs:
+                return 'full', 'Ready for review', None
         if docs:
             return 'docs-only', 'Allowlisted regular documentation files', docs
-        if event == 'pull_request':
-            if all(status == 'M' and presentation(path) for status, path in changes):
-                return 'fast', 'Internal presentation changes only', None
-        elif all(allowed(path) or path == 'x-ui-latest.sh'
-                 or path.startswith(('tests/', '.github/workflows/'))
-                 or (status != 'A' and path.startswith(('assets/', 'tools/')))
-                 for status, path in changes):
-            return 'fast', 'Protected main push with a known diff', None
-        return 'full', 'Change outside the lightweight scope', None
-    except (KeyError, TypeError, ValueError, UnicodeError, subprocess.SubprocessError, OSError):
+        return 'fast', 'Internal draft or protected main push', None
+    except (AttributeError, KeyError, TypeError, ValueError, subprocess.SubprocessError, OSError):
         return 'full', 'Uncertain Git history or file type', None
 
 

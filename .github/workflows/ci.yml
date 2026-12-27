@@ -1,9 +1,10 @@
 name: AUTO NGINX CI
+run-name: ${{ github.event.action || github.event_name }} · ${{ github.event.pull_request.head.sha || github.sha }}
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, reopened, synchronize]
+    types: [opened, reopened, synchronize, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -62,7 +63,7 @@ jobs:
       - name: Install regression dependencies
         run: |
           . tests/ci_retry.sh
-          ci_retry ci_apt_install ci_host_apt shellcheck python3-configobj python3-cryptography nginx libnginx-mod-stream sqlite3 openssl curl
+          ci_retry ci_apt_install ci_host_apt shellcheck python3-configobj python3-cryptography python3-yaml nginx libnginx-mod-stream sqlite3 openssl curl
       - name: All tracked shell scripts (syntax and ShellCheck errors)
         run: |
           mapfile -d '' -t scripts < <(git ls-files -z -- '*.sh')
@@ -110,7 +111,7 @@ jobs:
       - name: Install test dependencies
         run: |
           . tests/ci_retry.sh
-          ci_retry ci_apt_install ci_host_apt nginx libnginx-mod-stream certbot sqlite3 openssl curl python3 python3-configobj python3-cryptography python3-aioquic tar gzip iproute2 qemu-user
+          ci_retry ci_apt_install ci_host_apt nginx libnginx-mod-stream certbot sqlite3 openssl curl python3 python3-configobj python3-cryptography python3-yaml python3-aioquic tar gzip iproute2 qemu-user
       - name: Transport, security and real Xray integration (parallel)
         env:
           NGINX_BIN: /usr/sbin/nginx
@@ -289,17 +290,20 @@ jobs:
         env:
           JOBS: ${{ toJSON(needs) }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          FAST_ALLOWED: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
         run: |
           python3 - <<'PYRESULT'
           import json, os, sys
 
-          def verify(jobs, sha):
+          def verify(jobs, sha, fast_allowed):
               scope = jobs['scope']['outputs']
               mode = scope.get('mode')
               if scope.get('sha') != sha:
                   return f'Scope did not verify the event revision {sha}'
               if mode not in ('docs-only', 'fast', 'full'):
                   return f'Invalid CI mode: {mode!r}'
+              if mode == 'fast' and not fast_allowed:
+                  return 'Fast cannot satisfy a ready PR or manual run'
               for name, job in jobs.items():
                   required = (name in ('scope', 'fresh') or mode == 'full'
                               or (name == 'fast' and mode == 'fast'))
@@ -310,7 +314,7 @@ jobs:
 
           jobs = json.loads(os.environ['JOBS'])
           sha = os.environ['SHA']
-          error = verify(jobs, sha)
+          error = verify(jobs, sha, os.environ['FAST_ALLOWED'] == 'true')
           mode = jobs['scope']['outputs'].get('mode')
           if error:
               message = 'FAIL: ' + error
@@ -329,8 +333,11 @@ jobs:
           PYRESULT
 
   result:
-    # A manual run on a feature branch cannot replace the PR identity check.
-    name: ${{ github.event_name == 'workflow_dispatch' && 'CI (manual)' || 'CI' }}
+    # Only a ready PR can publish the protected context, even on the same SHA.
+    name: >-
+      ${{ github.event_name == 'pull_request' && toJSON(github.event.pull_request.draft) == 'false' && 'CI (ready)' ||
+          github.event_name == 'pull_request' && 'CI (draft)' ||
+          github.event_name == 'push' && 'CI (main)' || 'CI (manual)' }}
     needs: [scope, fast, xhttp, backup, services, debian-native-api, security-systemd, fresh]
     if: always()
     runs-on: ubuntu-24.04

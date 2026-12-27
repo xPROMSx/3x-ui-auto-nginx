@@ -43,6 +43,10 @@ run_parallel_suites() {
 case ${1:-} in
     fast)
         run_suite nonroot \
+            --test test_ci_scope.CIScope.test_draft_and_ready_routes_on_the_same_head \
+            --test test_ci_scope.CIScope.test_draft_and_main_run_fast_for_regular_code_including_executables \
+            --test test_ci_scope.CIScope.test_docs_smoke_at_both_pr_stages \
+            --test test_ci_scope.CIScope.test_hosted_graph_routes_full_and_uses_the_event_revision \
             --test test_ci_scope.CIScope.test_fresh_scenario_groups_preserve_all_phases_and_native_agh_update \
             --test test_ci_scope.CIScope.test_fresh_final_check_fails_closed_for_all_job_results \
             --test test_ci_scope.CIScope.test_fresh_workflow_wires_independent_groups_and_kvm_budgets \
@@ -56,6 +60,7 @@ case ${1:-} in
             --test test_personal_xhttp.PersonalXHTTP.test_all_project_assets_follow_selected_ref \
             --test test_personal_xhttp.PersonalXHTTP.test_subscription_real_nginx_status_and_secret_log_boundaries \
             --test test_verified_release.VerifiedRelease.test_preflight_failure_preserves_existing_managed_state \
+            --test test_cover_sites.CoverResources.test_fixed_variants_of_every_template \
             --test test_cover_sites.CoverResources.test_archive_delivery_is_pinned_and_rejects_links_and_wrong_tree
         run_suite root \
             --test test_cover_sites.CoverPublication.test_saved_selection_reproduces_every_public_file \
