@@ -976,8 +976,10 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
 .md-typeset .vpm2 #compare .btn { margin-top:22px }
 @media(max-width:600px) {
   .md-typeset .vpm2 .compare { font-size:14px }
-  .md-typeset .vpm2 #demo .screen { font-size:clamp(11px,3.18vw,15px); padding:5% 4%; min-height:36em }
-  .md-typeset .vpm2 .screen button { min-height:2.45em }
+  .md-typeset .vpm2 #demo .screen { font-size:clamp(13px,3.55vw,15px); padding:5% 4%; min-height:32em }
+  .md-typeset .vpm2 #demo .screen button { min-height:40px; line-height:1.4 }
+  .md-typeset .vpm2 #demo .screen hr { margin:8px 0 }
+  .md-typeset .vpm2 #demo .demo-tools button { min-height:40px }
   .md-typeset .vpm2 .demo-tools span { flex-basis:100% }
   .md-typeset .vpm2 .demo-tools { justify-content:space-between; gap:3px }
 }

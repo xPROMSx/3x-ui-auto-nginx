@@ -7,20 +7,20 @@ description: "Set up Telegram Proxy, share personal links and QR codes, check tr
 
 [VPM guide](index.md) · [Premium overview](../index.md)
 
-With VPM 2.8, you can run Telegram Proxy on its own with one domain name. Manage access for family or teammates in the terminal. Each client gets a key, a private link, and a QR code. All you need on your phone is Telegram.
+Telegram Proxy runs on its own in VPM 2.8. One domain name is enough. From the terminal, you can give each person a private link and QR code, check traffic usage, or revoke access for one profile. All you need on your phone is Telegram.
 
 - **New VPS?** [Install the proxy](#install) and [connect your first device](#connect).
 - **Already running a proxy?** [Keep your old link while switching to individual links](#upgrade).
 - **Sharing access?** [Add a client](#clients) and optionally [set limits](#limits).
 - **Someone forwarded a link?** [Rotate just that client's key](#access).
 
-Connect to the VPS over SSH as root, run `vpm`, and open **[3] Telegram Proxy**. All menu paths below start here.
+To manage clients, sign in to your VPS over SSH as root, run `vpm`, and select **[3] Telegram Proxy**.
 
 ## Install and connect Telegram {#install}
 
-Use an [activated VPM](setup.md#activate) and a dedicated name such as `tg.example.com`. In your [DNS dashboard](setup.md#choose-apps), give it one A record pointing to the public IPv4 address of the VPS. If you use AAAA, [check inbound IPv6](settings.md#network) first. Allow TCP/80 and TCP/443 for certificate issuance and the website.
+[Activate VPM](setup.md#activate) if needed. Prepare a dedicated name such as `tg.example.com`. In your [DNS dashboard](setup.md#choose-apps), give it one A record pointing to the public IPv4 address of the VPS. If you use AAAA, [check inbound IPv6](settings.md#network) first. Allow TCP/80 and TCP/443 for certificate issuance and the website.
 
-1. **On the VPS**, select **[1] Install Telegram Proxy**. Enter the name you prepared. If VPM cannot detect your public IPv4 address, look it up in your provider's dashboard and enter it manually.
+1. **On the VPS over SSH as root**, run `vpm` and select **[3] Telegram Proxy** → **[1] Install Telegram Proxy**. Enter the name you prepared. If VPM cannot detect your public IPv4 address, look it up in your provider's dashboard and enter it manually.
 2. On **Connection to Telegram**, press Enter for a direct connection. If the VPS needs your SOCKS5 proxy to reach Telegram, enter it as `host:port`. VPM checks connectivity before installing.
 3. Review **Setup summary** and confirm. For your first app, VPM may offer [automatic Ubuntu updates](settings.md#automatic).
 4. Wait for VPM to confirm that Telegram Proxy is running. Save the link for the first client, **Default**, in a secure place. A QR code appears if the terminal supports UTF-8 and has enough room. Press Enter to return to the main menu.
@@ -69,8 +69,8 @@ In Telegram Proxy, open **[2] Manage clients** → **client name** → **[5] Lim
 
 ### Traffic allowance {#traffic}
 
-1. Select **[1] Traffic limit**. Try `2 GiB`. Uploads and downloads share the same 2 GiB allowance. There's no automatic monthly reset.
-2. Check the byte count and compare the new limit with the usage on the client card. If the limit is at or below usage, data transfer stops immediately. For example, with 1 GiB used and a 2 GiB limit, 1 GiB remains.
+1. If the client already has a quota, check usage on their card first. In **Limits**, select **[1] Traffic limit**. Try `2 GiB`. Uploads and downloads share the same 2 GiB allowance. There's no automatic monthly reset.
+2. Check the exact byte count before confirming. If the limit is at or below usage, data transfer stops immediately. For example, with 1 GiB used and a 2 GiB limit, 1 GiB remains.
 3. Select **Apply**. Check usage and the remaining allowance on the card. If it says **Exhausted**, raise the limit above usage or select **[3] Remove traffic limit** and confirm. Removing a limit does not reset usage.
 
 Enter a positive whole number. The default unit is MiB. You can specify `B`, `KiB`, `MiB`, `GiB`, `TiB` or `Б`, `КиБ`, `МиБ`, `ГиБ`, `ТиБ`. For example, `2gib` and `2 GiB` are equivalent. Fractions, `MB`, and `GB` aren't accepted. **0** cancels the entry.

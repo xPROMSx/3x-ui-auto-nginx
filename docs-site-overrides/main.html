@@ -345,8 +345,8 @@ function setupPremium(root) {
         note(tr('Личная ссылка','Private link'), credential(c), 'gold')
         note('tg.example.com', '443')
         rule()
-        note(tr('В VPM здесь будут ссылка и QR-код. Передай их только владельцу профиля.',
-          'VPM shows a link and QR code here. Share them only with this client.'))
+        note(tr('Это пример. На VPS передай личную ссылку или QR-код только владельцу профиля.',
+          'This is a sample. On your VPS, share the private link or QR code only with this client.'))
         if (c.enabled && !exhausted(c)) {
           if (c.connected) note(tr('Telegram подключён','Telegram connected'), '✓', 'ok')
           else option(1, tr('Подключиться в демо','Connect in demo'), () => {
@@ -362,7 +362,7 @@ function setupPremium(root) {
         if (detail) note(detail, '✓', 'ok')
         note(tr('Текущий трафик','Current traffic'), traffic(c.traffic))
         note(tr('Соединения / IP', 'Connections / IP'), c.connected ? '2 / 1' : '0 / 0')
-        note(tr('Расход квоты','Quota used'), allowance(c, tr))
+        note(c.quota ? tr('Расход квоты','Quota used') : cap, allowance(c, tr))
         if (c.quota) note(tr('Осталось','Remaining'), volume(left(c), tr), exhausted(c) ? 'gold' : 'ok')
         note(tr('Лимит IP','IP limit'), c.ips || noLimit)
         rule()
@@ -486,7 +486,14 @@ function setupPremium(root) {
         rule()
         if (pending) note(tr('Выбери строку, чтобы увидеть изменения до подтверждения.',
           'Select an update to preview all changes before confirming.'))
-        else note(tr('Обновлений нет','No updates available'), '✓', 'ok')
+        else {
+          note(tr('Обновлений нет','No updates available'), '✓', 'ok')
+          if (installed.length) option(1, tr('Повторить пример обновления','Replay update demo'), () => {
+            state.sites = apps.slice(0, 3)
+            state.nginx = true
+            center()
+          })
+        }
         more('updates')
         return
       }
@@ -501,7 +508,7 @@ function setupPremium(root) {
         note(tr('Версии программ, файлы сайтов и сертификаты сохраняются.',
           'Software versions, site files, and certificates stay the same.'))
       } else {
-        note(tr('Версия программы','Software version'), current, 'ok')
+        note(tr('Версия программы','Software version'), tr('Без изменений','Unchanged'), 'ok')
         if (!applied && !state.sites[i]) {
           note(tr('Сайт уже обновлён.','Site already up to date.'))
           return
@@ -510,8 +517,9 @@ function setupPremium(root) {
         note(sites, domains[i].length, 'gold')
         domains[i].forEach(domain => note(domain, applied ? '✓' : '', 'ok'))
         if (i === 2 && (applied ? shared : state.nginx)) {
-          note(tr('Включены общие правила Nginx и маршруты других приложений.',
-            'Includes shared Nginx rules and routes for other apps.'), '✓', 'gold')
+          if (applied) note(tr('Конфигурация Nginx обновлена.','Nginx configuration updated.'), '✓', 'ok')
+          else note(tr('Вместе с сайтом обновятся общие правила Nginx, включая маршруты других приложений.',
+            'Updating this site will also apply shared Nginx rules, including routes for other apps.'), '!', 'gold')
         }
         note(tr('Без переустановки и перезапуска приложения. Ссылки и настройки сохраняются.',
           'No app reinstall or restart. Links and settings stay the same.'))
