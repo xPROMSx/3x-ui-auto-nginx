@@ -218,7 +218,11 @@ vps-tabs a[aria-selected="true"]::after {
 .vps-offer { padding:clamp(1rem,2.4vw,1.55rem); overflow-wrap:anywhere }
 .vps-offer:focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
 .md-typeset .vps-offer > :last-child { margin-bottom:0 }
-.md-typeset .vps-offer .md-typeset__table, .md-typeset .vps-offer table:not([class]) { width:100% }
+.md-typeset .vps-offer .md-typeset__table { width:100% }
+.md-typeset .vps-offer table:not([class]) {
+  display:table; width:100%; table-layout:fixed; overflow-wrap:anywhere;
+}
+.md-typeset .vps-offer table:not([class]) th:first-child { width:34% }
 @media print {
   .vps-bar { display:none }
   .vps-offer[hidden] { display:block !important }
@@ -246,6 +250,8 @@ vps-tabs a[aria-selected="true"]::after {
   vps-tabs strong, vps-tabs small { grid-column:1 }
   vps-tabs small { font-size:.65rem }
   .vps-offer { padding:.82rem }
+  .md-typeset .vps-offer table:not([class]) th:first-child { width:43% }
+  .md-typeset .vps-offer table:not([class]) :is(th,td) { padding:.6em; min-width:0 }
   .md-typeset .vps-offer .md-button { display:block; text-align:center; padding:.65em .45em }
   .vps-bonus { padding:.75rem }
 }
