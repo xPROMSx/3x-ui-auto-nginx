@@ -863,10 +863,11 @@ cmd_backup() {
     quick_check "$DB"
     for path in "${RUNTIME_PATHS[@]}"; do collect_path "$path"; done
     if (( RESUME_XUI )); then
-        systemctl start x-ui && systemctl is-active --quiet x-ui || die 'Cannot return x-ui to its original active state.'
-        RESUME_XUI=0
-        write_restore_phase backup || die "Cannot record Backup service recovery."
-        ok 'x-ui returned to its original active state'
+        resume_backup_services runtime || {
+            BACKUP_TRACKING=0
+            warn_restore_blocked "$BACKUP_STORE/.restore-pending"
+            return 1
+        }
     else
         ok 'x-ui remains inactive'
     fi
@@ -3100,6 +3101,51 @@ finish_committed_restore() {
     ROLLBACK_DIR=''
 }
 
+resume_backup_services() {
+    local service failed=0 policy index
+    for service in x-ui AdGuardHome certbot.timer; do
+        case $service in
+            x-ui) index=0; (( RESUME_XUI )) || continue ;;
+            certbot.timer) index=1; (( RESUME_CERTBOT_TIMER )) || continue ;;
+            AdGuardHome) index=2; (( RESUME_AGH )) || continue ;;
+        esac
+        policy=active
+        if ! systemctl is-active --quiet "$service"; then
+            policy=$(systemctl is-enabled "$service" 2>/dev/null) || :
+            if [[ -z $policy ]]; then
+                policy=$(systemctl show "$service" -p LoadState --value 2>/dev/null) || :
+            fi
+            case "$policy" in
+                enabled|enabled-runtime) ;;
+                disabled) [[ ${BACKUP_ENABLED:index:1} == 0 ]] && policy=resume ;;
+                masked|masked-runtime|not-found) ;;
+                *) warn "Не удалось проверить / Cannot read systemctl is-enabled $service"; failed=1; continue ;;
+            esac
+        fi
+        if [[ $policy == disabled || $policy == masked* || $policy == not-found ]]; then
+            warn "$service ($policy): запуск пропущен, проверьте службу. / Start skipped, check service policy."
+        elif [[ $service == AdGuardHome ]] && ! preflight_target_adguard resume; then
+            failed=1
+            continue
+        elif [[ $policy != active ]] && { ! systemctl start "$service" || ! systemctl is-active --quiet "$service"; }; then
+            warn "Не удалось запустить $service после Backup. / Cannot restore $service after Backup."
+            failed=1
+            continue
+        elif [[ $service == x-ui ]]; then
+            ok 'x-ui returned to its original active state'
+        fi
+        case $service in
+            x-ui) RESUME_XUI=0 ;;
+            AdGuardHome) RESUME_AGH=0 ;;
+            certbot.timer) RESUME_CERTBOT_TIMER=0 ;;
+        esac
+        write_restore_phase backup || { warn "Cannot record Backup service recovery for $service."; return 1; }
+        # Only a successful early return leaves the timer paused for the tree copy.
+        if [[ ${1:-} == runtime && $service == x-ui ]]; then return 0; fi
+    done
+    (( ! failed ))
+}
+
 finish_pending_restore() {
     local pending=$1 restore_phase returned=0
     if ! read_restore_phase "$pending"; then
@@ -3107,44 +3153,7 @@ finish_pending_restore() {
         return 1
     fi
     if [[ $restore_phase == backup ]]; then
-        local service failed=0 policy index
-        for service in x-ui AdGuardHome certbot.timer; do
-            case $service in
-                x-ui) index=0; (( RESUME_XUI )) || continue ;;
-                certbot.timer) index=1; (( RESUME_CERTBOT_TIMER )) || continue ;;
-                AdGuardHome) index=2; (( RESUME_AGH )) || continue ;;
-            esac
-            policy=active
-            if ! systemctl is-active --quiet "$service"; then
-                policy=$(systemctl is-enabled "$service" 2>/dev/null) || :
-                if [[ -z $policy ]]; then
-                    policy=$(systemctl show "$service" -p LoadState --value 2>/dev/null) || :
-                fi
-                case "$policy" in
-                    enabled|enabled-runtime) ;;
-                    disabled) [[ ${BACKUP_ENABLED:index:1} == 0 ]] && policy=resume ;;
-                    masked|masked-runtime|not-found) ;;
-                    *) warn "Не удалось проверить / Cannot read systemctl is-enabled $service"; failed=1; continue ;;
-                esac
-            fi
-            if [[ $policy == disabled || $policy == masked* || $policy == not-found ]]; then
-                warn "$service ($policy): запуск пропущен, проверьте службу. / Start skipped, check service policy."
-            elif [[ $service == AdGuardHome ]] && ! preflight_target_adguard resume; then
-                failed=1
-                continue
-            elif [[ $policy != active ]] && { ! systemctl start "$service" || ! systemctl is-active --quiet "$service"; }; then
-                warn "Не удалось запустить $service после Backup. / Cannot restore $service after Backup."
-                failed=1
-                continue
-            fi
-            case $service in
-                x-ui) RESUME_XUI=0 ;;
-                AdGuardHome) RESUME_AGH=0 ;;
-                certbot.timer) RESUME_CERTBOT_TIMER=0 ;;
-            esac
-            write_restore_phase backup || return 1
-        done
-        (( ! failed )) && retire_restore_journal "$pending" || return 1
+        resume_backup_services && retire_restore_journal "$pending" || return 1
         return 0
     fi
     if [[ "$restore_phase" == committed ]]; then

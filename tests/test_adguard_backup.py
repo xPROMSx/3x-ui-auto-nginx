@@ -769,6 +769,27 @@ enable_agh_updates
         self.assertFalse(f.path('/var/backups/x-ui/.restore-pending').exists())
         self.assertFalse(list(f.path('/var/backups/x-ui').glob('*.tar.gz')))
 
+    def test_xui_policy_before_agh_pause(self):
+        self.fixture.check_xui_copy_matrix(with_agh=True)
+
+    def test_failed_xui_start_retains_only_xui_pause(self):
+        self.install_fixture()
+        f = self.fixture
+        store = f.path('/var/backups/x-ui')
+        pending = store/'.restore-pending'
+        result = f.run_tool('backup', FAIL_XUI_START='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Cannot restore x-ui', result.stderr)
+        self.assertNotIn('Backup completed', result.stdout)
+        self.assertFalse(list(store.glob('*.tar.gz')) or list(store.glob('*.partial')))
+        self.assertEqual(f.commands().count(['systemctl', 'start', 'x-ui']), 1)
+        self.assertTrue(pending.read_text().startswith('backup 1 0 0 '))
+        self.assertEqual(self.agh_actions(), [])
+        self.assertEqual(self.service_policy()[0]['certbot.timer'], 'active')
+        self.assertEqual(f.run_tool('recover-restore').returncode, 0)
+        self.assertFalse(pending.exists())
+        self.assertEqual(self.service_policy()[0]['x-ui'], 'active')
+
     def test_backup_observes_admin_disable_while_copying(self):
         f=self.fixture
         self.install_fixture()
