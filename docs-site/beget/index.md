@@ -7,12 +7,16 @@ hide:
 
 # VPS в России {#vps-beget}
 
-<nav class="vps-choice" aria-label="Выбор хостинга" markdown="span">
-  <a href="#beget-vps" target="_self"><span aria-hidden="true">:lucide-star:</span><strong>Beget</strong><small>Мой выбор</small></a>
-  <a href="#hsvds" target="_self"><span aria-hidden="true">:lucide-wallet:</span><strong>HSVDS</strong><small>от 205,92 ₽/мес.</small></a>
-</nav>
+<div class="vps-picker" markdown>
 
-<section class="vps-offer" id="beget-vps" aria-labelledby="beget" markdown>
+<div markdown="span" class="vps-bar">
+<vps-tabs aria-label="Выбор хостинга">
+  <a id="beget-vps" href="#beget-vps" target="_self" aria-controls="beget-vps-panel"><span aria-hidden="true">:lucide-star:</span><strong>Beget</strong><small>Мой выбор</small></a>
+  <a id="hsvds" href="#hsvds" target="_self" aria-controls="hsvds-panel"><span aria-hidden="true">:lucide-wallet:</span><strong>HSVDS</strong><small>от 205,92 ₽/мес.</small></a>
+</vps-tabs>
+</div>
+
+<section class="vps-offer" id="beget-vps-panel" aria-labelledby="beget" markdown>
 
 ## Почему я рекомендую Beget {#beget}
 
@@ -61,11 +65,11 @@ hide:
 
 </section>
 
-<section class="vps-offer" id="hsvds" aria-labelledby="hsvds-budget" markdown>
+<section class="vps-offer" id="hsvds-panel" aria-labelledby="hsvds-budget" markdown>
 
-## Бюджетный VPS в Москве {#hsvds-budget}
+## Недорогой VPS от HSVDS {#hsvds-budget}
 
-Для российского входного сервера в каскаде можно взять минимальный тариф **HSVDS**. Публичный IPv4 и безлимитный трафик уже входят в цену.
+Для входного сервера в каскаде подойдёт базовый тариф HSVDS в Москве. Публичный IPv4 и безлимитный трафик уже входят в цену.
 
 <div class="vps-bonus" markdown>
 
@@ -75,7 +79,7 @@ hide:
 
 [Зарегистрироваться в HSVDS](https://hsvds.ru/signup/?refid=20250713-2415361-221){ .md-button .md-button--primary target="_blank" rel="noopener noreferrer sponsored" }
 
-<small>Бонус для новых пользователей. Проект тоже получает вознаграждение. <a href="https://hsvds.ru/referral/" target="_blank" rel="noopener noreferrer">Условия бонуса</a></small>
+<small>Бонус для новых пользователей. Проект тоже получает вознаграждение. <a href="https://hsvds.ru/referral/?refid=20250713-2415361-221" target="_blank" rel="noopener noreferrer sponsored">Условия бонуса</a></small>
 
 </div>
 
@@ -95,9 +99,11 @@ hide:
 
 Если планируешь хранить на сервере резервные копии или вести подробные журналы, я бы выбрал 2 ГБ памяти и 20 ГБ на диске.
 
-Для установки выбери доступный образ чистой Ubuntu 24.04 LTS или 26.04 LTS (amd64). Перед оплатой сверь [тарифы HSVDS](https://hsvds.ru/rates/){ target="_blank" rel="noopener noreferrer" }.
+Для установки выбери доступный образ чистой Ubuntu 24.04 LTS или 26.04 LTS (amd64). Перед оплатой сверь [тарифы HSVDS](https://hsvds.ru/rates/?refid=20250713-2415361-221){ target="_blank" rel="noopener noreferrer sponsored" }.
 
 </section>
+
+</div>
 
 После создания VPS переходи к [руководству по подготовке сервера и домена](../guides/vps-domain.md).
 

@@ -7,12 +7,16 @@ hide:
 
 # VPS in Russia {#vps-in-russia-beget}
 
-<nav class="vps-choice" aria-label="Hosting provider" markdown="span">
-  <a href="#beget-vps" target="_self"><span aria-hidden="true">:lucide-star:</span><strong>Beget</strong><small>My pick</small></a>
-  <a href="#hsvds" target="_self"><span aria-hidden="true">:lucide-wallet:</span><strong>HSVDS</strong><small>From ₽205.92/mo</small></a>
-</nav>
+<div class="vps-picker" markdown>
 
-<section class="vps-offer" id="beget-vps" aria-labelledby="why-i-recommend-beget" markdown>
+<div markdown="span" class="vps-bar">
+<vps-tabs aria-label="Hosting provider">
+  <a id="beget-vps" href="#beget-vps" target="_self" aria-controls="beget-vps-panel"><span aria-hidden="true">:lucide-star:</span><strong>Beget</strong><small>My pick</small></a>
+  <a id="hsvds" href="#hsvds" target="_self" aria-controls="hsvds-panel"><span aria-hidden="true">:lucide-wallet:</span><strong>HSVDS</strong><small>From ₽205.92/mo</small></a>
+</vps-tabs>
+</div>
+
+<section class="vps-offer" id="beget-vps-panel" aria-labelledby="why-i-recommend-beget" markdown>
 
 ## Why I recommend Beget {#why-i-recommend-beget}
 
@@ -61,11 +65,11 @@ Before ordering, check availability in Moscow and the total price including a pu
 
 </section>
 
-<section class="vps-offer" id="hsvds" aria-labelledby="hsvds-budget" markdown>
+<section class="vps-offer" id="hsvds-panel" aria-labelledby="hsvds-budget" markdown>
 
-## A budget VPS in Moscow {#hsvds-budget}
+## A budget VPS from HSVDS {#hsvds-budget}
 
-For the Russian entry server in a cascade, consider the entry-level **HSVDS** plan. The price includes a public IPv4 address and unlimited traffic.
+For a cascade, you can use the basic HSVDS plan in Moscow as your entry server. The price includes a public IPv4 address and unlimited traffic.
 
 <div class="vps-bonus" markdown>
 
@@ -75,7 +79,7 @@ Sign up through my referral link. For example, make a first deposit of ₽500 an
 
 [Sign up for HSVDS](https://hsvds.ru/signup/?refid=20250713-2415361-221){ .md-button .md-button--primary target="_blank" rel="noopener noreferrer sponsored" }
 
-<small>New customers only. The project also earns a referral commission. <a href="https://hsvds.ru/referral/" target="_blank" rel="noopener noreferrer">Bonus terms (in Russian)</a></small>
+<small>New customers only. The project also earns a referral commission. <a href="https://hsvds.ru/referral/?refid=20250713-2415361-221" target="_blank" rel="noopener noreferrer sponsored">Bonus terms (in Russian)</a></small>
 
 </div>
 
@@ -95,9 +99,11 @@ I tested this configuration as the entry server in a cascade. Even with 3X-UI AU
 
 If you plan to store backups on the server or keep detailed logs, I'd choose 2 GB of RAM and 20 GB of storage.
 
-Choose a clean Ubuntu 24.04 LTS or 26.04 LTS image for amd64, depending on availability. Check [HSVDS pricing](https://hsvds.ru/rates/){ target="_blank" rel="noopener noreferrer" } before paying.
+Choose a clean Ubuntu 24.04 LTS or 26.04 LTS image for amd64, depending on availability. Check [HSVDS pricing](https://hsvds.ru/rates/?refid=20250713-2415361-221){ target="_blank" rel="noopener noreferrer sponsored" } before paying.
 
 </section>
+
+</div>
 
 Once your VPS is ready, follow the [VPS and domain preparation guide](../guides/vps-domain.md).
 
