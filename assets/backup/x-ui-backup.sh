@@ -3595,6 +3595,11 @@ acquire_stack_lock() {
         return 1
     fi
     local pending=/var/backups/x-ui/.restore-pending
+    if [[ ${1:-} == restore-clients && ( -e $paths || -L $paths ) && ( -e $pending || -L $pending ) ]]; then
+        printf '%s\n' 'Конфликт снимка путей подписок и журнала Backup/Restore. Сохраните оба.' \
+            'Subscription path snapshot conflicts with the Backup/Restore journal. Keep both.' >&2
+        return 1
+    fi
     [[ ${1:-} == lock-check || ( ! -e "$pending" && ! -L "$pending" ) ]] || recover_pending_restore "$pending" "${1:-}"
 }
 

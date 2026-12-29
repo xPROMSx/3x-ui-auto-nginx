@@ -115,7 +115,9 @@ class ClientRestore(unittest.TestCase):
                     finally:
                         os._exit(2)
                 self.assertEqual(os.waitpid(pid, 0)[1], signal.SIGKILL)
-                self.assertTrue((self.root/restore.PENDING/'previous.json').is_file())
+                snapshot = self.root / restore.PENDING
+                self.assertTrue((snapshot/'previous.json').is_file())
+                self.assertTrue((snapshot/'restore.py').read_bytes() == Path(restore.__file__).read_bytes())
                 self.services['x-ui'] = cut in ('start', 'reload')
                 with closing(sqlite3.connect(self.root / restore.DB)) as db, db:
                     db.execute('CREATE TABLE IF NOT EXISTS clients (id TEXT PRIMARY KEY)')
@@ -128,6 +130,13 @@ class ClientRestore(unittest.TestCase):
                 with closing(sqlite3.connect(self.root / restore.DB)) as db:
                     self.assertTrue(db.execute('SELECT 1 FROM clients WHERE id=?', (cut,)).fetchone())
                 self.assertEqual(list((self.root / 'var/lib').iterdir()), [])
+
+    def test_missing_recovery_source_prevents_pause(self):
+        with patch.object(restore, '__file__', str(self.root/'missing.py')):
+            self.assertEqual(self.apply()[0], ('cannot save restore.py in the private snapshot', [], None))
+        self.assert_original()
+        self.assertFalse(self.calls)
+        self.assertFalse(list((self.root/'var/lib').iterdir()))
 
     def test_retire_failure_reports_applied_paths(self):
         with patch.object(restore,'retire_paths',side_effect=OSError):
@@ -224,7 +233,10 @@ class ClientRestore(unittest.TestCase):
         self.assertEqual(stage, 'start x-ui and verify settings')
         self.assertEqual(components, ['x-ui'])
         self.assertEqual(recovery.stat().st_mode & 0o777, 0o700)
-        self.assertEqual({p.name for p in recovery.iterdir()}, {'includes.conf', 'clash.yaml.tpl', 'previous.json'})
+        self.assertEqual({p.name for p in recovery.iterdir()},
+                         {'includes.conf', 'clash.yaml.tpl', 'previous.json', 'restore.py'})
+        for path in recovery.iterdir():
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         previous = json.loads((recovery / 'previous.json').read_text())
         self.assertEqual(previous['settings'], SETTINGS)
         self.assertEqual((recovery / 'includes.conf').read_bytes(), self.before[restore.INCLUDES])
