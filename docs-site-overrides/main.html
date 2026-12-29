@@ -21,7 +21,9 @@ function openVpmQuestion() {
 window.addEventListener('hashchange', openVpmQuestion)
 customElements.define('vpm-faq', class extends HTMLElement {
   connectedCallback() {
-    requestAnimationFrame(openVpmQuestion)
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', openVpmQuestion, {once:true})
+    } else requestAnimationFrame(openVpmQuestion)
   }
 })
 
@@ -140,8 +142,8 @@ function setupPremium(root) {
       }
     }
   })
-  displayApp(0)
-  find('a[href="#xray"]').onclick = () => displayApp(1)
+  displayApp(location.hash === '#xray' ? 1 : 0)
+  find('[data-xray]').onclick = () => displayApp(1)
 
   const selected = [true, false, true, true]
   let both = false
@@ -1028,7 +1030,6 @@ function setupPremium(root) {
     }
   })
   render(0, false)
-  if (location.hash === '#xray') displayApp(1)
 }
 </script>
 {% if page and page.url in config.extra.pairs %}

@@ -7,7 +7,6 @@ hide:
 ---
 
 <div class="vpm2">
-<vpm-init></vpm-init>
 <div class="hero">
 <canvas aria-hidden="true">
 </canvas>
@@ -22,7 +21,7 @@ hide:
 <button type="button" class="link try" data-demo="0">Try the demo ↗</button>
 </div>
 <div class="highlights">
-<a href="#xray"><span>Choose connections for each XRAY client<small>Use REALITY and XHTTP on your phone and just REALITY on your router.</small></span></a>
+<a data-xray href="#xray"><span>Choose connections for each XRAY client<small>Use REALITY and XHTTP on your phone and just REALITY on your router.</small></span></a>
 <a href="#telegram"><span>Manage Telegram access<small>Share personal links and set traffic and IP limits.</small></span></a>
 <a href="guide/transfer.md"><span>Bring your AUTO NGINX clients<small>Keep the panel domain to preserve subscription links.</small></span></a>
 <a href="#cascade"><span>Change your exit country<small>Replace the exit VPS in a cascade without changing device settings.</small></span></a>
@@ -377,6 +376,7 @@ hide:
 <button>Close ×</button>
 <img alt="Sample site">
 </dialog>
+<vpm-init></vpm-init>
 </div>
 
 !!! note "Attribution and use of materials"

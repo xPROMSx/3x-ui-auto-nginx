@@ -7,7 +7,6 @@ hide:
 ---
 
 <div class="vpm2">
-<vpm-init></vpm-init>
 <div class="hero">
 <canvas aria-hidden="true">
 </canvas>
@@ -22,7 +21,7 @@ hide:
 <button type="button" class="link try" data-demo="0">Открыть демо ↗</button>
 </div>
 <div class="highlights">
-<a href="#xray"><span>Выбери подключения для каждого клиента XRAY<small>На телефоне используй REALITY и XHTTP, на роутере только REALITY.</small></span></a>
+<a data-xray href="#xray"><span>Выбери подключения для каждого клиента XRAY<small>На телефоне используй REALITY и XHTTP, на роутере только REALITY.</small></span></a>
 <a href="#telegram"><span>Управляй доступом к Telegram<small>Выдай личные ссылки и задай лимиты трафика и IP.</small></span></a>
 <a href="guide/transfer.md"><span>Перенеси клиентов из AUTO NGINX<small>Сохрани домен панели, и пользователям не придётся менять ссылки.</small></span></a>
 <a href="#cascade"><span>Меняй страну выхода<small>Замени выходной VPS в каскаде сразу для всех устройств.</small></span></a>
@@ -377,6 +376,7 @@ hide:
 <button>Закрыть ×</button>
 <img alt="Пример сайта">
 </dialog>
+<vpm-init></vpm-init>
 </div>
 
 !!! note "Авторство и использование материалов"
