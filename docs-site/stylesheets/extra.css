@@ -186,6 +186,54 @@ body:has(.landing-hero, .vpm2) .md-grid { max-width:74rem }
   .md-typeset .guide-cards > ul > li { padding: .8rem .85rem; }
 }
 
+/* VPS selection. Keep both offers readable in print and without :has(). */
+.vps-choice {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem;
+  margin:1rem 0 1.35rem;
+}
+.md-typeset .vps-choice a {
+  display:grid; grid-template-columns:auto 1fr; align-items:center; column-gap:.7rem; row-gap:.12rem;
+  padding:.7rem 1rem; border:1px solid var(--rule); border-radius:.7rem;
+  text-decoration:none; line-height:1.3; color:var(--ink); background:var(--surface);
+}
+.vps-choice a > span { grid-row:span 2; color:var(--accent); font-size:1.15rem }
+.vps-choice strong { font-size:.94rem; letter-spacing:-.02em }
+.vps-choice small { font-size:.69rem; color:var(--muted) }
+.md-typeset .vps-choice a:is(:hover,:focus-visible) { border-color:var(--gleam); color:var(--hover) }
+.vps-choice a:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+@media screen {
+  .vps-choice:not(:has(~ #hsvds:target, ~ #hsvds :target)) ~ #hsvds,
+  .vps-choice:has(~ #hsvds:target, ~ #hsvds :target) ~ #beget-vps { display:none }
+  .vps-choice:not(:has(~ #hsvds:target, ~ #hsvds :target)) a[href="#beget-vps"],
+  .vps-choice:has(~ #hsvds:target, ~ #hsvds :target) a[href="#hsvds"] {
+    border-color:var(--gleam); background:var(--tint); box-shadow:inset 0 -3px var(--gleam);
+  }
+}
+.vps-offer { scroll-margin-top:12rem }
+.md-typeset .vps-offer h2 {
+  color:var(--ink); font-size:clamp(1.18rem,2.2vw,1.48rem); font-weight:680; letter-spacing:-.032em;
+  margin:1.55rem 0 .6rem; line-height:1.2; text-wrap:balance; scroll-margin-top:6rem;
+}
+.md-typeset .vps-offer h2:first-child { margin-top:0 }
+.md-typeset .vps-offer p:has(> .md-button) { margin-bottom:.38rem }
+.md-typeset .vps-offer small { display:block; font-size:.69rem; line-height:1.5; color:var(--muted) }
+.md-typeset .vps-offer p:has(> small) { margin-top:0 }
+.vps-bonus {
+  margin:1.1rem 0; padding:1rem 1.15rem; border:1px solid var(--rule); border-radius:.8rem;
+  background:linear-gradient(115deg,var(--tint),var(--surface) 85%);
+}
+.md-typeset .vps-bonus > p:first-child { margin:0; color:var(--accent); font-size:1.06rem }
+.md-typeset .vps-bonus > p:nth-child(2) { margin-top:.35rem }
+.md-typeset .vps-bonus > :last-child { margin-bottom:0 }
+@media (max-width:40em) {
+  .md-typeset .vps-choice a { grid-template-columns:1fr; text-align:center; padding:.65rem .18rem }
+  .vps-choice a > span { display:none }
+  .vps-choice small { font-size:.65rem }
+  .vps-offer { scroll-margin-top:10rem }
+  .md-typeset .vps-offer .md-button { display:block; text-align:center; padding:.65em .5em }
+  .vps-bonus { padding:.85rem }
+}
+
 /* Home page */
 .md-typeset .landing-hero {
   container-type:inline-size;
