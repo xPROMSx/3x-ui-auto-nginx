@@ -739,6 +739,7 @@ telemt_present() {
         /etc/systemd/system/telemt.service /etc/systemd/system/telemt.service.d \
         /usr/lib/systemd/system/telemt.service /lib/systemd/system/telemt.service \
         /etc/nginx/conf.d/telemt-web-manager.conf /etc/nginx/conf.d/telemt-web-manager-acme.conf \
+        /etc/nginx/sites-enabled/zz-telemt-web-manager.conf /etc/nginx/sites-enabled/zz-telemt-web-manager-acme.conf \
         /etc/nginx/stream-sni.d/telemt-web-manager.conf /etc/nginx/stream-upstreams.d/telemt-web-manager.conf \
         /etc/letsencrypt/renewal-hooks/deploy/telemt-web-manager; do
         [[ ! -e "$path" && ! -L "$path" ]] || return 0
@@ -808,18 +809,29 @@ ng, certs = staged(nginx), staged(certroot)
 stream = ng/'stream-enabled/stream.conf'
 if stream.is_file() and re.search(r'# telemt-web-manager|twm_frontend', read(stream)):
     sys.exit(11)  # the bash side prints the refusal block for Backup or Restore
-vhost = ng/'conf.d/telemt-web-manager.conf'
-files = (vhost, ng/'conf.d/telemt-web-manager-acme.conf', ng/'stream-sni.d/telemt-web-manager.conf',
+vhosts = (ng/'conf.d/telemt-web-manager.conf', ng/'sites-enabled/zz-telemt-web-manager.conf')
+acme = (ng/'conf.d/telemt-web-manager-acme.conf', ng/'sites-enabled/zz-telemt-web-manager-acme.conf')
+files = (*vhosts, *acme, ng/'stream-sni.d/telemt-web-manager.conf',
          ng/'stream-upstreams.d/telemt-web-manager.conf', certs/'renewal-hooks/deploy/telemt-web-manager')
 if not any(os.path.lexists(path) for path in files):
     sys.exit(0)
-names = set(re.findall(r'\bserver_name\s+([a-z0-9.-]+)\s*;', read(vhost))) if vhost.is_file() else set()
-host = names.pop() if len(names) == 1 else None
+# Old v3 archives can retain only the late ACME vhost and its lineage.
+# Never infer ownership from ACME when an HTTPS file is ambiguous.
+def domain(path):
+    if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
+        return None
+    text = re.sub(r'(?m)#.*$', '', read(path))
+    names = set(re.findall(r'\bserver_name\s+([^;]+);', text)) - {'_'}
+    return names.pop().strip() if len(names) == 1 else None
+http = [p for p in (*vhosts, *acme) if os.path.lexists(p)]
+names = {domain(p) for p in http}
+host = names.pop() if len(names) == 1 and (mode == 'restore' or any(p in vhosts for p in http)) else None
 if host and not all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label) for label in host.split('.')):
     host = None
 lineage = ()
 if not host:
-    print(f'[WARN] Cannot determine the TWPM domain from {live(vhost)}; its Certbot lineage stays in the archive.', file=sys.stderr)
+    sources = ', '.join(map(live, http or vhosts))
+    print(f'[WARN] Cannot determine the TWPM domain from {sources}; its Certbot lineage stays in the archive.', file=sys.stderr)
 else:
     hooks = [certs/'renewal-hooks/deploy'/name for name in ('3x-ui-auto-nginx', '3x-ui-auto-nginx-vision')]
     word = re.compile(r'(?<![A-Za-z0-9_.-])' + re.escape(host) + r'(?![A-Za-z0-9_.-])')
