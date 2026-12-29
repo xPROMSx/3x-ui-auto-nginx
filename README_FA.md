@@ -27,10 +27,10 @@
 
 [📣 کانال تلگرام](https://t.me/promsdev) · [📚 همهٔ راهنماهای پروژه و 3x-ui](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
 
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo">
   <picture>
-    <source media="(max-width: 680px)" srcset="docs-site/assets/readme/premium-en-mobile.svg">
-    <img src="docs-site/assets/readme/premium-en.svg" width="900" alt="درباره VPS PREMIUM MANAGER بیشتر بدانید">
+    <source media="(prefers-color-scheme: light)" srcset="docs-site/assets/readme/vpm-en-light.png">
+    <img src="docs-site/assets/readme/vpm-en-dark.png" width="900" alt="نسخهٔ نمایشی VPS PREMIUM MANAGER را در مرورگر باز کنید">
   </picture>
 </a>
 
@@ -695,16 +695,11 @@ TWPM از Telemt با HTTPS واقعی، دامنهٔ مستقل و همان Ngi
 
 ## 💎 VPS PREMIUM MANAGER
 
-با VPS PREMIUM MANAGER می‌توانید 3X-UI AUTO NGINX، XRAY AUTO LITE و Telegram Web Proxy Manager را از یک منو مدیریت کنید.
+می‌توانید 3X-UI با پنل وب یا Xray بدون پنل را انتخاب کنید و در صورت نیاز Telegram Proxy و AdGuard Home را اضافه کنید. از یک منو کلاینت‌ها را مدیریت کنید، هر برنامه را جداگانه به‌روز کنید و از تنظیمات همهٔ برنامه‌ها در یک فایل پشتیبان بگیرید.
 
-- امکانات اختصاصی Premium
-- دسترسی زودهنگام به به‌روزرسانی‌های بزرگ
-- انجمن خصوصی و پشتیبانی فنی
-- مشارکت در انتخاب قابلیت‌های بعدی
+VPM به اشتراک نیاز دارد. استفاده از 3X-UI AUTO NGINX همچنان رایگان است.
 
-نسخه‌های مستقل همچنان رایگان و بدون اشتراک در دسترس هستند.
-
-[**درباره VPS PREMIUM MANAGER بیشتر بدانید**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/)
+[**مشاهدهٔ نسخهٔ نمایشی**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo) · [مقایسهٔ امکانات](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [انتقال کلاینت‌ها از AUTO NGINX](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
 
 <a id="support-development"></a>
 

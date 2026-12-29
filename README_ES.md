@@ -27,10 +27,10 @@
 
 [📣 Canal de Telegram](https://t.me/promsdev) · [📚 Todas las guías del proyecto y de 3x-ui](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
 
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo">
   <picture>
-    <source media="(max-width: 680px)" srcset="docs-site/assets/readme/premium-en-mobile.svg">
-    <img src="docs-site/assets/readme/premium-en.svg" width="900" alt="Descubre VPS PREMIUM MANAGER">
+    <source media="(prefers-color-scheme: light)" srcset="docs-site/assets/readme/vpm-en-light.png">
+    <img src="docs-site/assets/readme/vpm-en-dark.png" width="900" alt="Abrir la demo de VPS PREMIUM MANAGER en el navegador">
   </picture>
 </a>
 
@@ -695,16 +695,11 @@ Si al abrir el panel de **3x-ui** en **Chrome, Edge o Brave** con Windows 11 apa
 
 ## 💎 VPS PREMIUM MANAGER
 
-Gestiona tu VPS desde un solo menú. VPS PREMIUM MANAGER reúne 3X-UI AUTO NGINX, XRAY AUTO LITE y Telegram Web Proxy Manager.
+Elige 3X-UI con panel web o Xray sin panel. Puedes añadir Telegram Proxy y AdGuard Home. Desde un mismo menú puedes gestionar clientes, actualizar cada aplicación por separado y guardar la configuración de todas en una sola copia de seguridad.
 
-- Funciones exclusivas de Premium
-- Acceso anticipado a las actualizaciones principales
-- Comunidad privada y soporte técnico
-- Participación en la elección de las próximas funciones
+VPM funciona por suscripción. Puedes seguir usando 3X-UI AUTO NGINX gratis.
 
-Puedes seguir usando las versiones independientes gratis y sin suscripción.
-
-[**Descubre VPS PREMIUM MANAGER**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/)
+[**Abrir la demo**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo) · [Comparar funciones](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [Transferir clientes desde AUTO NGINX](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
 
 <a id="support-development"></a>
 

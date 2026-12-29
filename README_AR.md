@@ -27,10 +27,10 @@
 
 [📣 قناة تيليجرام](https://t.me/promsdev) · [📚 جميع أدلة المشروع و3x-ui](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
 
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo">
   <picture>
-    <source media="(max-width: 680px)" srcset="docs-site/assets/readme/premium-en-mobile.svg">
-    <img src="docs-site/assets/readme/premium-en.svg" width="900" alt="تعرّف على VPS PREMIUM MANAGER">
+    <source media="(prefers-color-scheme: light)" srcset="docs-site/assets/readme/vpm-en-light.png">
+    <img src="docs-site/assets/readme/vpm-en-dark.png" width="900" alt="افتح العرض التفاعلي لـ VPS PREMIUM MANAGER في المتصفح">
   </picture>
 </a>
 
@@ -697,16 +697,11 @@ AdGuard Home مستقل عن DNS الخاص بنظام VPS. لا يؤدي تثب
 
 ## 💎 VPS PREMIUM MANAGER
 
-أدر خادم VPS من قائمة واحدة تجمع بين 3X-UI AUTO NGINX وXRAY AUTO LITE وTelegram Web Proxy Manager.
+اختر 3X-UI مع لوحة ويب أو Xray من دون لوحة. يمكنك إضافة Telegram Proxy وAdGuard Home حسب حاجتك. من قائمة واحدة يمكنك إدارة العملاء وتحديث كل تطبيق على حدة وحفظ إعدادات التطبيقات في نسخة احتياطية واحدة.
 
-- ميزات حصرية لمشتركي Premium
-- وصول مبكر إلى التحديثات الرئيسية
-- مجتمع خاص ودعم فني
-- المشاركة في اختيار الميزات القادمة
+يتطلب VPM اشتراكًا. يمكنك الاستمرار في استخدام 3X-UI AUTO NGINX مجانًا.
 
-تظل الإصدارات المستقلة متاحة مجانًا دون اشتراك.
-
-[**تعرّف على VPS PREMIUM MANAGER**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/)
+[**افتح العرض التفاعلي**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo) · [قارن الميزات](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [انقل العملاء من AUTO NGINX](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
 
 <a id="support-development"></a>
 
