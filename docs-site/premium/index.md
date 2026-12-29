@@ -117,16 +117,27 @@ hide:
 <div class="show" hidden>
 </div>
 </div>
-<div class="gallery">
-<h2>Сайт на домене прокси</h2>
-<p class="lead">VPM выбирает из 12 дизайнов для 3X-UI и XRAY и ещё 6 для Telegram Proxy. На двух доменах одного приложения сайты будут разными. Вот два примера.</p>
+<div class="gallery" id="sites">
+<div class="split">
+<div>
+<div class="label">Генератор сайтов VPM</div>
+<h2>Свой сайт на каждом домене прокси</h2>
+<p class="lead">Сразу после установки прокси по его адресу в браузере откроется готовый сайт со статьями и иллюстрациями. Если у приложения два домена, VPM создаст два сайта с разным дизайном.</p>
+<div class="jump"><a class="link" href="#updates">Как обновить сайты без переустановки ↓</a></div>
+</div>
+<div class="site-count">
+<p><strong>19 584</strong> сочетания названий, цветов, иллюстраций и текстов</p>
+<div class="line">3X-UI и XRAY<b>5 184</b></div>
+<div class="line">Telegram Proxy<b>14 400</b></div>
+</div>
+</div>
 <div class="vpm-grid block">
-<button>
-<img loading="lazy" alt="Signalbay Operations" src="../assets/vpm-signal.png">
-<span>Signalbay Operations　↗</span></button>
-<button>
-<img loading="lazy" alt="Sundayline Studio" src="../assets/vpm-studio.png">
-<span>Sundayline Studio　↗</span></button>
+<button type="button" aria-label="Увеличить пример Signalbay Operations">
+<img loading="lazy" alt="Главная страница Signalbay Operations" src="../assets/vpm-signal.png">
+<span>Signalbay Operations　⤢</span></button>
+<button type="button" aria-label="Увеличить пример Sundayline Studio">
+<img loading="lazy" alt="Главная страница Sundayline Studio" src="../assets/vpm-studio.png">
+<span>Sundayline Studio　⤢</span></button>
 </div>
 </div>
 </div>
@@ -188,7 +199,7 @@ hide:
 <div class="box" id="updates">
 <div class="label">Центр обновлений</div>
 <h3>Новые сайты без переустановки</h3>
-<p>Вышли новые материалы для доменов прокси? Открой приложение в Центре обновлений. VPM покажет домены и весь список изменений до подтверждения.</p>
+<p>Когда в VPM появятся новые сайты, их можно установить через Центр обновлений. Выбери приложение и проверь, какие домены и настройки затронет обновление. Ты сам решаешь, когда его применить.</p>
 <p>Если меняются только сайты, приложения продолжают работать, а ссылки остаются прежними. Для 3X-UI менеджер отдельно проверит версии панели и ядра Xray и предложит обновить устаревшие компоненты.</p>
 <div class="move-actions">
 <button type="button" class="link try" data-demo="5">Обновить сайты в демо ↗</button>

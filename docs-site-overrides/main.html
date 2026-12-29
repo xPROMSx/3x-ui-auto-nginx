@@ -40,7 +40,11 @@ function setupPremium(root) {
   dialog.querySelector('button').onclick = () => dialog.close()
   root.querySelectorAll('.gallery button').forEach(button => {
     button.onclick = () => {
-      dialog.querySelector('img').src = button.querySelector('img').src
+      const sample = button.querySelector('img')
+      const image = dialog.querySelector('img')
+      image.src = sample.src
+      image.alt = sample.alt
+      dialog.setAttribute('aria-label', sample.alt)
       dialog.showModal()
     }
   })
@@ -757,42 +761,60 @@ function setupPremium(root) {
 
     function updates() {
       const nginx = tr('Конфигурация Nginx','Nginx configuration')
-      const sites = tr('Замена сайтов','Replace sites')
-      const available = tr('Доступно','Available')
+      const replacement = i => i === 2 ? tr('Замена сайта','Replace site') : tr('Замена сайтов','Replace sites')
       const done = tr('Обновлено','Updated')
       const domains = [['panel.example.com','reality.example.com'], ['reality.example.com','xhttp.example.com'], ['tg.example.com']]
       const center = () => render(5)
-      if (!view) {
-        note('VPM ' + version, current, 'ok')
-        note(available, pending, pending ? 'gold' : 'ok')
+      const name = i => i === 'vpm' ? 'VPM ' + version : i === 'nginx' ? nginx : names[i]
+      const available = i => i === 'nginx' ? state.nginx : Boolean(state.sites[i])
+      if (!view || view === 'checked') {
+        note(tr('Доступно','Available'), pending, pending ? 'gold' : 'ok')
         rule()
-        let n = 2
-        names.forEach((name, i) => {
-          if (!apps[i]) return
-          if (state.sites[i]) option(n, name, () => render(5, true, 'review', null, {index:i}), sites, 'gold')
-          else note(name, current, 'ok')
-          n++
-        })
-        if (state.nginx) option(n, nginx, () => render(5, true, 'review', null, {index:3}), change, 'gold')
+        // Number the components, not just the pending updates.
+        let n = 1
+        function component(i) {
+          const update = available(i)
+          const label = i === 'nginx' ? change : replacement(i)
+          option(n++, name(i), () => render(5, true, 'review', null, {index:i}),
+            update ? '↑ ' + label : current, update ? 'gold' : 'ok')
+        }
+        component('vpm')
+        apps.forEach((active, i) => { if (active) component(i) })
+        if (installed.length) component('nginx')
         rule()
-        if (pending) note(tr('Выбери строку, чтобы увидеть изменения до подтверждения.',
-          'Select an update to preview all changes before confirming.'))
-        else {
-          note(tr('Обновлений нет','No updates available'), '✓', 'ok')
-          if (installed.length) option(1, tr('Повторить пример обновления','Replay update demo'), () => {
+        option(n++, tr('Проверить обновления','Check for updates'), () => render(5, true, 'checked'))
+        if (!pending) {
+          note(view === 'checked' ? tr('Проверка завершена. Обновлений нет.', 'Check complete. No updates available.')
+            : tr('Обновлений нет','No updates available'), '✓', 'ok')
+          if (installed.length) option(n, tr('Повторить пример обновления','Replay update demo'), () => {
             state.sites = apps.slice(0, 3)
             state.nginx = true
             center()
           })
+        } else if (view === 'checked') {
+          note(tr('Проверка завершена','Check complete'), '✓', 'ok')
+        } else {
+          note(tr('Выбери компонент, чтобы посмотреть изменения.', 'Select a component to review changes.'))
         }
         more('updates')
         return
       }
       const {index:i, shared} = detail
-      const isNginx = i === 3
+      const isNginx = i === 'nginx'
       const applied = view === 'applied'
       goBack = view === 'proxy' ? () => render(3) : view === 'xray' ? () => render(2) : center
-      note('<strong>' + (isNginx ? nginx : names[i]) + '</strong>', applied ? done : tr('Сводка','Review'), applied ? 'ok' : 'gold')
+      const heading = '<strong>' + name(i) + '</strong>'
+      if (!applied && !available(i)) {
+        note(heading, current, 'ok')
+        if (i === 'vpm') note(tr('Установлена последняя версия менеджера. Приложения обновляются отдельно.',
+          'You have the latest version of VPM. You can update apps separately.'))
+        else if (isNginx) note(tr('Все изменения конфигурации уже применены.',
+          'All configuration changes have been applied.'))
+        else if (domains[i]) domains[i].forEach(domain => note(domain, '✓', 'ok'))
+        else note(tr('Установлена последняя доступная версия.', 'The latest available version is installed.'))
+        return
+      }
+      note(heading, applied ? done : tr('Сводка','Review'), applied ? 'ok' : 'gold')
       if (i === 1 && state.xray.stopped) {
         note(tr('Для обновления запусти XRAY.', 'Start XRAY before updating.'))
         option(1, 'XRAY', () => render(2))
@@ -805,12 +827,8 @@ function setupPremium(root) {
           'Software versions, site files, and certificates stay the same.'))
       } else {
         note(tr('Версия программы','Software version'), tr('Без изменений','Unchanged'), 'ok')
-        if (!applied && !state.sites[i]) {
-          note(tr('Сайт уже обновлён.','Site already up to date.'))
-          return
-        }
         rule()
-        note(sites, domains[i].length, 'gold')
+        note(replacement(i), domains[i].length, applied ? 'ok' : 'gold')
         domains[i].forEach(domain => note(domain, applied ? '✓' : '', 'ok'))
         if (i === 2 && (applied ? shared : state.nginx)) {
           if (applied) note(tr('Конфигурация Nginx обновлена.','Nginx configuration updated.'), '✓', 'ok')
@@ -847,9 +865,12 @@ function setupPremium(root) {
     if (!page) {
       note(tr('Обновление менеджера','Manager update'), current, 'ok')
       note('<b>' + tr('Приложения','Applications') + '</b>')
-      names.forEach((name, i) => option(i+1, name, () => render(i+1),
-        apps[i] ? running : blocked(i) ? tr('Недоступно','Unavailable') : tr('Не установлен','Not installed'),
-        apps[i] ? 'ok' : 'dim'))
+      names.forEach((name, i) => {
+        const stopped = i === 1 && state.xray.stopped
+        const status = stopped ? tr('Остановлен','Stopped') : apps[i] ? running
+          : blocked(i) ? tr('Недоступно','Unavailable') : tr('Не установлен','Not installed')
+        option(i+1, name, () => render(i+1), status, stopped ? 'gold' : apps[i] ? 'ok' : 'dim')
+      })
       rule()
       note('<b>' + tr('Управление','Management') + '</b>')
       option(5, pending ? '<span class="ok">' + labels[4] + '</span>' : labels[4],

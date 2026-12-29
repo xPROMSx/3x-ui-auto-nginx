@@ -784,6 +784,11 @@ body:has(.landing-hero, .vpm2) .md-grid { max-width:74rem }
 .md-typeset .vpm2 .test-note { margin-top:22px; padding:12px 0 0; border-top:1px solid var(--line); font-size:14px; color:var(--muted) }
 .md-typeset .vpm2 .test-note strong { color:var(--text) }
 .md-typeset .vpm2 .gallery { margin-top:64px }
+.md-typeset .vpm2 .site-count { padding:clamp(20px,3vw,36px); border-radius:17px; background:var(--card); border:1px solid var(--line) }
+.md-typeset .vpm2 .site-count strong { display:block; font-size:clamp(48px,5vw,72px); line-height:1; letter-spacing:-.045em; font-weight:650; color:var(--gold); margin-bottom:8px }
+.md-typeset .vpm2 .site-count p { font-size:clamp(16px,1.25vw,19px); margin-bottom:18px; text-wrap:balance }
+.md-typeset .vpm2 .site-count .line { border-top:1px solid var(--line); padding-top:10px; margin-top:10px }
+.md-typeset .vpm2 .site-count b { font-variant-numeric:tabular-nums; white-space:nowrap }
 .md-typeset .vpm2 .gallery img,
 .md-typeset .vpm2 dialog img { display:block; width:100% }
 .md-typeset .vpm2 .gallery button { overflow:hidden; border:1px solid var(--line); border-radius:14px; background:var(--card); text-align:left }

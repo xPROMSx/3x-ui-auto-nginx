@@ -117,16 +117,27 @@ hide:
 <div class="show" hidden>
 </div>
 </div>
-<div class="gallery">
-<h2>A website on your proxy domain</h2>
-<p class="lead">VPM selects from 12 designs for 3X-UI and XRAY and 6 more for Telegram Proxy. An app with two domains gets two different designs. Here are two examples.</p>
+<div class="gallery" id="sites">
+<div class="split">
+<div>
+<div class="label">VPM website generator</div>
+<h2>A website for every proxy domain</h2>
+<p class="lead">As soon as you install your proxy, anyone who visits its domain in a browser sees a full website with articles and illustrations. If an app uses two domains, VPM gives each site a different design.</p>
+<div class="jump"><a class="link" href="#updates">How to refresh sites without reinstalling ↓</a></div>
+</div>
+<div class="site-count">
+<p><strong>19,584</strong> combinations of names, colors, illustrations, and text</p>
+<div class="line">3X-UI and XRAY<b>5,184</b></div>
+<div class="line">Telegram Proxy<b>14,400</b></div>
+</div>
+</div>
 <div class="vpm-grid block">
-<button>
-<img loading="lazy" alt="Signalbay Operations" src="../assets/vpm-signal.png">
-<span>Signalbay Operations　↗</span></button>
-<button>
-<img loading="lazy" alt="Sundayline Studio" src="../assets/vpm-studio.png">
-<span>Sundayline Studio　↗</span></button>
+<button type="button" aria-label="Enlarge preview of Signalbay Operations">
+<img loading="lazy" alt="Signalbay Operations home page" src="../assets/vpm-signal.png">
+<span>Signalbay Operations　⤢</span></button>
+<button type="button" aria-label="Enlarge preview of Sundayline Studio">
+<img loading="lazy" alt="Sundayline Studio home page" src="../assets/vpm-studio.png">
+<span>Sundayline Studio　⤢</span></button>
 </div>
 </div>
 </div>
@@ -188,7 +199,7 @@ hide:
 <div class="box" id="updates">
 <div class="label">Update center</div>
 <h3>Fresh sites without a reinstall</h3>
-<p>New content for your proxy domains? Open the app in the Update center. VPM lists the domains and every change before you confirm.</p>
+<p>When new sites are available, open the Update center and select an app. Review the domains and settings that will change, then choose when to apply the update.</p>
 <p>When only websites change, apps keep running and links stay valid. For 3X-UI, VPM checks the panel and Xray core versions separately and offers to update outdated components.</p>
 <div class="move-actions">
 <button type="button" class="link try" data-demo="5">Update demo sites ↗</button>
