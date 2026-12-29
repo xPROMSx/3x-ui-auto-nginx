@@ -864,8 +864,12 @@ cmd_backup() {
     for path in "${RUNTIME_PATHS[@]}"; do collect_path "$path"; done
     if (( RESUME_XUI )); then
         resume_backup_services runtime || {
-            BACKUP_TRACKING=0
-            warn_restore_blocked "$BACKUP_STORE/.restore-pending"
+            # A failed start already went on to the timer. A failed journal
+            # write after returning x-ui still needs the normal EXIT cleanup.
+            if (( RESUME_XUI )); then
+                BACKUP_TRACKING=0
+                warn_restore_blocked "$BACKUP_STORE/.restore-pending"
+            fi
             return 1
         }
     else
