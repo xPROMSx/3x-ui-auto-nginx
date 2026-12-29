@@ -583,14 +583,6 @@ def usable(record):
             and (limit <= 0 or traffic.get('up', 0) + traffic.get('down', 0) < limit))
 
 
-def json_endpoints(configs):
-    return {(protocol, server['address'], server['port'])
-            for config in configs for outgoing in config['outbounds']
-            if (protocol := outgoing['protocol']) in ('vless', 'trojan', 'hysteria')
-            for server in (outgoing['settings'].get('vnext') or outgoing['settings'].get('servers')
-                           or [outgoing['settings']])}
-
-
 def verify_subscriptions(reader, panel, origin, paths, settings, full):
     if not settings['subEnable']:
         return 'subscription service disabled'
@@ -625,8 +617,7 @@ def verify_subscriptions(reader, panel, origin, paths, settings, full):
             if actual != expected:
                 return 'Mihomo provider endpoints or credentials differ'
         if settings['subJsonEnable'] and endpoints:
-            configs = json.loads(reader.fetch(panel, origin + paths['subJsonPath'] + sub_id))
-            if json_endpoints(configs) != endpoints:
+            if reader.json_endpoints(reader.fetch(panel, origin + paths['subJsonPath'] + sub_id)) != endpoints:
                 return 'JSON endpoints differ'
     return 'verified'
 

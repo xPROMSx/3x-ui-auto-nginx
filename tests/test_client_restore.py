@@ -301,6 +301,52 @@ class ClientRestore(unittest.TestCase):
                              'subscription service disabled')
         fetch.assert_not_called()
 
+    def test_json_subscription_profiles_and_endpoints(self):
+        record = dict(email='one', subId='fixture', enable=True, expiryTime=0, totalGB=0)
+        row = dict(protocol='vless', settings={'clients': [{'email': 'one', 'id': 'synthetic'}]})
+        full = [(record, {1: (row, [])})]
+        self.panel.base = ORIGIN + '/panel/'
+        settings = {**FORMATS, **TARGET}
+        links = ['vless://synthetic@deploy.example:443']
+        self.panel.request.side_effect = lambda path, *args: {
+            'obj': settings if path.endswith('defaultSettings') else links}
+        def profile(address='deploy.example', port=443, protocol='vless'):
+            return {'outbounds': [{'protocol': protocol, 'settings': {'vnext': [
+                {'address': address, 'port': port}]}}]}
+        def fetch(panel, url, *, user_agent=None):
+            if url.startswith(TARGET['subJsonURI']):
+                return data
+            if user_agent and not url.endswith('?provider=1'):
+                return ('url: ' + url + '?provider=1').encode()
+            return '\n'.join(links).encode()
+        def verify():
+            return restore.verify_subscriptions(reader, self.panel, ORIGIN, TARGET, settings, full)
+        with patch.object(reader, 'fetch', side_effect=fetch) as requests:
+            for value in (profile(), [profile()]):
+                data = json.dumps(value).encode()
+                with self.subTest(shape=type(value).__name__, operation='restore'):
+                    self.assertEqual(verify(), 'verified')
+                with self.subTest(shape=type(value).__name__, operation='initial'):
+                    reader.subscription(self.panel, 'fixture', [row], 'one')
+            for data in (b'{}', b'[]', b'[{}]', b'null', b'42', b'{', b'{"outbounds":[]}',
+                         b'{"outbounds":[{"protocol":"freedom"}]}'):
+                with self.subTest(invalid=data):
+                    with self.assertRaises(ValueError):
+                        reader.subscription(self.panel, 'fixture', [row], 'one')
+                    with self.assertRaises(ValueError):
+                        verify()
+            for wrong in (profile('other.example'), profile(port=8443), profile(protocol='trojan')):
+                data = json.dumps(wrong).encode()
+                self.assertEqual(verify(), 'JSON endpoints differ')
+            settings['subJsonEnable'] = False
+            data = b'{'
+            self.assertEqual(verify(), 'verified')
+            reader.subscription(self.panel, 'fixture', [row], 'one')
+            record['limitHwid'] = 1
+            requests.reset_mock()
+            self.assertEqual(verify(), 'HTTP probe would occupy a device slot')
+            requests.assert_not_called()
+
     def test_partial_warns_only_when_raw_or_json_path_changed(self):
         for archive, paths, warns in (
             (SETTINGS, 'already applied', False),
