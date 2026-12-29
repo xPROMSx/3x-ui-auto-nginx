@@ -1821,6 +1821,30 @@ esac
                 self.assertTrue(lineages(f, panel))
                 self.assertTrue(lineages(f, reality))
 
+    def test_missing_agh_workdir_blocks_domains_before_acme(self):
+        from test_adguard_backup import AdGuardBackup
+        agh = AdGuardBackup('runTest')
+        agh.setUp()
+        self.addCleanup(agh.doCleanups)
+        agh.install_fixture()
+        f = self.fixture(optional=True)
+        before = f.state(), f.operation.guards(f.operation.discover()), f.services.copy()
+        run = f.operation.run
+        def real_backup(*args, **kwargs):
+            if args[:3] == ('bash', 'fixture-backup', 'backup'):
+                result = agh.fixture.run_tool(*args[2:], SHOW_WORKDIR=str(agh.root/'deleted'))
+                self.assertNotEqual(result.returncode, 0, "Unsafe Backup succeeded")
+                result.check_returncode()
+                return result.stdout.encode()
+            return run(*args, **kwargs)
+        with patch.object(f.operation, 'run', side_effect=real_backup), self.assertRaises(subprocess.CalledProcessError) as error:
+            f.change('new-panel.example','new-cover.example')
+        self.assertIn('AdGuard Home working directory is missing', error.exception.stderr)
+        self.assertEqual(before, (f.state(), f.operation.guards(f.operation.discover()), f.services))
+        self.assertFalse(any(args[0]=='certbot' for _,args in f.calls))
+        self.assertFalse(any(c[:2]==['systemctl','stop'] for c in agh.fixture.commands()))
+        self.assertFalse(f.p(f.module.STATE+'/journal.json').exists())
+
     def test_failures_backup_second_acme_nginx_sqlite_and_start_preserve_original(self):
         for failure in ('backup','issue-new-cover.example','validating complete candidate nginx','switching:nginx:-t',
                         'switching:systemctl:start:x-ui','sqlite'):
