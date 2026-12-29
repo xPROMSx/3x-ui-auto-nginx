@@ -651,27 +651,70 @@ class PersonalBackup(unittest.TestCase):
         self.seed_telemt(True,'site',modern=True)
         enabled=self.path('/etc/nginx/sites-enabled'); enabled.mkdir(exist_ok=True)
         self.path('/etc/nginx/conf.d/telemt-web-manager-acme.conf').rename(enabled/'zz-telemt-web-manager-acme.conf')
+        services=self.root/'services.json'
+        services.write_text(json.dumps({**json.loads(services.read_text()),'telemt.service':'active'}))
+        self.check_twpm_private_backups()
+
+    def retain_twpm_certificate(self):
+        # TWPM v2.0.0 uninstall_manager without delete_managed_certificate.
+        # The stream uninstall plan removes HTTPS and both routing includes.
+        for folder in ('conf.d','stream-sni.d','stream-upstreams.d'):
+            self.path('/etc/nginx/'+folder+'/telemt-web-manager.conf').unlink()
+        self.write('/var/lib/telemt-web-manager/certificate.json','{"domain":"telegram.example.com"}',0o600)
+        self.path('/var/lib/telemt-web-manager').chmod(0o700)
+        self.path('/var/lib/telemt-web-manager-acme/.well-known/acme-challenge').mkdir(parents=True)
+
+    def check_twpm_private_backups(self):
         key=self.path('/etc/letsencrypt/archive/telegram.example.com/privkey1.pem').read_bytes()
         self.assertTrue(key)
         live=self.telemt_live_state()
         services=self.root/'services.json'
-        before={**json.loads(services.read_text()),'telemt.service':'active'}
-        services.write_text(json.dumps(before))
+        before=json.loads(services.read_text())
         self.assertNotEqual(self.run_tool('backup',FAIL_COPY='1').returncode,0)
         self.assertEqual(json.loads(services.read_text()),before)
+        self.assertTrue(live==self.telemt_live_state())
         for _ in range(2):
-            archive=self.backup()
+            result=self.run_tool('backup')
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertIn('Backup completed successfully.',result.stdout)
+            archive,=self.path('/var/backups/x-ui').glob('*.tar.gz')
             with tarfile.open(archive) as bundle:
                 names=bundle.getnames()
                 self.assertIn(self.member('/etc/x-ui/x-ui.db'),names)
                 self.assertEqual(dict(config=any('telemt-web-manager' in p for p in names),
+                                      renewal=self.member('/etc/letsencrypt/renewal/telegram.example.com.conf') in names,
                                       lineage=any('telegram.example.com' in p for p in names),
                                       key=any(key==bundle.extractfile(m).read() for m in bundle if m.isfile() and m.size==len(key))),
-                                 dict(config=False,lineage=False,key=False))
+                                 dict(config=False,renewal=False,lineage=False,key=False))
+            self.assertNotIn('Cannot determine the TWPM domain',result.stderr)
+            self.assertTrue(live==self.telemt_live_state())
+            self.assertEqual(json.loads(services.read_text()),before)
             archive.rename(self.root/'checked.tar.gz')
-        self.assertTrue(live==self.telemt_live_state())
-        self.assertEqual(json.loads(services.read_text()),before)
         self.assertFalse(any(c[:2]==['systemctl','stop'] and 'telemt' in c[-1] for c in self.commands()))
+        return self.root/'checked.tar.gz'
+
+    def test_twpm_retained_certificate_after_uninstall(self):
+        for location in ('conf.d','sites-enabled'):
+            with self.subTest(location=location):
+                f=PersonalBackup('runTest'); f.setUp()
+                try:
+                    f.seed_hysteria_cover()
+                    f.seed_telemt(True,'keepalive',modern=True)
+                    if location=='sites-enabled':
+                        f.path('/etc/nginx/conf.d/telemt-web-manager-acme.conf').rename(
+                            f.path('/etc/nginx/sites-enabled/zz-telemt-web-manager-acme.conf'))
+                    f.retain_twpm_certificate()
+                    f.write('/etc/letsencrypt/archive/telegram.example.com/privkey2.pem','second fixture key',0o600)
+                    archive=f.check_twpm_private_backups()
+                    f.clear_telemt_restore_target()
+                    shutil.rmtree(f.path('/var/lib/telemt-web-manager'))
+                    shutil.rmtree(f.path('/var/lib/telemt-web-manager-acme'))
+                    result=f.run_tool('restore',archive)
+                    self.assertEqual(result.returncode,0,result.stderr)
+                    self.assertTrue(f.path('/etc/x-ui/x-ui.db').is_file())
+                    self.assertTrue(f.path('/etc/letsencrypt/live/example.com/fullchain.pem').is_file())
+                    self.assertFalse(f.path('/etc/letsencrypt/archive/telegram.example.com').exists())
+                finally: f.doCleanups()
 
     def test_restore_twpm_sites_enabled_residue_from_old_backup(self):
         self.seed_hysteria_cover()
@@ -697,12 +740,13 @@ class PersonalBackup(unittest.TestCase):
                                  for p in self.path(tree).rglob('*')))
 
     def test_twpm_changed_vhost_is_excluded_by_name(self):
-        for case in ('extra-directive','site-port','empty-map','no-manifest','other-format','no-domain','conflicting-acme','late-https'):
+        for case in ('extra-directive','site-port','empty-map','no-manifest','other-format','no-domain',
+                     'conflicting-acme','late-https','late-both','retained-no-name','retained-ambiguous'):
             with self.subTest(case=case):
                 f=PersonalBackup('runTest'); f.setUp()
                 try:
                     f.seed_telemt(True, 'site' if case == 'site-port' else 'keepalive', modern=True,
-                                  manifest=case not in ('site-port','no-manifest'), site_port=18082)
+                                  manifest=case not in ('site-port','no-manifest') and not case.startswith('retained-'), site_port=18082)
                     vhost=f.path('/etc/nginx/conf.d/telemt-web-manager.conf')
                     if case == 'extra-directive':
                         vhost.write_text(vhost.read_text().replace('    access_log off;','    access_log off;\n    add_header X-Custom twpm;',1))
@@ -716,9 +760,16 @@ class PersonalBackup(unittest.TestCase):
                     elif case == 'conflicting-acme':
                         acme=f.path('/etc/nginx/conf.d/telemt-web-manager-acme.conf')
                         acme.write_text(acme.read_text().replace('telegram.example.com','other.example.com'))
-                    elif case == 'late-https':
+                    elif case in ('late-https','late-both'):
                         enabled=f.path('/etc/nginx/sites-enabled');enabled.mkdir(exist_ok=True)
                         vhost.rename(enabled/'zz-telemt-web-manager.conf')
+                        if case=='late-both':
+                            f.path('/etc/nginx/conf.d/telemt-web-manager-acme.conf').rename(enabled/'zz-telemt-web-manager-acme.conf')
+                    elif case.startswith('retained-'):
+                        f.retain_twpm_certificate()
+                        acme=f.path('/etc/nginx/conf.d/telemt-web-manager-acme.conf')
+                        name='' if case=='retained-no-name' else 'server_name telegram.example.com other.example.com;'
+                        acme.write_text(re.sub(r'server_name [^;]+;',name,acme.read_text()))
                     live=f.telemt_live_state()
                     result=f.run_tool('backup')
                     self.assertEqual(result.returncode,0,result.stdout+result.stderr)
@@ -726,8 +777,9 @@ class PersonalBackup(unittest.TestCase):
                     with tarfile.open(next(f.path('/var/backups/x-ui').glob('*.tar.gz'))) as bundle:
                         names=bundle.getnames()
                     self.assertFalse(any('telemt-web-manager' in name for name in names))
-                    ambiguous=case in ('no-domain','conflicting-acme')
+                    ambiguous=case in ('no-domain','conflicting-acme','retained-no-name','retained-ambiguous')
                     self.assertEqual(any('telegram.example.com' in name for name in names), ambiguous)
+                    self.assertEqual(f.member('/etc/letsencrypt/archive/telegram.example.com/privkey1.pem') in names, ambiguous)
                     if ambiguous: self.assertIn('Cannot determine the TWPM domain',result.stderr)
                     self.assertFalse(any(c[:2] == ['systemctl','stop'] and 'telemt' in c[-1] for c in f.commands()))
                 finally: f.doCleanups()
@@ -758,7 +810,7 @@ class PersonalBackup(unittest.TestCase):
         self.assertEqual(archive.read_bytes(),original)
 
     def test_twpm_domain_shared_with_project_keeps_lineage(self):
-        for shared in ('panel-cert','project-hook','other-vhost','vision-hook','other-tls'):
+        for shared in ('panel-cert','project-hook','other-vhost','vision-hook','other-tls','retained-tls'):
             with self.subTest(shared=shared):
                 f=PersonalBackup('runTest'); f.setUp()
                 try:
@@ -767,7 +819,8 @@ class PersonalBackup(unittest.TestCase):
                         f.write('/root/cert/telegram.example.com/README','project certificate link directory\n')
                     elif shared == 'other-vhost':
                         f.write('/etc/nginx/conf.d/administrator.conf','server { server_name telegram.example.com; }\n')
-                    elif shared == 'other-tls':
+                    elif shared in ('other-tls','retained-tls'):
+                        if shared=='retained-tls': f.retain_twpm_certificate()
                         f.write('/etc/nginx/conf.d/administrator.conf',
                                 'server { server_name other.example.com; ssl_certificate /etc/letsencrypt/live/telegram.example.com/fullchain.pem; }\n')
                     elif shared == 'vision-hook':
@@ -782,7 +835,8 @@ class PersonalBackup(unittest.TestCase):
                         names=bundle.getnames()
                     self.assertFalse(any('telemt-web-manager' in name for name in names))
                     for path in ('/etc/letsencrypt/renewal/telegram.example.com.conf','/etc/letsencrypt/live/telegram.example.com',
-                                 '/etc/letsencrypt/archive/telegram.example.com/fullchain1.pem'):
+                                 '/etc/letsencrypt/archive/telegram.example.com/fullchain1.pem',
+                                 '/etc/letsencrypt/archive/telegram.example.com/privkey1.pem'):
                         self.assertIn(f.member(path),names)
                 finally: f.doCleanups()
 

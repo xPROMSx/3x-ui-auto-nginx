@@ -5043,6 +5043,9 @@ telegram_manager_action() (
            NR == 7 && /^readonly SCRIPT_VERSION=1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/ { version=$2 }
            END { if (count == 1) print version }
        ' "$manager") && [[ -n $version ]]; then
+        # Some early 1.x releases report an older SCRIPT_VERSION. Never
+        # select a manager below AUTO's previous compatible 1.x release.
+        version=$(printf '%s\n' 1.3.6 "$version" | sort -V | tail -n1)
         args=(--version "v$version")
     fi
     bash "$stage/install.sh" "${args[@]}"

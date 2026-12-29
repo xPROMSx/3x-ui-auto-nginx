@@ -1187,7 +1187,7 @@ curl() {
 }
 bash() {
     if [[ $EXPECT_LATEST == yes ]]; then [[ $# == 1 ]] || return 90
-    else [[ $# == 3 && $2 == --version && $3 == v1.3.5 ]] || return 91; fi
+    else [[ $# == 3 && $2 == --version && $3 == v1.3.6 ]] || return 91; fi
     cat "$1" > "$MARKER"; return "${BOOTSTRAP_EXIT:-0}"
 }
 telegram_manager_action

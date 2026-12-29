@@ -29,8 +29,15 @@ def bootstrap(root, first):
     for file in ('etc/nginx/nginx.conf','etc/nginx/stream-enabled/stream.conf','etc/x-ui/x-ui.db'):
         (root/file).touch()
     (root/'etc/os-release').write_text('ID=ubuntu\nVERSION_ID=26.04\n')
-    data=root/'var/lib/telemt/state'
-    data.write_text('unchanged')
+    preserved={}
+    for name in ('var/lib/telemt/state','etc/telemt/telemt.toml','var/lib/telemt-web-manager/web-link.txt',
+                 'var/www/telemt-web-manager/index.html','etc/nginx/stream-sni.d/telemt-web-manager.conf',
+                 'etc/letsencrypt/live/telegram.example/fullchain.pem'):
+        path=root/name
+        path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+        preserved[path]=os.urandom(32)
+        path.write_bytes(preserved[path])
+        path.chmod(0o600)
     library=root/'auto'
     library.write_text(relocated(INSTALLER,root))
     entry=root/'entry'
@@ -38,13 +45,16 @@ def bootstrap(root, first):
 recover_domain_operation() { :; }
 systemctl() { [[ $1 == is-active ]]; }
 nginx() { [[ $* == '-t -q' ]]; }
-curl() { cp "$FIXTURE/download" "${@: -1}"; }
+curl() { [[ -z $OFFLINE ]] || return 23; cp "$FIXTURE/download" "${@: -1}"; }
 entrypoint
 ''')
     (root/'download').write_text(r'''
 source "$FIXTURE/install.sh"
 resolve_manager_repository() { :; }
-resolve_manager_release() { MANAGER_TAG=${VERSION:-v$LATEST}; }
+resolve_manager_release() {
+    MANAGER_TAG=${VERSION:-v$LATEST}
+    printf '%s' "$MANAGER_TAG" > "$FIXTURE/selected"
+}
 download_manager_pair() {
     local tag=${MANAGER_TAG#v}
     cat > "$BOOTSTRAP_TMP/telemt-web-manager.sh" <<EOF
@@ -66,21 +76,38 @@ bootstrap_main "$@"
     manager=root/'opt/telemt-web-manager/telemt-web-manager.sh'
     helper=manager.parent/'lib/safety.py'
 
-    def launch(latest, expected=None, refusal=None):
+    def launch(latest, expected=None, refusal=None, offline=False):
         before=(manager.read_bytes(),helper.read_bytes()) if refusal else None
-        code,text=tty_run(entry,b'1\n4\n\n',env={'FIXTURE':str(root),'LATEST':latest})
-        check.assertEqual(code,1 if refusal else 0,text)
+        selected=root/'selected'
+        selected.unlink(missing_ok=True)
+        code,text=tty_run(entry,b'1\n4\n\n',env={'FIXTURE':str(root),'LATEST':latest,'OFFLINE':'1' if offline else ''})
+        check.assertEqual(code,23 if offline else 1 if refusal else 0,text)
+        if offline:
+            check.assertFalse(selected.exists())
+        else:
+            check.assertEqual(selected.read_text(),'v'+(expected or latest))
         if refusal:
             check.assertIn(refusal,text)
             check.assertNotIn('OPENED-',text)
             check.assertTrue(before==(manager.read_bytes(),helper.read_bytes()))
         else:
             check.assertIn('OPENED-'+(expected or latest),text)
-        check.assertEqual(data.read_text(),'unchanged')
+        check.assertTrue(all(p.read_bytes()==data for p,data in preserved.items()))
 
     launch(first)
     if first.startswith('1.'):
-        launch('2.0.0',expected=first)
+        # Historical SCRIPT_VERSION / UPDATE_MANAGER_VERSION, verified in
+        # telegram-web-proxy-manager v1.1.6 (5c70d111) and v1.3.0 (f3287418).
+        # Keep the compact installed pair here. Newer 1.x versions are simulated.
+        script,parser=manager.read_text(),helper.read_text()
+        for installed in ('1.1.2','1.2.0','1.3.5','1.3.6','1.3.10','1.10.0'):
+            manager.write_text(script.replace(first,installed))
+            helper.write_text(parser.replace(first,installed))
+            if installed=='1.2.0':
+                launch('2.0.0',refusal='Cannot download',offline=True)
+            expected=installed if installed in ('1.3.10','1.10.0') else '1.3.6'
+            launch('2.0.0',expected=expected)
+            launch('2.0.0',expected=expected)
     else:
         launch('2.1.0')
         launch('2.0.0',refusal='automatic downgrade refused')
@@ -88,6 +115,8 @@ bootstrap_main "$@"
         with manager.open('a') as out:
             out.write('readonly SCRIPT_VERSION=1.3.5\n')
         launch('2.1.1',refusal='ambiguous installed SCRIPT_VERSION')
+        manager.write_text(manager.read_text().replace('readonly SCRIPT_VERSION=2.1.0','broken'))
+        launch('2.1.1',refusal='Unrecognized manager version prologue')
 
 
 def routes(root, ipv6):
@@ -137,6 +166,12 @@ def routes(root, ipv6):
     check.assertIn(b'listen 127.0.0.1:7444 ssl',owned[live/'conf.d/telemt-web-manager.conf'])
     check.assertIn(b'127.0.0.1:7444',owned[live/'stream-upstreams.d/telemt-web-manager.conf'])
     check.assertIn(b'telegram.example twm_frontend;',owned[live/'stream-sni.d/telemt-web-manager.conf'])
+    # Confirm the retained-certificate fixture against the actual uninstall plan.
+    subprocess.run([sys.executable,root/'safety.py','nginx-uninstall-plan',*args],check=True)
+    removals={Path(edit['path']).relative_to(tree) for edit in json.loads(output.read_text())['edits']
+              if edit['content'] is None}
+    check.assertEqual(removals,{Path(folder)/'telemt-web-manager.conf'
+                                for folder in ('conf.d','stream-sni.d','stream-upstreams.d')})
     for path in tree.rglob('*'):
         if path.is_file() and not path.is_symlink():
             text=path.read_text().replace('/etc/letsencrypt/',str(f.p('/etc/letsencrypt'))+'/')
