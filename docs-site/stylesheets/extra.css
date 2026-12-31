@@ -1,19 +1,19 @@
 /* Shared reading palette. Keep application and warning colours independent. */
 body[data-md-color-scheme="default"] {
-  --paper:#fcfbf8;
-  --surface:#fff;
-  --wash:#f4f1ea;
+  --paper:#f6f3ec;
+  --surface:#fffcf6;
+  --wash:#ede6d8;
   --ink:#1c1c19;
   --copy:#363631;
   --muted:#65635c;
-  --rule:#e5e1d8;
+  --rule:#ded7c9;
   --accent:#865718;
   --hover:#613c08;
-  --tint:#f4ebd9;
+  --tint:#f0e4cc;
   --gleam:#c68d35;
   --action:#252521;
   --on-action:#fffdf8;
-  --code:#f2f0e9;
+  --code:#eee9de;
   --shadow:0 3px 12px #3a2c0b06;
 }
 body[data-md-color-scheme="slate"] {
@@ -192,6 +192,10 @@ body:has(.landing-hero, .vpm2) .md-grid { max-width:68rem }
 .md-typeset .md-code__button { color:var(--muted) }
 .md-typeset .md-code__button:is(:focus-visible,:hover) { color:var(--accent) }
 
+/* Keep secondary text fully legible over the warm reading surfaces. */
+.md-typeset :is(.landing-hero,.landing-capabilities,.vps-picker,.vps-choice) small,
+.md-typeset .landing-section-note { opacity:1 }
+
 /* Existing guide cards. */
 .md-typeset .guide-cards > ul > li {
   display: flex;
@@ -346,7 +350,11 @@ vps-tabs a[aria-selected="true"]::after {
 .md-typeset .landing-setup a, .md-typeset .landing-hub-card {
   display:flex; align-items:center; gap:.75rem; color:var(--ink); min-width:0;
 }
-.md-typeset .landing-setup a { padding:.9rem 0 0; border-top:1px solid var(--rule) }
+.md-typeset .landing-setup a:first-child { padding-top:.7rem; border-top:1px solid var(--rule) }
+.md-typeset .landing-setup .setup-hosting {
+  color:var(--accent); min-height:44px; font-size:max(.76rem,15px); font-weight:640; line-height:1.35;
+}
+.md-typeset .landing-setup .setup-hosting:is(:hover,:focus-visible) { color:var(--hover) }
 .md-typeset .landing-hub-mark, .landing-capabilities a > span:first-child {
   display:grid; place-items:center; color:var(--accent);
 }
@@ -357,12 +365,61 @@ vps-tabs a[aria-selected="true"]::after {
 .md-typeset .landing-setup strong { display:block; margin-bottom:3px }
 .md-typeset .landing-setup small { display:inline-block }
 .md-typeset .landing-setup small + small::before { content:"·"; margin-inline:.35em }
-.md-typeset .landing-hero :is(.landing-hub-card,.landing-setup a):is(:hover,:focus-visible) { color:var(--accent) }
+.md-typeset :is(.landing-hub-card,.landing-setup a:first-child):is(:hover,:focus-visible) { color:var(--accent) }
 .md-typeset .landing-hub-items {
-  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.5rem;
-  padding:1.35rem 2%; border-bottom:1px solid var(--rule);
+  display:grid; grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);
+  column-gap:3%; padding:1rem 2% 0 0;
 }
+.md-typeset .landing-hub-card { padding:.6rem 0; min-height:44px }
+.md-typeset .landing-hub-card + .landing-hub-card { border-top:1px solid var(--rule) }
 .md-typeset .landing-hub-arrow { color:var(--accent); font-size:1rem }
+
+/* One link to the provider comparison, shared by the home and setup pages. */
+.md-typeset a.vps-choice {
+  grid-row:span 2; display:grid; grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center; gap:.65rem clamp(.8rem,1.7vw,1.5rem);
+  padding:1rem clamp(1rem,2.1vw,1.75rem); border-radius:.96rem;
+  border:1px solid color-mix(in srgb,var(--gleam) 26%,var(--rule));
+  background:radial-gradient(ellipse at 0 90%,var(--tint),transparent 63%),var(--wash);
+  color:var(--ink); line-height:1.35;
+}
+.md-typeset .vps-choice-copy strong {
+  display:block; font-size:clamp(20px,1.55vw,24px); letter-spacing:-.032em; line-height:1.2;
+}
+.md-typeset .vps-choice-copy small {
+  display:block; margin-top:.35rem; color:var(--copy); font-size:max(14px,.72rem); line-height:1.5;
+}
+.vps-choice-copy small span { display:inline-block }
+.vps-choice-copy small span + span::before { content:"·"; margin-right:.4em; color:var(--accent) }
+.vps-choice-action {
+  display:inline-flex; align-items:center; justify-content:center; gap:.55rem;
+  min-height:44px; padding:.5rem .85rem; border-radius:.56rem;
+  font-size:max(14px,.73rem); font-weight:640; color:var(--accent);
+  border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);
+  background:color-mix(in srgb,var(--surface) 64%,transparent);
+}
+.vps-choice-action > span { font-size:1.25em; line-height:1 }
+.md-typeset a.vps-choice:is(:hover,:focus-visible) { border-color:var(--gleam); color:var(--hover) }
+.vps-choice:is(:hover,:focus-visible) .vps-choice-action { background:var(--surface); border-color:var(--accent) }
+
+/* Miniature rack with vent slots and brass status lights. */
+.vps-rack {
+  display:grid; gap:2px; width:clamp(64px,5.8vw,86px); aspect-ratio:1.22;
+  filter:drop-shadow(0 7px 6px #251a0c29);
+}
+.vps-rack i {
+  position:relative; border:1px solid #302a24; border-radius:5px;
+  background:linear-gradient(110deg,#403d39,#1c1b1a 62%,#312e29);
+  box-shadow:inset 0 1px #fff3,inset 0 -2px #0005,0 1px #d1a45f;
+}
+.vps-rack i::before, .vps-rack i::after { content:""; position:absolute; top:50%; transform:translateY(-50%) }
+.vps-rack i::before {
+  left:10%; width:44%; height:46%; background:repeating-linear-gradient(90deg,#100f0e 0 2px,#ffffff12 2px 4px);
+}
+.vps-rack i::after {
+  right:10%; width:5px; height:5px; border-radius:50%; background:#ffe1a1;
+  box-shadow:0 0 6px #f7bb60,-9px 0 #9f7950;
+}
 
 .md-typeset .landing-vpm, .md-typeset .vpm-feature {
   position:relative; isolation:isolate; display:grid; align-items:center; overflow:hidden;
@@ -425,7 +482,7 @@ vps-tabs a[aria-selected="true"]::after {
     padding:.55rem 0 0; border-left:0; border-top:1px solid #ffffff26; margin-top:.35rem;
   }
   .md-typeset .vpm-routes a { width:fit-content; gap:.4rem }
-  .md-typeset .landing-hub-items { gap:1rem; padding-inline:1% }
+  .md-typeset .landing-hub-items { column-gap:1rem; padding-inline:0 }
 }
 @media (max-width:47.99em) {
   .md-typeset .landing-intro { grid-template-columns:minmax(0,1fr) 32%; padding:1rem 0 1.6rem }
@@ -434,29 +491,48 @@ vps-tabs a[aria-selected="true"]::after {
   .md-typeset .landing-intro > :is(p,.landing-setup) { grid-column:1 / -1 }
   .md-typeset .landing-intro h1 { font-size:clamp(2rem,7.6vw,3rem) }
   .md-typeset .landing-intro > p { margin:1rem 0 }
-  .md-typeset .landing-hub-items { grid-template-columns:minmax(0,1fr); padding:1rem .3rem; gap:0 }
-  .md-typeset .landing-hub-card { padding:.55rem 0 }
+  .md-typeset .landing-hub-items { grid-template-columns:minmax(0,1fr); padding-top:.8rem }
+  .md-typeset .landing-hub-card { margin-inline:.4rem; padding:.7rem 0 }
+  .md-typeset .landing-hub-items .vps-choice { margin-bottom:.25rem }
   .md-typeset .landing-vpm { grid-template-columns:minmax(0,1fr); padding:1.2rem }
   .md-typeset .landing-vpm-actions { grid-area:auto; display:flex; flex-wrap:wrap; gap:.25rem 1rem; margin:.3rem 0 }
   .md-typeset .vpm-routes { grid-area:auto; display:grid; margin:0; justify-content:stretch }
   .md-typeset .vpm-routes a { width:100%; min-height:44px }
 }
 @media (max-width:36em) {
-  .md-typeset .landing-intro { grid-template-columns:minmax(0,1fr) 29%; gap:0; padding-top:.5rem }
+  .md-typeset .landing-intro { grid-template-columns:minmax(0,1fr) 26%; gap:0 12px; padding:.35rem 0 .8rem }
+  .md-typeset .landing-intro > p { margin:.85rem 0 .65rem }
+  .md-typeset .landing-setup a:first-child { padding-top:.5rem }
   .md-typeset .landing-intro-copy { display:contents }
   .md-typeset .landing-eyebrow, .md-typeset .landing-intro-copy > p { grid-column:1 / -1 }
   .md-typeset .landing-eyebrow { font-size:11px; letter-spacing:.075em }
   .md-typeset .landing-art { grid-area:2 / 2; align-self:center }
   .md-typeset .landing-art img { width:100% }
-  .md-typeset .landing-intro h1 { font-size:clamp(1.72rem,10.1vw,3rem); margin:.8rem 0 1rem }
-  .md-typeset .landing-intro:lang(en) h1 { font-size:clamp(1.48rem,8.75vw,2.8rem) }
+  .md-typeset .landing-intro h1 { font-size:clamp(1.5rem,9.55vw,3rem); margin:.8rem 0 }
+  .md-typeset .landing-intro:lang(en) h1 { font-size:clamp(1.35rem,8.2vw,2.8rem) }
   .md-typeset .landing-intro .md-button { flex:auto; padding:.72em .48em }
   .md-typeset .landing-intro .md-button--primary { flex-basis:100% }
   .md-typeset .landing-setup small { display:block }
   .md-typeset .landing-setup small + small::before { content:none }
   .md-typeset .landing-setup .landing-hub-mark { display:none }
+  .md-typeset .landing-vpm { padding:1rem }
   .md-typeset .landing-vpm-actions a { flex:auto; justify-content:center }
   .md-typeset .landing-vpm-heading .landing-next { display:none }
+}
+
+/* The guide column is narrower than the full landing page even on desktop. */
+@media (max-width:64em) {
+  .md-typeset .landing-hub-items .vps-choice { grid-template-columns:auto minmax(0,1fr) }
+  .landing-hub-items .vps-choice-action { grid-column:2; justify-self:start }
+  .landing-hub-items .vps-rack { grid-row:span 2 }
+}
+@media (max-width:40em) {
+  .md-typeset .vps-suggestion .vps-choice { grid-template-columns:auto minmax(0,1fr) }
+  .md-typeset a.vps-choice { padding:1rem; gap:.75rem }
+  .md-typeset .vps-choice .vps-rack { grid-row:auto; width:clamp(46px,15vw,64px) }
+  .md-typeset .vps-choice-action { grid-column:1 / -1; justify-self:stretch }
+  .vps-choice-copy small span { display:block }
+  .vps-choice-copy small span + span::before { content:none }
 }
 
 /* Two-column feature directory. Each row is a single keyboard stop. */
@@ -723,7 +799,7 @@ vps-tabs a[aria-selected="true"]::after {
 
 .md-typeset .vpm2 * { box-sizing:border-box }
 .md-typeset .vpm2 { scroll-behavior:smooth; scroll-padding-top:90px; --bg:#0b0c0e; --card:#131417; --text:#faf8f4; --muted:#b0b0b7; --line:#ffffff20; --gold:#ebc784; --green:#7fdfb2; color-scheme:dark }
-[data-md-color-scheme="default"] .md-typeset .vpm2 { --bg:#f7f6f2; --card:#fff; --text:#191918; --muted:#595956; --line:#18120024; --gold:#90601d; --green:#197252; color-scheme:light }
+[data-md-color-scheme="default"] .md-typeset .vpm2 { --bg:var(--paper); --card:var(--surface); --text:var(--ink); --muted:#59564e; --line:#18120024; --gold:#90601d; --green:#197252; color-scheme:light }
 
 .md-typeset .vpm2 { margin:0; background:var(--bg); color:var(--text); font:16px/1.58 var(--md-text-font-family) }
 .md-typeset .vpm2 a,

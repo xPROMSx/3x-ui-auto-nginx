@@ -33,9 +33,13 @@ AUTO sets up the 3X-UI panel, Xray, Nginx, and HTTPS for free. Choose connection
 
 <div class="landing-setup" markdown="span">
   <a href="guides/vps-domain.md">
-    <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
+    <span class="landing-hub-mark" aria-hidden="true">:lucide-book-open:</span>
     <span class="landing-hub-copy"><strong>Prepare your VPS and domain</strong><small>Ubuntu 24.04/26.04 LTS or Debian 13 · amd64</small><small>One domain is enough</small></span>
     <span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span>
+  </a>
+  <a class="setup-hosting" href="beget/index.md">
+    <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
+    Choose a VPS in Russia<span class="landing-next" aria-hidden="true">:lucide-arrow-right:</span>
   </a>
 </div>
 
@@ -59,15 +63,15 @@ AUTO sets up the 3X-UI panel, Xray, Nginx, and HTTPS for free. Choose connection
 
 <aside markdown class="landing-hub" aria-label="Community, hosting and support">
   <div class="landing-hub-items" markdown="span">
+    <a class="vps-choice" href="beget/index.md">
+      <span class="vps-rack" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="vps-choice-copy"><strong>VPS in Russia</strong><small><span>Beget with AMD EPYC</span> <span>HSVDS from ₽205.92/mo</span></small></span>
+      <span class="vps-choice-action">Choose a VPS<span aria-hidden="true">→</span></span>
+    </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-send:</span>
       <span class="landing-hub-copy"><strong>Project Telegram channel</strong><small>News, releases and discussions</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">↗</span>
-    </a>
-    <a class="landing-hub-card" href="beget/">
-      <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
-      <span class="landing-hub-copy"><strong>VPS in Russia</strong><small>Beget with AMD EPYC · HSVDS from ₽205.92/mo</small></span>
-      <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
     <a class="landing-hub-card" href="support/">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-heart:</span>
@@ -196,8 +200,6 @@ AUTO sets up the 3X-UI panel, Xray, Nginx, and HTTPS for free. Choose connection
 </div>
 
 <div class="chapter-copy" markdown>
-
-<small class="landing-section-note">Optional configuration · Recommended for your first installation</small>
 
 Renting a VPS is easy. Working out how to secure SSH access, where DNS queries go, which updates to install and why a kernel update might require a reboot is harder. We included these tasks in the installer so beginners do not have to piece together their own security setup from a dozen separate tutorials.
 

@@ -33,9 +33,13 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
 
 <div class="landing-setup" markdown="span">
   <a href="guides/vps-domain.md">
-    <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
+    <span class="landing-hub-mark" aria-hidden="true">:lucide-book-open:</span>
     <span class="landing-hub-copy"><strong>Как подготовить VPS и домен</strong><small>Ubuntu 24.04/26.04 LTS или Debian 13 · amd64</small><small>Достаточно одного домена</small></span>
     <span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span>
+  </a>
+  <a class="setup-hosting" href="beget/index.md">
+    <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
+    Выбрать VPS в России<span class="landing-next" aria-hidden="true">:lucide-arrow-right:</span>
   </a>
 </div>
 
@@ -59,15 +63,15 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
 
 <aside markdown class="landing-hub" aria-label="Сообщество, хостинг и поддержка">
   <div class="landing-hub-items" markdown="span">
+    <a class="vps-choice" href="beget/index.md">
+      <span class="vps-rack" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="vps-choice-copy"><strong>VPS в России</strong><small><span>Beget на AMD EPYC</span> <span>HSVDS от 205,92 ₽/мес.</span></small></span>
+      <span class="vps-choice-action">Выбрать VPS<span aria-hidden="true">→</span></span>
+    </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-send:</span>
       <span class="landing-hub-copy"><strong>Telegram проекта</strong><small>Новости, релизы и обсуждения</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">↗</span>
-    </a>
-    <a class="landing-hub-card" href="beget/">
-      <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
-      <span class="landing-hub-copy"><strong>VPS в России</strong><small>Beget на AMD EPYC · HSVDS от 205,92 ₽/мес.</small></span>
-      <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
     <a class="landing-hub-card" href="support/">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-heart:</span>
@@ -196,8 +200,6 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
 </div>
 
 <div class="chapter-copy" markdown>
-
-<small class="landing-section-note">Необязательная настройка · Рекомендована при первом запуске</small>
 
 Арендовать VPS легко. Сложнее разобраться, как защитить вход по SSH, куда уходят DNS-запросы, какие обновления нужно ставить и почему после обновления ядра может понадобиться перезагрузка. Мы включили эти задачи в установщик, чтобы новичку не пришлось собирать защиту из десятка разрозненных инструкций.
 
