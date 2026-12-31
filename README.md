@@ -192,7 +192,7 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 
 Если увидите `ROLLBACK_UNVERIFIED`, сохраните архив и файлы восстановления. Не запускайте смену домена повторно, пока не проверите состояние сервера.
 
-[Смена доменов по шагам](https://xpromsx.github.io/3x-ui-auto-nginx/guides/domains/) · [Восстановление при ошибке](docs/MANAGER.md#change-domains)
+[Смена доменов по шагам](https://xpromsx.github.io/3x-ui-auto-nginx/guides/domains/) · [Восстановление при ошибке](https://xpromsx.github.io/3x-ui-auto-nginx/guides/domains/#domain-error)
 
 </details>
 
