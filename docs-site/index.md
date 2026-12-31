@@ -2,8 +2,11 @@
 title: "Установка 3x-ui и Xray на VPS"
 description: "Бесплатный установщик собственного прокси-сервера на Ubuntu и Debian: панель 3x-ui, Xray, nginx, HTTPS, VLESS REALITY, XHTTP и Hysteria2."
 hide:
+  - tags
   - navigation
   - toc
+tags:
+  - AUTO
 ---
 
 <div class="landing-hero" markdown>
@@ -16,11 +19,11 @@ hide:
 
 Бесплатный установщик настроит панель 3x-ui, Xray, Nginx и HTTPS. Выбери подключения и выдай каждому пользователю свою ссылку на подписку.
 
-[Установить](start.md){ .md-button .md-button--primary }
+[Установить AUTO](start.md){ .md-button .md-button--primary }
 [Обслуживание](guides/update.md){ .md-button }
 [Инструкции](guides/index.md){ .md-button }
 
-<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS и Debian 13 · Одного домена достаточно.</p>
+<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS и Debian 13 · amd64 · Одного домена достаточно.</p>
 
 [Как подготовить VPS и домен](guides/vps-domain.md){ .landing-intro-foot }
 
@@ -31,9 +34,9 @@ hide:
     <strong>Сообщество и полезные ссылки</strong>
   </div>
   <div class="landing-hub-items" markdown="span">
-    <a class="landing-hub-card landing-hub-card--premium" href="premium/index.md#demo">
+    <a class="landing-hub-card landing-hub-card--premium" href="premium/index.md">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span>
-      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>Прокси, Telegram и личный DNS в одном меню. Управляй доступом, обновляй приложения и сохраняй всё в одной копии.</small><small>Открыть интерактивное демо →</small></span>
+      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>Прокси, Telegram и личный DNS в одном меню. Обновляй приложения по отдельности и переноси их вместе на другой VPS.</small><small>Сравнить с AUTO и попробовать в демо →</small></span>
     </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-send:</span>
@@ -54,6 +57,13 @@ hide:
 </aside>
 
 </div>
+
+<nav class="vpm-routes" aria-label="Задачи VPM">
+<strong>VPM</strong>
+<a href="premium/guide/first.md">Подключить телефон →</a>
+<a href="premium/guide/transfer.md#auto">Перейти с AUTO →</a>
+<a href="premium/guide/index.md">Открыть руководство →</a>
+</nav>
 
 ## Возможности AUTO NGINX {#capabilities}
 
@@ -97,7 +107,7 @@ hide:
 
 </div>
 
-## Два проекта для твоего VPS {#choose-project}
+## Два бесплатных проекта для твоего VPS {#choose-project}
 
 3X-UI AUTO NGINX остаётся нашим основным проектом. Если тебе не нужна веб-панель, у нас есть компактная альтернатива на базе Xray-core.
 

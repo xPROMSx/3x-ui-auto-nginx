@@ -248,7 +248,68 @@ function setupPremium(root) {
   const modal = byId('demoModal')
   const expand = byId('expandDemo')
   const servers = byId('servers')
-  const version = 'v2.9'
+  const version = 'v2.9.2'
+  const task = byId('task')
+  const guide = byId('demoGuide')
+  const hint = byId('demoHint')
+  const freeHint = hint.textContent
+  // Guided examples run on their own data. Switching tabs returns to the saved servers.
+  let example
+  function leaveTask() {
+    task.value = ''
+    example = null
+    hint.textContent = freeHint
+  }
+  function startTask() {
+    const id = task.value
+    if (!id) {
+      leaveTask()
+      render()
+      return
+    }
+    const [server, page, view, tip] = {
+      start: [0, 2, '', t('Установи XRAY и открой QR-код для телефона.','Install XRAY and open the QR code for your phone.')],
+      family: [3, 3, 'clients', t('Добавь клиента. Открой его карточку и выбери «Лимиты».','Add a client. Open the client card and choose Limits.')],
+      sites: [2, 5, '', t('Выбери XRAY, проверь домены и примени обновление сайтов.','Choose XRAY, review the domains, and apply the website update.')],
+      move: [1, 6, '', t('Создай копию и восстанови приложения на другом VPS.','Create a backup and restore the apps on another VPS.')],
+      exit: [1, 7, '', t('Выбери [3], подтверди замену и проверь связь через [1].','Select [3], confirm the change, then test the connection with [1].')]
+    }[id]
+    profile = server
+    example = fresh(server)
+    if (id === 'exit') Object.assign(example, {connected:true, mode:1})
+    hint.textContent = tip
+    render(page, modal.open, view)
+    if (!modal.open) openDemo()
+  }
+  task.onchange = startTask
+  function guidePath(page, view, state, detail) {
+    if (page === 1) return '3x-ui/#install'
+    if (page === 2) {
+      if (task.value === 'start' && (!state.apps[1] || ['sub','qr'].includes(view)))
+        return 'first/#' + (state.apps[1] ? 'connect' : 'install')
+      if (!state.apps[1]) return 'xray/#install'
+      const target = {stats:'stats', check:'check', routing:'routing', rule:'routing',
+        reissue:'reissue', sub:'links', format:'links', single:'links', qr:'links', links:'links', toggle:'access'}
+      return 'xray/#' + (target[view] || 'clients')
+    }
+    if (page === 3) {
+      if (!state.apps[2]) return 'telegram/#install'
+      const target = {stats:'stats', limits:'limits', ips:'ip', traffic:'traffic', apply:'limits',
+        rotate:'access', delete:'access', toggle:'access', link:'connect'}
+      return 'telegram/#' + (target[view] || 'clients')
+    }
+    if (page === 4) return 'adguard/#install'
+    if (page === 5) {
+      const component = detail && detail.index
+      if (component === 'nginx' || component === 'vpm') return 'updates/#' + (component === 'vpm' ? 'manager' : 'nginx')
+      if (component === 3) return 'updates/#adguard'
+      return 'updates/' + (task.value === 'sites' || detail ? '#sites' : '')
+    }
+    if (page === 6) return state.checked ? 'transfer/#check' : 'backup/#' + (state.archive ? 'migrate' : 'create')
+    if (page === 7) return 'cascade/#' + (state.connected ? 'change' : 'connect')
+    if (page === 8) return 'settings/#automatic'
+    return ''
+  }
   const sample = (id, key) => ({
     id, key, enabled:true, connected:false, used:0, traffic:0, quota:0, ips:0
   })
@@ -302,6 +363,7 @@ function setupPremium(root) {
     for (const who of x.clients.slice(0, 4)) {
       const status = who.enabled ? types[who.mode] : t('Отключён','Disabled')
       const row = button(preview, '<span class="line"><span></span><span class="gold">' + status + ' ↗</span></span>', () => {
+        leaveTask()
         profile = 2
         x.links = false
         x.query = ''
@@ -313,6 +375,7 @@ function setupPremium(root) {
     }
     button(preview, t('Все клиенты','All clients') + ' · ' + x.clients.length + ' ↗', openXray).className = 'detail'
     button(preview, t('Статистика','Statistics') + ' ↗', () => {
+      leaveTask()
       profile = 2
       render(2, false, 'stats')
       openDemo()
@@ -320,6 +383,7 @@ function setupPremium(root) {
   }
 
   function openXray() {
+    leaveTask()
     profile = 2
     Object.assign(profiles[2].xray, {links:false, query:'', page:0})
     render(2, false, 'clients')
@@ -336,6 +400,7 @@ function setupPremium(root) {
         + '</strong><span>' + access(c, t) + ' ↗</span></span>'
         + '<span class="line"><span>' + t('Квота','Quota') + '</span><span>' + allowance(c, t)
         + '</span></span>', () => {
+          leaveTask()
           profile = 3
           render(3, false, 'card', c)
           openDemo()
@@ -350,7 +415,8 @@ function setupPremium(root) {
   }
 
   function render(page = 0, focus = true, view = '', client, detail) {
-    const state = profiles[profile]
+    const state = example || profiles[profile]
+    guide.href = 'guide/' + guidePath(page, view, state, detail)
     const pending = state.sites.filter(Boolean).length + Number(state.nginx)
     let goBack = () => render()
     const apps = state.apps
@@ -796,7 +862,8 @@ function setupPremium(root) {
             go('card', c, tr('Telegram подключён','Telegram connected'))
           })
         }
-        if (detail === 'links' || detail === 'home') option(2, tr('Открыть карточку','Open client card'), card)
+        if (detail === 'links' || detail === 'home' || detail === 'new') option(2, tr('Открыть карточку','Open client card'), card)
+        if (detail === 'new') option(5, tr('Задать лимиты','Set limits'), () => go('limits', c))
       } else if (view === 'card') {
         goBack = list
         clientRow()
@@ -1003,7 +1070,7 @@ function setupPremium(root) {
     if (profile === 3 || !byId('clientPreview').childElementCount) previewClients()
     servers.replaceChildren()
     ;[t('Чистый VPS','Clean VPS'), '3X-UI', 'XRAY', 'Telegram'].forEach((label, i) =>
-      button(servers, label, () => { profile = i; render(i === 2 ? 2 : 0) }, profile === i))
+      button(servers, label, () => { leaveTask(); profile = i; render(i === 2 ? 2 : 0) }, profile === i))
     actions.clear()
     screen.lang = en ? 'en' : 'ru'
     screen.innerHTML = summary('<strong>' + title + '</strong>', page ? 'VPM' : version)
@@ -1014,7 +1081,7 @@ function setupPremium(root) {
       names.forEach((name, i) => {
         const stopped = i === 1 && state.xray.stopped
         const status = stopped ? tr('Остановлен','Stopped') : apps[i] ? running
-          : blocked(i) ? tr('Недоступно','Unavailable') : tr('Не установлен','Not installed')
+          : blocked(i) ? tr('Выбран ','Using ') + names[1-i] : tr('Не установлен','Not installed')
         option(i+1, name, () => render(i+1), status, stopped ? 'gold' : apps[i] ? 'ok' : 'dim')
       })
       rule()
@@ -1038,9 +1105,11 @@ function setupPremium(root) {
       if (blocked(i)) {
         note(tr('В 3X-UI уже есть Xray. На одном VPS выбери один вариант.',
           '3X-UI includes Xray. Choose one setup per VPS.'))
-        option(1, tr('Посмотреть другой VPS','View other VPS'), () => { profile = page; render(page) })
+        option(1, tr('Посмотреть другой VPS','View other VPS'), () => { leaveTask(); profile = page; render(page) })
       } else if (!apps[i]) {
         note(tr('Пример установки','Sample setup'))
+        if (i === 1) note(tr('Два имени для двух подключений. Для одного хватит одного имени.',
+          'Two names for two connections. One name is enough for one connection.'))
         note(['REALITY + XHTTP','REALITY + XHTTP','Telemt · WEB','DNS-over-HTTPS'][i])
         option(1, tr('Установить в демо','Install in demo'), () => {
           apps[i] = true
@@ -1067,7 +1136,26 @@ function setupPremium(root) {
     } else if (page === 5) {
       updates()
     } else if (page === 6) {
-      if (state.checked) {
+      if (view === 'restore' || view === 'restored') {
+        goBack = () => render(6)
+        note(tr('Новый VPS · пример','New VPS · sample'), 'Ubuntu 24.04 · amd64')
+        note(tr('Копия и целевой менеджер','Backup and target Manager'), version)
+        note(state.archive)
+        rule()
+        if (view === 'restore') {
+          note(tr('В примере на чистом VPS уже активирован VPM. Архив загружен и проверен, прежние домены направлены на новый IP.',
+            'In this example, VPM is active on a fresh VPS. The backup is uploaded and checked. The original names point to the new IP.'))
+          note(tr('Восстановление заменит приложения и данные получателя. Приложения вне копии будут удалены.',
+            'Restore replaces target apps and data. Apps missing from the backup will be removed.'))
+          option(1, tr('Восстановить в демо','Restore in demo'), () => render(6, true, 'restored'))
+          back = tr('Отмена без изменений','Cancel without changes')
+        } else {
+          note(tr('Приложения восстановлены','Apps restored'), '✓', 'ok')
+          note(tr('Проверь службы, прежние подключения и правила UFW. До проверки сохрани исходный VPS.',
+            'Check services, existing connections, and UFW rules. Keep the original VPS until these checks pass.'))
+          option(1, tr('Вернуться к исходному VPS','Return to the source VPS'), () => render())
+        }
+      } else if (state.checked) {
         note(tr('Пример загруженного архива','Sample uploaded backup'), '3X-UI AUTO NGINX')
         note(tr('Клиентов можно перенести','Clients can be transferred'), '✓', 'ok')
         note(tr('Всего клиентов','Total clients'), '30')
@@ -1093,6 +1181,7 @@ function setupPremium(root) {
             note(state.archive)
             note(tr('На реальном VPS скачай архив и храни его в защищённом месте.',
               'On a real VPS, download the archive and store it securely.'))
+            option(3, tr('Переезд на новый VPS · пример','Move to a new VPS · sample'), () => render(6, true, 'restore'))
           }
         }
         rule()
@@ -1135,18 +1224,28 @@ function setupPremium(root) {
             render(7)
           })
         }
-      } else {
-        note('entry.example.com → ' + (state.replaced ? 'new-exit.example.com' : 'exit.example.com'), '✓', 'ok')
-        note(modes[state.mode], '✓', 'ok')
-        option(1, tr('Проверить соединение','Check connection'), () => { state.tested = true; render(7) })
-        if (state.tested) note(tr('Связь есть · пример','Connected · sample'), tr('42 мс','42 ms'), 'ok')
-        option(2, tr('Изменить маршрутизацию','Change routing'), () => render(7, true, 'mode'))
-        option(3, tr('Заменить выходной сервер','Replace exit server'), () => {
+      } else if (view === 'replace') {
+        goBack = () => render(7)
+        note(tr('Ключ REALITY нового выхода','New exit REALITY key'), tr('Проверен','Verified'), 'ok')
+        note(state.replaced ? tr('Нидерланды → Германия','Netherlands → Germany') : tr('Германия → Нидерланды','Germany → Netherlands'))
+        note(tr('Изменится выход для всех устройств в каскаде. Ссылки на входной VPS останутся прежними.',
+          'The exit changes for all devices in the cascade. Entry VPS links stay the same.'))
+        if (apps[1]) note(tr('Xray перезапустится, счётчики обнулятся.', 'Xray will restart and counters will reset.'))
+        option(1, tr('Подтвердить замену','Confirm replacement'), () => {
           resetTraffic()
           state.replaced = !state.replaced
           state.tested = false
           render(7)
         })
+        back = tr('Отмена без изменений','Cancel without changes')
+      } else {
+        note(tr('Страна выхода','Exit country'), state.replaced ? tr('Нидерланды','Netherlands') : tr('Германия','Germany'), 'ok')
+        note('entry.example.com → ' + (state.replaced ? 'new-exit.example.com' : 'exit.example.com'), '✓', 'ok')
+        note(modes[state.mode], '✓', 'ok')
+        option(1, tr('Проверить соединение','Check connection'), () => { state.tested = true; render(7) })
+        if (state.tested) note(tr('Связь есть · пример','Connected · sample'), tr('42 мс','42 ms'), 'ok')
+        option(2, tr('Изменить маршрутизацию','Change routing'), () => render(7, true, 'mode'))
+        option(3, tr('Заменить выходной сервер','Replace exit server'), () => render(7, true, 'replace'))
         if (state.replaced) note(tr('Пример замены по новому ключу. Профили устройств сохранены.',
           'Sample switch with a new key. Device profiles stay the same.'))
         option(4, tr('Отключить каскад','Disconnect cascade'), () => {
@@ -1156,7 +1255,21 @@ function setupPremium(root) {
         })
       }
       more('cascade')
+    } else if (page === 8 && view === 'automatic') {
+      goBack = () => render(8)
+      note(tr('Автоматические обновления','Automatic updates'))
+      note(tr('Проверка обновлений','Check for updates'), '02:00')
+      note(tr('Установка Ubuntu и Nginx Stable','Ubuntu and Nginx Stable updates'), '02:10')
+      note(tr('Перезагрузка при необходимости','Restart if required'), '03:30')
+      note(tr('В примере указано время VPS. Перезагрузка прервёт подключения, включая SSH.',
+        'Times are local to the sample VPS. A restart interrupts connections, including SSH.'))
+      if (state.auto) note(tr('Отключение не отменит уже назначенную перезагрузку.',
+        'Disabling updates does not cancel an already scheduled restart.'))
+      option(1, state.auto ? tr('Отключить в демо','Disable in demo') : tr('Включить в демо','Enable in demo'),
+        () => { state.auto = !state.auto; render(8) })
     } else if (page === 8) {
+      option(2, tr('Автообновления','Automatic updates'), () => render(8, true, 'automatic'),
+        state.auto ? tr('Включены','Enabled') : tr('Отключены','Disabled'), state.auto ? 'ok' : 'dim')
       note('UFW', tr('Включён','Enabled'), 'ok')
       note('Swap', state.swap ? '1 GiB' : tr('Нет','None'))
       option(4, state.swap ? tr('Удалить Swap','Remove swap') : tr('Создать Swap · 1 ГиБ','Create swap · 1 GiB'),
@@ -1187,8 +1300,11 @@ function setupPremium(root) {
     event.stopPropagation()
     actions.get(event.key)()
   }
-  byId('tryXray').onclick = openXray
   byId('resetDemo').onclick = () => {
+    if (example) {
+      en = english
+      return startTask()
+    }
     profiles[profile] = fresh(profile)
     en = english
     render()
@@ -1212,6 +1328,7 @@ function setupPremium(root) {
   root.querySelectorAll('[data-demo]').forEach(link => {
     link.onclick = () => {
       if (link.hasAttribute('data-clients')) return openXray()
+      leaveTask()
       const page = Number(link.dataset.demo)
       if (link.hasAttribute('data-telegram')) profile = 3
       else if (page === 2) profile = 2

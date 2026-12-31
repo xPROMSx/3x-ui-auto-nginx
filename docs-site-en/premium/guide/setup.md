@@ -1,6 +1,10 @@
 ---
 title: "Install and activate VPM"
 description: "Prepare your VPS, get the install command from VPM Assistant, activate the manager, and choose apps."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # Install and activate VPM {.vpm-guide}
@@ -8,6 +12,8 @@ description: "Prepare your VPS, get the install command from VPM Assistant, acti
 [VPM guide](index.md) · [Premium overview](../index.md)
 
 A Premium subscription includes all four apps, updates, and the private Telegram group. Hosting and domain registration are separate. Already using [AUTO NGINX](transfer.md#auto) or [VPM 1.x](#migration)? Check the migration steps first. If VPM is active, [choose your apps](#choose-apps).
+
+[Connect your first device](first.md) · [Paid but can’t access VPM](troubleshooting.md#payment)
 
 [Activate VPM](#activate) · [Plan domain names](#choose-apps) · [Manage your servers](#my-vps)
 
@@ -46,6 +52,8 @@ Use a clean, dedicated VPS running **Ubuntu 24.04 or 26.04 LTS** on **amd64** wi
     ```
 
     Check that the main menu lists the apps and shows **Access** as **Verified**. Use the same command whenever you return. Select **[9] Change language** to change the Manager language, or select **🌐 Change language** in the bot.
+
+**The menu is open.** Now [choose an app](#choose-apps) or [connect your phone with XRAY](first.md#install).
 
 ## My VPS in VPM Assistant {#my-vps}
 

@@ -1,9 +1,15 @@
 ---
 title: "XRAY AUTO LITE: your own proxy server without a web panel"
 description: "Lightweight Xray-core and Nginx installation on a VPS: VLESS REALITY Vision, XHTTP, HTTPS subscriptions, backups, cover websites, security and comparison with 3X-UI AUTO NGINX."
+tags:
+  - LITE
+hide:
+  - tags
 ---
 
 # XRAY AUTO LITE: your own proxy server without a web panel
+
+**Need a separate link for each device?** In [XRAY with VPM](../premium/guide/xray.md#clients), choose connections for individual clients and disable access for just one.
 
 Not every proxy server needs a full-featured web panel. If you want to set up a connection for yourself, your family or a small group of users, Xray-core itself may be all you need.
 

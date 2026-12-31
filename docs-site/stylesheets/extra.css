@@ -1207,7 +1207,7 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
 .md-typeset .vpm2 .screen input:focus { outline:2px solid #edcc92; outline-offset:2px }
 .md-typeset .vpm2 .screen input::placeholder { color:#bfc0c6 }
 .md-typeset .vpm2 .screen .line > * { min-width:0 }
-.md-typeset .vpm2 .demo-tools #tryXray { margin-right:auto; font-weight:600; text-align:left }
+.md-typeset .vpm2 .demo-tools #demoGuide { margin-right:auto; font-weight:600; text-align:left }
 .md-typeset .vpm2 #demoModal .demo-tools { position:sticky; bottom:0; background:var(--bg) }
 .md-typeset .vpm2 #demoModal { scroll-padding-bottom:55px }
 .md-typeset .vpm2 #xray { scroll-margin-top:90px }
@@ -1216,4 +1216,49 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
   .md-typeset .vpm2 .demo-tools button { min-width:0 }
   .md-typeset .vpm2 .screen button .line { gap:4px }
   .md-typeset .vpm2 #xrayClients .line { flex-wrap:wrap }
+}
+
+/* Keep VPM tasks distinct from the free installer and its guides. */
+.md-typeset .vpm-routes {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.2rem .8rem;
+  margin:1rem 0; padding:.45rem 1rem; border:1px solid var(--rule);
+  border-radius:.7rem; background:var(--surface); font-size:.76rem;
+}
+.md-typeset .vpm-routes strong { color:var(--ink); letter-spacing:.07em }
+.md-typeset .vpm-routes a { padding:.42rem 0; font-weight:600 }
+.md-content__inner.md-typeset:has(h1.vpm-guide) > :is(h2,h3,h4,a)[id] { scroll-margin-top:3rem }
+.md-typeset .vpm2 .vpm-requires,
+.md-typeset .vpm2 .demo-hint { font:400 14px/1.45 "Segoe UI",Arial,sans-serif; color:var(--muted) }
+.md-typeset .vpm2 .vpm-requires { margin-top:12px; max-width:56ch }
+.md-typeset .vpm2 .demo-hint { margin:0 0 12px }
+.md-typeset .vpm2 .demo-task {
+  display:flex; align-items:center; gap:12px; margin-bottom:12px;
+  font:600 15px/1.35 "Segoe UI",Arial,sans-serif;
+}
+.md-typeset .vpm2 .demo-task label { color:var(--gold) }
+.md-typeset .vpm2 .demo-task select {
+  flex:1; min-width:0; padding:9px 12px; min-height:44px; cursor:pointer; font:inherit;
+  background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:10px;
+}
+.md-typeset .vpm2 .demo-task select:is(:hover,:focus-visible) { border-color:var(--gold) }
+.md-typeset .vpm2 .demo-task select:focus-visible { outline:2px solid var(--gold); outline-offset:2px }
+[data-md-color-scheme="slate"] .vpm2 select { color-scheme:dark }
+.md-typeset .vpm2 .demo-tools #demoGuide { padding:9px 0; color:var(--gold); font-size:inherit }
+.md-typeset .vpm2 #demoModal .demo-tools { padding:6px 2px; border-top:1px solid var(--line) }
+.md-typeset .vpm2 #demoModal .demo-tools #expandDemo { min-height:40px }
+.md-typeset .vpm2 #compare .move-actions { margin-bottom:18px }
+@media (max-width:44.99em) {
+  .md-typeset .vpm-routes { display:grid; gap:0 }
+  .md-typeset .vpm-routes a { min-height:44px; display:flex; align-items:center }
+  .md-typeset .vpm2 .compare>div { grid-template-columns:1fr }
+  .md-typeset .vpm2 .compare>div:first-child { display:none }
+  .md-typeset .vpm2 .compare span::before {
+    display:block; content:"AUTO NGINX"; margin-bottom:4px; color:var(--muted);
+    font:650 12px/1.4 "Segoe UI",Arial,sans-serif; letter-spacing:.06em;
+  }
+  .md-typeset .vpm2 .compare span:last-child::before { content:"VPM"; color:var(--gold) }
+  .md-typeset .vpm2 .demo-task { font-size:14px; gap:8px }
+  .md-typeset .vpm2 .demo-task select { padding-inline:6px }
+  .md-typeset .vpm2 .demo-hint { font-size:13px }
+  .md-typeset .vpm2 #demo .demo-tools { gap:3px 10px }
 }

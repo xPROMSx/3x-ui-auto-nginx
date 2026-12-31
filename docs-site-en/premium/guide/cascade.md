@@ -1,6 +1,10 @@
 ---
 title: "Cascade across two VPS instances"
 description: "Connect two VPS instances with 3X-UI or XRAY, check the route, and change exit servers without editing device profiles."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # Cascade across two VPS instances {.vpm-guide}

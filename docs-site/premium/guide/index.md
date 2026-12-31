@@ -1,6 +1,10 @@
 ---
 title: "Руководство VPM"
 description: "Установка VPM, переход с AUTO NGINX, приложения, каскады, обновления и восстановление из резервной копии."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # Руководство *VPM* {.vpm-guide .vpm-index}
@@ -9,10 +13,12 @@ description: "Установка VPM, переход с AUTO NGINX, прилож
 
 ## С чего начать
 
+- [:lucide-smartphone: Подключить первый телефон с нуля через VPM](first.md)
 - [:lucide-server: Установить и активировать VPM на чистом VPS](setup.md)
 - [:lucide-users: Перенести клиентов из 3X-UI AUTO NGINX](transfer.md)
 - [:lucide-archive: Восстановить все приложения VPM на новом VPS](backup.md#migrate)
 - [:lucide-activity: Проверить новый VPS до установки (по желанию)](setup.md#test)
+- [:lucide-life-buoy: Получить доступ после оплаты](troubleshooting.md#payment)
 
 ## Выбери приложения
 

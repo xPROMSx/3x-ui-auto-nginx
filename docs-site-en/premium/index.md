@@ -2,8 +2,11 @@
 title: "VPS Premium Manager (VPM)"
 description: "Manage proxies and DNS on one VPS. Choose connections for each XRAY client, share personal Telegram links, and update your apps from one menu."
 hide:
+  - tags
   - navigation
   - toc
+tags:
+  - VPM
 ---
 
 <div class="vpm2">
@@ -14,38 +17,75 @@ hide:
 <div>
 <h1 class="label">
 <span class="crown" aria-hidden="true"></span>VPS Premium Manager</h1>
-<div class="slogan">Proxy and DNS<br><em>on one VPS</em></div>
-<p class="lead">Give each user a personal link, set Telegram limits, and move all your apps to a new server with one backup. VPM sets up Nginx and HTTPS.</p>
+<div class="slogan">Your VPS<br><em>in one menu</em></div>
+<p class="lead">Set up a proxy, Telegram Proxy, and private DNS. VPM configures Nginx and HTTPS. You decide who gets access, what to update, and when to move everything to another VPS.</p>
+<p class="vpm-requires">Use a fresh Ubuntu 24.04 or 26.04 amd64 VPS. See Tribute for subscription pricing. Your server and domain cost extra.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
 <button type="button" class="link try" data-demo="0">Try the demo ↗</button>
 </div>
 <div class="highlights">
-<a data-xray href="#xray"><span>Choose connections for each XRAY client<small>Use REALITY and XHTTP on your phone and just REALITY on your router.</small></span></a>
-<a href="#telegram"><span>Manage Telegram access<small>Share personal links and set traffic and IP limits.</small></span></a>
-<a href="guide/transfer.md"><span>Bring your AUTO NGINX clients<small>Keep the panel domain to preserve subscription links.</small></span></a>
-<a href="#cascade"><span>Change your exit country<small>Replace the exit VPS in a cascade without changing device settings.</small></span></a>
-<a href="#updates"><span>Update apps individually<small>Check versions and refresh websites without reinstalling.</small></span></a>
+<a data-xray href="#xray"><span>Set up each device separately<small>Use REALITY and XHTTP on your phone and just REALITY on your router.</small></span></a>
+<a href="#telegram"><span>Connect your family to Telegram<small>Share a personal link with each person and set a traffic limit.</small></span></a>
+<a href="guide/transfer.md#auto"><span>Bring your clients from AUTO NGINX<small>Keep the panel domain so you can reuse subscription links.</small></span></a>
+<a href="#cascade"><span>Switch the exit country<small>Replace the second VPS for all devices at once.</small></span></a>
+<a href="#updates"><span>Choose what to update<small>Update one app or replace websites without reinstalling.</small></span></a>
 </div>
 <div class="jump">
+<a href="#compare">Compare with AUTO</a>
+<a href="guide/first.md">First connection</a>
 <a href="#apps">Apps</a>
-<a href="#compare">Compare</a>
 <a href="guide/index.md">User guide</a>
 </div>
 </div>
 <div class="fit">
 <div id="demo">
+<div class="demo-task">
+<label for="task">Demo</label>
+<select id="task">
+<option value="">Choose a task</option>
+<option value="start">Connect your first device</option>
+<option value="family">Share a Telegram link and set a limit</option>
+<option value="sites">Update websites without reinstalling</option>
+<option value="move">Move apps to a new VPS</option>
+<option value="exit">Switch the exit country</option>
+</select>
+</div>
 <div class="profiles" id="servers"></div>
+<div class="demo-hint" id="demoHint">Each tab is a different VPS. Select a menu item or press its number.</div>
 <div class="term">
 <div class="bar">Demo · No VPS connection</div>
 <div class="screen" id="screen" tabindex="0" aria-live="polite">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
 </div>
-<div class="demo-tools"><button id="tryXray">XRAY clients ↗</button><button id="resetDemo">Reset</button><button id="expandDemo">Expand ⤢</button></div>
+<div class="demo-tools"><a class="link" id="demoGuide" target="_self" href="guide/index.md">Guide ↗</a><button id="resetDemo">Reset</button><button id="expandDemo">Expand ⤢</button></div>
 </div>
 <dialog id="demoModal" aria-label="VPM"></dialog>
 </div>
 </div>
 </div>
+<section id="compare">
+<div class="wrap">
+<div class="label">3X-UI AUTO NGINX · VPS Premium Manager</div>
+<h2>What does VPM add to AUTO?</h2>
+<p class="lead">Free AUTO NGINX covers a proxy with a 3X-UI dashboard. Choose VPM to manage access, update individual apps, and move them together from one menu.</p>
+<div class="compare">
+<div><strong>3X-UI AUTO NGINX</strong><strong>VPS Premium Manager</strong></div>
+<div><span>3X-UI dashboard with built-in Xray</span><span>Choose 3X-UI or standalone XRAY. Telegram Proxy and AdGuard Home work with either one or independently.</span></div>
+<div><span>Telegram Web Proxy Manager opens separately</span><span>Share personal Telegram links, check usage, and set traffic and IP limits in the same menu.</span></div>
+<div><span>A cascade with 3X-UI on both servers</span><span>Run standalone XRAY on either VPS, too. Switch the exit server for everyone without changing device settings.</span></div>
+<div><span>From 3.4.0, update the panel and Xray through 3X-UI</span><span>Compare app versions in the Update center. Update one app or just its websites. VPM itself updates without restarting apps.</span></div>
+<div><span>One backup of AUTO NGINX and its components</span><span>Move all VPM apps, clients, keys, websites, and certificates in a single backup to the same Ubuntu version.</span></div>
+<div><span>Transfer clients to a fresh AUTO NGINX installation</span><span>Check an AUTO backup before switching DNS. Transfer clients during 3X-UI installation in VPM even when switching between Ubuntu 24.04 and 26.04.</span></div>
+</div>
+<p class="lead">Already using AUTO NGINX 3.1.0 or later? Make a backup, install VPM on a clean Ubuntu system, and select the archive during 3X-UI setup.</p>
+<div class="move-actions">
+<a class="link" href="guide/transfer.md">Switch and keep your links ↗</a>
+<button type="button" class="link try" data-demo="6" data-check>Try a backup check in the demo ↗</button>
+</div>
+<p>Your subscription includes help in the private Telegram group, guides from the developer, and a say in future features.</p>
+<a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
+</div>
+</section>
 <section id="apps">
 <span id="foundations"></span>
 <span id="profiles"></span>
@@ -67,7 +107,10 @@ hide:
 <summary>Additional connections</summary>
 <p>During setup, choose Hysteria2, AmneziaWG 3.1, VLESS WebSocket paired with Trojan gRPC, or XHTTP for CDN. Create a separate AmneziaWG client. Configure and enable CDN in the panel. <a class="link" href="guide/transfer.md#reinstall">Change the selection by reinstalling the panel ↗</a></p>
 </details>
+<div class="move-actions">
 <button type="button" class="link try" data-demo="1">Explore in demo ↗</button>
+<a class="link" href="guide/3x-ui.md#install">Guide ↗</a>
+</div>
 </div>
 <div class="show" hidden>
 </div>
@@ -87,7 +130,10 @@ hide:
 <summary>Statistics, connection checks, and routing</summary>
 <p><a href="guide/xray.md#stats" class="link">View traffic</a> for one client or all clients. If a connection fails, <a href="guide/xray.md#check" class="link">check certificates, subscriptions, and data transfer</a> from the VPS. Set separate <a href="guide/xray.md#routing" class="link">routing rules</a> for Russian destinations and BitTorrent.</p>
 </details>
-<button type="button" class="link try" data-demo="2" data-clients>Try XRAY client management ↗</button>
+<div class="move-actions">
+<button type="button" class="link try" id="tryXray" data-demo="2" data-clients>Try XRAY client management ↗</button>
+<a class="link" href="guide/xray.md#install">Guide ↗</a>
+</div>
 </div>
 <div class="show" hidden>
 </div>
@@ -102,7 +148,10 @@ hide:
 <summary>How WEB works</summary>
 <p>The web transport preserves MTProto encryption. The connection resembles a visit to an HTTPS site. Choose a direct connection or SOCKS5.</p>
 </details>
+<div class="move-actions">
 <button type="button" class="link try" data-demo="3" data-telegram>Try Telegram Proxy ↗</button>
+<a class="link" href="guide/telegram.md#clients">Guide ↗</a>
+</div>
 </div>
 <div class="show" hidden>
 </div>
@@ -117,7 +166,10 @@ hide:
 <summary>Filters and statistics</summary>
 <p>Choose upstream DNS servers, add filter lists and review queries in the panel. DNS blocks entire domains, so some ads embedded in content may remain.</p>
 </details>
+<div class="move-actions">
 <button type="button" class="link try" data-demo="4">Explore in demo ↗</button>
+<a class="link" href="guide/adguard.md#install">Guide ↗</a>
+</div>
 </div>
 <div class="show" hidden>
 </div>
@@ -192,7 +244,10 @@ hide:
 <h3>Two servers, one panel</h3>
 <p>Keep 3X-UI on the entry VPS and run XRAY with REALITY on the exit VPS. For example, send traffic to Russian sites directly through the entry VPS in Russia and other traffic through Germany.</p>
 <p>Moving the exit to another country? Create a key on the new exit VPS and replace the exit under Cascades on the entry VPS. Users keep their profiles.</p>
+<div class="move-actions">
 <button type="button" class="link try" data-demo="7">Try a cascade ↗</button>
+<a class="link" href="guide/cascade.md#connect">Guide ↗</a>
+</div>
 </div>
 <div class="route-map">
 <div class="route-node">01　Entry VPS · Russia</div>
@@ -223,7 +278,10 @@ hide:
 <h3>Your whole setup in one archive</h3>
 <p>Save every installed app, its version, users, subscriptions, settings, websites, keys, and certificates in one archive. VPM detects which apps to include.</p>
 <p>Keep your domains and connections when switching providers, even if your new VPS has a different IP address.</p>
+<div class="move-actions">
 <button type="button" class="link try" data-demo="6">Try a backup ↗</button>
+<a class="link" href="guide/backup.md#create">Guide ↗</a>
+</div>
 </div>
 <div>
 <div class="flow" id="transfer">
@@ -238,7 +296,7 @@ hide:
 </div>
 <details>
 <summary>Move to another server</summary>
-<p>Create and download a backup. Activate VPM on the new amd64 VPS running the same Ubuntu version. Point your existing domains to the new IP, upload the archive, and start the restore.</p>
+<p>Download the backup. Activate VPM on a new VPS with the same Ubuntu amd64 version. Upload the archive and find it in the list before switching DNS. Restore your apps and test your existing connections.</p>
 <p>Restoring replaces the entire set of apps on the destination server. The archive contains private keys and is not encrypted. Store it securely off the VPS.</p>
 <a class="link" href="guide/backup.md#migrate">Full migration guide ↗</a>
 </details>
@@ -247,10 +305,13 @@ hide:
 <div class="box wide split" id="settings">
 <div>
 <div class="label">VPS settings</div>
-<h3>Simpler server maintenance</h3>
-<p>Enable automatic Ubuntu security updates and NGINX stable updates. Choose when to reboot if Ubuntu requires it.</p>
+<h3>Ubuntu and Nginx updates</h3>
+<p>Choose when the server can restart if needed. VPM sets up security patches, stable Ubuntu updates, and Nginx Stable updates. Ubuntu Pro also provides eligible ESM fixes.</p>
 <p>You decide when to update your apps.</p>
+<div class="move-actions">
 <button type="button" class="link try" data-demo="8">Explore settings ↗</button>
+<a class="link" href="guide/settings.md#automatic">Guide ↗</a>
+</div>
 </div>
 <div>
 <details open>
@@ -270,28 +331,6 @@ hide:
 </div>
 </div>
 </section>
-<section id="compare">
-<div class="wrap">
-<div class="label">3X-UI AUTO NGINX · VPS Premium Manager</div>
-<h2>What Premium adds</h2>
-<p class="lead">Already using AUTO NGINX 3.1.0 or later? Make a backup, install VPM on a clean Ubuntu system, and select the archive during 3X-UI setup.</p>
-<div class="move-actions">
-<a class="link" href="guide/transfer.md">Switch and keep your links ↗</a>
-<button type="button" class="link try" data-demo="6" data-check>Try a backup check in the demo ↗</button>
-</div>
-<div class="compare">
-<div><strong>3X-UI AUTO NGINX</strong><strong>VPS Premium Manager</strong></div>
-<div><span>3X-UI with a built-in Xray core</span><span>Choose the 3X-UI web panel or manage standalone XRAY from the terminal. Add Telegram Proxy and AdGuard Home independently.</span></div>
-<div><span>A cascade with 3X-UI on both servers</span><span>Run standalone XRAY on either VPS or both. Replace the exit server from the entry VPS.</span></div>
-<div><span>In 3.4.0, update the panel and Xray with the built-in 3x-ui tools</span><span>Run <code>vpm</code> and select [5] Update center. Compare versions and choose which app to update.</span></div>
-<div><span>Telegram Web Proxy Manager runs separately</span><span>Create personal Telegram links, check traffic usage, and adjust limits right in VPM.</span></div>
-<div><span>Back up AUTO NGINX and its components</span><span>Move all VPM apps, users, websites, and certificates together in a single archive.</span></div>
-<div><span>Restore clients in a fresh AUTO NGINX installation</span><span>Check the archive before switching DNS. Transfer clients while installing 3X-UI, even when switching between supported Ubuntu versions.</span></div>
-</div>
-<p>Your subscription includes help in the private Telegram group, guides from the developer, and a say in future features.</p>
-<a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
-</div>
-</section>
 <section id="join">
 <span id="start"></span>
 <span id="requirements"></span>
@@ -302,13 +341,17 @@ hide:
 <p class="lead">Use a clean Ubuntu 24.04 or 26.04 LTS VPS with amd64 architecture, a public IPv4 address, and root access over SSH.</p>
 <p>One domain with subdomains is enough. Point your A records to the server's public IPv4 address. If you use IPv6, point AAAA records to the VPS's working IPv6 address.</p>
 <br>
+<div class="move-actions">
+<a class="link" href="guide/first.md">Connect your first phone ↗</a>
 <a class="link" href="../guides/vps-domain.md">Prepare your VPS and domain ↗</a>
+</div>
 <p class="test-note"><strong>Not sure about a new VPS?</strong> Test the proxy connection for free with VPM TEST. <a class="link" href="guide/setup.md#test">How to test ↗</a></p>
 </div>
 <div class="steps">
 <div class="step">
 <h3>Subscribe</h3>
 <p>After paying through <a class="link" href="https://web.tribute.tg/s/1fBI">Tribute</a> join the private Telegram group. Stay in the group to keep access to VPM.</p>
+<a class="link" href="guide/troubleshooting.md#payment">Paid but missing access? ↗</a>
 </div>
 <div class="step">
 <h3>Open VPM Assistant</h3>
@@ -329,6 +372,7 @@ hide:
 <code>vpm</code>
 <button class="link" id="copy">Copy</button>
 </div>
+<a class="link" href="guide/setup.md#choose-apps">Choose an app ↗</a>
 </div>
 </div>
 </div>
