@@ -389,8 +389,14 @@ vps-tabs a[aria-selected="true"]::after {
 .md-typeset .vps-choice-copy small {
   display:block; margin-top:.35rem; color:var(--copy); font-size:max(14px,.72rem); line-height:1.5;
 }
-.vps-choice-copy small span { display:inline-block }
-.vps-choice-copy small span + span::before { content:"·"; margin-right:.4em; color:var(--accent) }
+/* The separator sits in the gap, outside the text when the offers wrap. */
+.md-typeset .landing-hub-items .vps-choice-copy small {
+  display:flex; flex-wrap:wrap; column-gap:1.2em; overflow:hidden;
+}
+.vps-choice-copy small span + span { position:relative }
+.vps-choice-copy small span + span::before {
+  content:"·"; position:absolute; right:100%; width:1.2em; text-align:center; color:var(--accent);
+}
 .vps-choice-action {
   display:inline-flex; align-items:center; justify-content:center; gap:.55rem;
   min-height:44px; padding:.5rem .85rem; border-radius:.56rem;
@@ -520,19 +526,17 @@ vps-tabs a[aria-selected="true"]::after {
   .md-typeset .landing-vpm-heading .landing-next { display:none }
 }
 
-/* The guide column is narrower than the full landing page even on desktop. */
-@media (max-width:64em) {
+/* Only the split layout needs a second row for the action on tablets. */
+@media (min-width:48em) and (max-width:64em) {
   .md-typeset .landing-hub-items .vps-choice { grid-template-columns:auto minmax(0,1fr) }
   .landing-hub-items .vps-choice-action { grid-column:2; justify-self:start }
   .landing-hub-items .vps-rack { grid-row:span 2 }
 }
 @media (max-width:40em) {
-  .md-typeset .vps-suggestion .vps-choice { grid-template-columns:auto minmax(0,1fr) }
-  .md-typeset a.vps-choice { padding:1rem; gap:.75rem }
+  .md-typeset a.vps-choice { grid-template-columns:auto minmax(0,1fr); padding:1rem; gap:.75rem }
   .md-typeset .vps-choice .vps-rack { grid-row:auto; width:clamp(46px,15vw,64px) }
   .md-typeset .vps-choice-action { grid-column:1 / -1; justify-self:stretch }
-  .vps-choice-copy small span { display:block }
-  .vps-choice-copy small span + span::before { content:none }
+  .vps-choice-copy small span { flex-basis:100% }
 }
 
 /* Two-column feature directory. Each row is a single keyboard stop. */
