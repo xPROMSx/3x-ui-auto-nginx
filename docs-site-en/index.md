@@ -13,22 +13,46 @@ tags:
 
 <section class="landing-intro" markdown>
 
+<div class="landing-intro-copy" markdown>
+
 <p class="landing-eyebrow">3X-UI AUTO NGINX · Open source</p>
 
 # Your own proxy *on your VPS*
 
-The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your connections and share a subscription link with each user.
+AUTO sets up the 3X-UI panel, Xray, Nginx, and HTTPS for free. Choose connection options and give each user a personal subscription link.
+
+</div>
 
 [Install AUTO](start.md){ .md-button .md-button--primary }
 [Maintenance](guides/update.md){ .md-button }
 [Guides](guides/index.md){ .md-button }
 
-<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS and Debian 13 · amd64 · One domain is enough.</p>
+<div class="landing-setup" markdown="span">
+  <a href="guides/vps-domain.md">
+    <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
+    <span class="landing-hub-copy"><strong>Prepare your VPS and domain</strong><small>Ubuntu 24.04/26.04 LTS or Debian 13 · amd64</small><small>One domain is enough</small></span>
+    <span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span>
+  </a>
+</div>
 
-[Prepare your VPS and domain](guides/vps-domain.md){ .landing-intro-foot }
+</section>
 
-[Compare VPM with AUTO →](premium/index.md#compare){ .landing-compare }
+<div class="landing-side" markdown>
 
+<section class="landing-vpm" aria-label="VPS Premium Manager" markdown>
+  <div class="landing-vpm-heading" markdown="span">
+    <a href="premium/index.md"><span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span><strong>VPS PREMIUM MANAGER</strong><span class="landing-next" aria-hidden="true">:lucide-arrow-right:</span></a>
+  </div>
+  <p>Manage 3X-UI, Xray, Telegram Proxy, and private DNS from one menu. Update apps separately and move them to another VPS with a single backup.</p>
+  <div class="landing-vpm-actions" markdown="span">
+    <a class="landing-demo" href="premium/index.md#demo"><span aria-hidden="true">:lucide-play:</span>Try the demo</a>
+    <a href="premium/index.md#compare">Compare with AUTO<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
+  </div>
+  <nav class="vpm-routes" aria-label="VPM guides" markdown="span">
+      <a href="premium/guide/first.md"><span aria-hidden="true">:lucide-smartphone:</span>Connect a phone<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
+      <a href="premium/guide/transfer.md#auto"><span aria-hidden="true">:lucide-arrow-right-left:</span>Switch from AUTO<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
+      <a href="premium/guide/index.md"><span aria-hidden="true">:lucide-book-open:</span>VPM guide<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
+  </nav>
 </section>
 
 <aside markdown class="landing-hub" aria-label="Community, hosting and support">
@@ -36,10 +60,6 @@ The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your 
     <strong>Community and useful links</strong>
   </div>
   <div class="landing-hub-items" markdown="span">
-    <a class="landing-hub-card landing-hub-card--premium" href="premium/index.md">
-      <span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span>
-      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>Proxies, Telegram, and private DNS in one menu. Update apps separately and move them together to another VPS.</small><small>Compare with AUTO and try the demo →</small></span>
-    </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-send:</span>
       <span class="landing-hub-copy"><strong>Project Telegram channel</strong><small>News, releases and discussions</small></span>
@@ -60,12 +80,7 @@ The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your 
 
 </div>
 
-<nav class="vpm-routes" aria-label="VPM tasks">
-<strong>VPM</strong>
-<a href="premium/guide/first.md">Connect a phone →</a>
-<a href="premium/guide/transfer.md#auto">Switch from AUTO →</a>
-<a href="premium/guide/index.md">Open the guide →</a>
-</nav>
+</div>
 
 ## What you can do with AUTO NGINX {#capabilities}
 
