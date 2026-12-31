@@ -136,7 +136,7 @@ body:has(.landing-hero, .vpm2) .md-grid { max-width:68rem }
 .md-content__inner.md-typeset > h3 { font-size:1.06rem; letter-spacing:-.017em; margin-top:1.45rem }
 .md-content__inner.md-typeset > :is(ol,ul) li::marker { color:var(--accent); font-weight:650 }
 /* Use weight for links inside prose and an explicit direction for actions. */
-.md-content__inner.md-typeset a, .md-footer a { text-decoration:none }
+.md-content__inner.md-typeset a[href], .md-footer a { text-decoration:none }
 .md-content__inner.md-typeset a:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
 .md-typeset :where(p,li,td,dd) a:not([class]) { font-weight:620; overflow-wrap:anywhere }
 .md-typeset :is(p,li,td,dd) > a:not([class]):is(:focus-visible,:hover) {
@@ -153,7 +153,7 @@ body:has(.landing-hero, .vpm2) .md-grid { max-width:68rem }
 .md-typeset .guide-cards > ul > li p:nth-child(2) { margin:.45rem 0; font-size:.76rem; line-height:1.58; color:var(--muted) }
 .md-content__inner.md-typeset a.md-button { transition:color .16s,background-color .16s,border-color .16s }
 @media (forced-colors:active) {
-  .md-content__inner.md-typeset a { text-decoration:underline }
+  .md-content__inner.md-typeset a[href] { text-decoration:underline }
 }
 .md-typeset .grid.cards > ul > li {
   background:var(--surface); border:1px solid var(--rule); box-shadow:var(--shadow); border-radius:.8rem;
@@ -416,8 +416,10 @@ vps-tabs a[aria-selected="true"]::after {
 .md-typeset .vpm-routes a:is(:hover,:focus-visible) { color:#ffdc99 }
 
 @media (max-width:64em) {
-  .md-typeset .landing-intro { padding-inline:1%; grid-template-columns:1.35fr 1fr; column-gap:2% }
-  .md-typeset .landing-vpm { grid-template-columns:1.5fr 1fr; gap:.55rem 1rem }
+  .md-typeset .landing-intro { padding-inline:1%; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); column-gap:2% }
+  .md-typeset .landing-intro > p { gap:.35rem }
+  .md-typeset .landing-intro .md-button { padding-inline:.7em }
+  .md-typeset .landing-vpm { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:.55rem 1rem }
   .md-typeset .vpm-routes {
     grid-area:3 / 1 / 4 / -1; display:flex; flex-wrap:wrap; justify-content:space-between;
     padding:.55rem 0 0; border-left:0; border-top:1px solid #ffffff26; margin-top:.35rem;
@@ -436,9 +438,8 @@ vps-tabs a[aria-selected="true"]::after {
   .md-typeset .landing-hub-card { padding:.55rem 0 }
   .md-typeset .landing-vpm { grid-template-columns:minmax(0,1fr); padding:1.2rem }
   .md-typeset .landing-vpm-actions { grid-area:auto; display:flex; flex-wrap:wrap; gap:.25rem 1rem; margin:.3rem 0 }
-  .md-typeset .vpm-routes { grid-area:auto; display:grid; margin:0 }
+  .md-typeset .vpm-routes { grid-area:auto; display:grid; margin:0; justify-content:stretch }
   .md-typeset .vpm-routes a { width:100%; min-height:44px }
-  .md-typeset .vpm-routes { justify-content:stretch }
 }
 @media (max-width:36em) {
   .md-typeset .landing-intro { grid-template-columns:minmax(0,1fr) 29%; gap:0; padding-top:.5rem }
@@ -448,7 +449,7 @@ vps-tabs a[aria-selected="true"]::after {
   .md-typeset .landing-art { grid-area:2 / 2; align-self:center }
   .md-typeset .landing-art img { width:100% }
   .md-typeset .landing-intro h1 { font-size:clamp(1.72rem,10.1vw,3rem); margin:.8rem 0 1rem }
-  .md-typeset .landing-intro:lang(en) h1 { font-size:clamp(1.54rem,9.25vw,2.8rem) }
+  .md-typeset .landing-intro:lang(en) h1 { font-size:clamp(1.48rem,8.75vw,2.8rem) }
   .md-typeset .landing-intro .md-button { flex:auto; padding:.72em .48em }
   .md-typeset .landing-intro .md-button--primary { flex-basis:100% }
   .md-typeset .landing-setup small { display:block }
@@ -679,8 +680,6 @@ vps-tabs a[aria-selected="true"]::after {
 
 .md-typeset a.vpm-guide {
   display:grid; align-items:center; border:1px solid; color:#f9f7f2; text-decoration:none;
-}
-.md-typeset a.vpm-guide {
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: .14rem .8rem;
   padding: .9rem 1rem;
@@ -748,7 +747,8 @@ vps-tabs a[aria-selected="true"]::after {
 .md-typeset .vpm2 .small { padding:12px 18px; font-size:14px }
 .md-typeset .vpm2 .icon { font-size:24px }
 .md-typeset .vpm2 .hero { isolation:isolate; position:relative; overflow:hidden; border-bottom:1px solid var(--line); background:radial-gradient(ellipse at 80% 60%,#c8903814,transparent 55%) }
-.md-typeset .vpm2 canvas { position:absolute; inset:0; width:100%; height:100%; z-index:-1; opacity:.56; mask-image:linear-gradient(90deg,transparent 15%,#000 83%) }
+/* Only the decorative wave may fade. The demo has its own QR canvas. */
+.md-typeset .vpm2 .hero > canvas { position:absolute; inset:0; width:100%; height:100%; z-index:-1; opacity:.56; mask-image:linear-gradient(90deg,transparent 15%,#000 83%) }
 .md-typeset .vpm2 .split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5%; align-items:center }
 .md-typeset .vpm2 .hero .wrap { padding:clamp(26px,3vw,44px) 0 }
 .md-typeset .vpm2 .label { display:flex; align-items:center; gap:11px; color:var(--gold); text-transform:uppercase; letter-spacing:2px; font-weight:650; font-size:12px }
@@ -867,7 +867,6 @@ vps-tabs a[aria-selected="true"]::after {
 .md-typeset .vpm2 .show { padding:5% }
 .md-typeset .vpm2 .steps { margin-top:12px }
 .md-typeset .vpm2 .vpm-grid { grid-template-columns:1fr }
-.md-typeset .vpm2 .hero canvas { opacity:.55 }
 }
 @media(max-width:670px){.md-typeset .vpm2 .row { min-height:64px }
 .md-typeset .vpm2 .logo { font-size:18px }
@@ -925,7 +924,7 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
 .md-typeset .vpm2 .bar { direction:ltr; }
 .md-typeset .vpm2 .screen hr { border:0; border-top:1px dashed #ffffff33; margin:13px 0; }
 @media(max-width: 1160px) {
-  .md-typeset .vpm2 .split { grid-template-columns:1fr; gap:32px; }
+  .md-typeset .vpm2 .split { grid-template-columns:minmax(0,1fr); gap:32px; }
   .md-typeset .vpm2 .wrap { max-width:720px; }
 }
 @media(max-width: 795px) {
@@ -937,7 +936,8 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
   .md-typeset .vpm2 .tabs button { padding:12px 6px; font-size:13px; }
   .md-typeset .vpm2 .tabs i { display:none; }
   .md-typeset .vpm2 .screen { font-size:clamp(10px,3vw,14px); }
-  .md-typeset .vpm2 .hero .slogan { font-size:clamp(30px,9.3vw,44px); }
+  .md-typeset .vpm2 .hero .slogan { font-size:clamp(28px,9vw,44px); }
+  .md-typeset .vpm2 .hero h1.label { letter-spacing:.1em; overflow-wrap:anywhere }
   .md-typeset .vpm2 .box { padding:16px; }
 }
 
@@ -993,7 +993,8 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
 .md-typeset .vpm2 .hero .fit { width:100%; max-width:610px; justify-self:center }
 .md-typeset .vpm2 #compare .lead { max-width:74ch }
 @media(min-width:1161px) {
-  .md-typeset .vpm2 .hero .wrap { align-items:center }
+  .md-typeset .vpm2 .hero .wrap { align-items:start }
+  .md-typeset .vpm2 .hero .wrap > :first-child { padding-top:clamp(24px,4.8vw,72px) }
   .md-typeset .vpm2 .hero .fit > #demo .screen { font-size:clamp(13px,1vw,15px); line-height:1.48; padding:4% 5%; min-height:31em }
   .md-typeset .vpm2 .hero .fit > #demo .screen button { min-height:1.9em; line-height:1.65 }
   .md-typeset .vpm2 .hero .fit > #demo .screen hr { margin:9px 0 }
@@ -1003,7 +1004,7 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
   .md-typeset .vpm2 .highlights a { font-size:16px }
   .md-typeset .vpm2 .jump { gap:4px 14px; font-size:13px }
   .md-typeset .vpm2 .hero .actions { gap:9px }
-  .md-typeset .vpm2 .hero .try, .md-typeset .vpm2 .hero .btn { padding:13px 12px; flex:1 0 auto }
+  .md-typeset .vpm2 .hero .try, .md-typeset .vpm2 .hero .btn { padding:13px 12px; flex:1 1 auto; max-width:100% }
   .md-typeset .vpm2 .stats { justify-content:space-between; gap:4px; flex-wrap:wrap }
   .md-typeset .vpm2 .move-actions { font-size:15px }
 }
@@ -1175,7 +1176,7 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
 .md-typeset .vpm2 .screen .line > :last-child:empty { display:none }
 @media (max-width:480px) {
   .md-typeset .vpm2 .profiles { font-size:12px }
-  .md-typeset .vpm2 .profiles button { min-height:42px }
+  .md-typeset .vpm2 .profiles button { min-height:42px; min-width:0; overflow-wrap:anywhere }
   .md-typeset .vpm2 #clientPreview button { padding:12px }
   .md-typeset .vpm2 #demo .bar { padding-left:37px }
 }
