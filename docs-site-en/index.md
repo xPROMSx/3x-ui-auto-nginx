@@ -27,6 +27,8 @@ The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your 
 
 [Prepare your VPS and domain](guides/vps-domain.md){ .landing-intro-foot }
 
+[Compare VPM with AUTO →](premium/index.md#compare){ .landing-compare }
+
 </section>
 
 <aside markdown class="landing-hub" aria-label="Community, hosting and support">

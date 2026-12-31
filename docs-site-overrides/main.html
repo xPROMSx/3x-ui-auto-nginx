@@ -60,6 +60,76 @@ customElements.define('vpm-init', class extends HTMLElement {
   }
 })
 
+// Use the generated search index and tag buttons. Keep keyboard behavior and
+// full-site search native, even if a future theme no longer exposes this UI.
+function enhanceSearch(host) {
+  const root = host.shadowRoot
+  if (!root) return
+  const ru = document.documentElement.lang === 'ru'
+  const labels = {
+    'Search':'Поиск', 'Close search':'Закрыть поиск', 'Search results':'Результаты поиска',
+    'Filters':'Фильтры', 'Tags':'Разделы', 'No results':'Ничего не найдено'
+  }
+  const scope = document.createElement('button')
+  scope.type = 'button'
+  scope.style.cssText = 'font-family:inherit; font-size:13px; font-weight:600; color:var(--md-typeset-a-color,inherit); background:transparent; border:1px solid currentColor; border-radius:9px; margin:0 4px; padding:6px 9px; white-space:nowrap; cursor:pointer'
+  let initialized = false
+  const tagButtons = dialog => [...dialog.querySelectorAll('[role="toolbar"] button[aria-pressed]')]
+  const isVpm = button => button.firstElementChild?.textContent === 'VPM'
+  function sync() {
+    const dialog = root.querySelector('dialog[open]')
+    const input = dialog?.querySelector('input[role="combobox"]')
+    const filters = dialog?.querySelector('button[aria-controls$="-filters"]')
+    if (!input || !filters) { initialized = false; return }
+    if (ru) {
+      for (const element of [dialog, ...dialog.querySelectorAll('[aria-label]')]) {
+        const title = labels[element.getAttribute('aria-label')]
+        if (title) element.setAttribute('aria-label', title)
+      }
+      if (input.placeholder === 'Search') input.placeholder = 'Поиск'
+      for (const node of dialog.querySelectorAll('h3, h4, [role="status"], span[id$="-hint"]')) {
+        const value = node.textContent
+        const count = value.match(/^(\d+) results?$/)
+        const label = count ? 'Найдено: ' + count[1] : labels[value] ||
+          (value.startsWith('Use Up and Down arrow keys') ? 'Стрелки вверх и вниз выбирают раздел, пробел или Enter переключают его.' : '')
+        if (label && node.firstChild) node.firstChild.nodeValue = label
+      }
+    }
+    const tags = tagButtons(dialog)
+    const selected = tags.find(button => button.getAttribute('aria-pressed') === 'true')
+    const premium = tags.find(isVpm)
+    const here = Boolean(document.querySelector('main .vpm2, main h1.vpm-guide'))
+    if (!initialized && tags.length) {
+      initialized = true
+      if (here && premium && !selected && !input.value) {
+        premium.click()
+        return
+      }
+    }
+    if (!selected && !premium) { scope.remove(); return }
+    const section = selected?.firstElementChild?.textContent
+    const caption = selected ? section + ' ×' : (ru ? 'Только VPM' : 'VPM only')
+    const label = selected ? (ru ? 'Искать по всему сайту' : 'Search the whole site') : caption
+    if (scope.textContent !== caption) {
+      scope.textContent = caption
+      scope.setAttribute('aria-label', label)
+      scope.title = label
+    }
+    if (!scope.isConnected) filters.before(scope)
+    scope.onclick = () => { (selected || premium).click(); input.focus() }
+  }
+  new MutationObserver(sync).observe(root, {
+    childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['open','aria-pressed']
+  })
+  sync()
+}
+document.addEventListener('DOMContentLoaded', () => {
+  for (const child of document.body.children) enhanceSearch(child)
+  new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) enhanceSearch(node)
+  }).observe(document.body, {childList:true})
+})
+
 // Zensical can replace the article without reloading the page.
 function openVpmQuestion() {
   const question = document.querySelector('.vpm-question:target, details#test:target')
@@ -277,6 +347,7 @@ function setupPremium(root) {
     profile = server
     example = fresh(server)
     if (id === 'exit') Object.assign(example, {connected:true, mode:1})
+    if (id === 'start') example.xray.clients[0].mode = 1
     hint.textContent = tip
     render(page, modal.open, view)
     if (!modal.open) openDemo()
@@ -693,7 +764,8 @@ function setupPremium(root) {
       } else if (view === 'sub' || view === 'single' || view === 'format' || view === 'qr') {
         const sub = () => go('sub')
         const fromList = x.links ? (x.clients.length === 1 ? home : list) : card
-        goBack = fromList
+        goBack = task.value === 'start' ? startTask : fromList
+        if (task.value === 'start' && view === 'sub') back = tr('Начать заново','Start over')
         identify()
         if (!c.enabled) { note(tr('Сначала включи клиента.', 'Enable this client first.')); return }
         if (x.stopped) note(tr('Ссылки заработают после запуска XRAY.', 'Start XRAY to use these links.'))
@@ -729,6 +801,8 @@ function setupPremium(root) {
           }))
           screen.append(qr)
           note(tr('В коде только текст «VPM DEMO».', 'This code contains only the text "VPM DEMO".'))
+          if (task.value === 'start') note(tr('На своём VPS отсканируй код через «+» в Happ и включи подключение.',
+            'On your own VPS, scan the code with + in Happ and turn on the connection.'))
         } else {
           const main = view === 'sub'
           const label = main ? tr('Основная подписка (RAW)','Main subscription (RAW)') : detail.label
@@ -736,7 +810,8 @@ function setupPremium(root) {
           if (!main) goBack = detail.parent
           note(label, 'DEMO-' + c.key, 'gold')
           const filename = main ? 'raw.txt' : label === 'Clash' ? 'clash.yaml' : label === 'Xray JSON' ? 'xray.json' : ''
-          note(filename ? 'https://xhttp.example.com/demo-' + c.key + '/' + filename : 'vless://demo-' + c.key + '@' + (label.includes('XHTTP') ? 'xhttp' : 'reality') + '.example.com')
+          const host = task.value === 'start' ? 'edge.example.com' : 'xhttp.example.com'
+          note(filename ? 'https://' + host + '/demo-' + c.key + '/' + filename : 'vless://demo-' + c.key + '@' + (label.includes('XHTTP') ? 'xhttp' : 'reality') + '.example.com')
           note(tr('Пример для демо. Подключиться по нему нельзя.', 'Demo only. These details cannot connect you.'))
           item(tr('Показать QR-код','Show QR code'), () => go('qr', c, {label, parent:main ? sub : () => go('format', c, detail)}))
           if (main) {
@@ -1108,9 +1183,13 @@ function setupPremium(root) {
         option(1, tr('Посмотреть другой VPS','View other VPS'), () => { leaveTask(); profile = page; render(page) })
       } else if (!apps[i]) {
         note(tr('Пример установки','Sample setup'))
-        if (i === 1) note(tr('Два имени для двух подключений. Для одного хватит одного имени.',
-          'Two names for two connections. One name is enough for one connection.'))
-        note(['REALITY + XHTTP','REALITY + XHTTP','Telemt · WEB','DNS-over-HTTPS'][i])
+        if (i === 1 && task.value === 'start') {
+          note('VLESS REALITY Vision', 'edge.example.com', 'gold')
+          note(tr('В примере домен уже указывает на VPS. После установки открой QR-код.',
+            'In this example, the name already points to the VPS. Open the QR code after setup.'))
+        } else {
+          note(['REALITY + XHTTP','REALITY + XHTTP','Telemt · WEB','DNS-over-HTTPS'][i])
+        }
         option(1, tr('Установить в демо','Install in demo'), () => {
           apps[i] = true
           if (i === 1) { state.xray.links = true; render(2, true, 'sub', state.xray.clients[0]) }
@@ -1280,6 +1359,10 @@ function setupPremium(root) {
       more('settings')
     }
     if (page && page !== 10) {
+      if (task.value === 'start' && !view) {
+        back = tr('В главное меню','Main menu')
+        goBack = () => { leaveTask(); render() }
+      }
       rule()
       option(0, back, () => {
         if (page === 6 && state.checked) {

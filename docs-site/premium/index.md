@@ -18,11 +18,17 @@ tags:
 <h1 class="label">
 <span class="crown" aria-hidden="true"></span>VPS Premium Manager</h1>
 <div class="slogan">Твой VPS<br><em>в одном меню</em></div>
-<p class="lead">Установи прокси, Telegram Proxy и личный DNS. VPM настроит Nginx и HTTPS. Ты решаешь, кому дать доступ, что обновить и когда перенести всё на другой VPS.</p>
-<p class="vpm-requires">Нужен чистый VPS с Ubuntu 24.04 или 26.04 amd64. Цена подписки указана в Tribute. Сервер и домен оплачиваются отдельно.</p>
+<p class="lead">Установи прокси для сайтов и Telegram, добавь личный DNS. VPM настроит Nginx и HTTPS. Управляй доступом, обновляй приложения по отдельности и переноси их вместе на другой VPS.</p>
+<p class="vpm-requires">В подписку входят обновления и помощь в закрытой группе. Цена указана в Tribute. Чистый VPS с Ubuntu 24.04 или 26.04 amd64 и домен оплачиваются отдельно.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Оформить подписку ↗</a>
 <button type="button" class="link try" data-demo="0">Открыть демо ↗</button>
+</div>
+<div class="jump">
+<a href="#compare">Сравнить с AUTO</a>
+<a href="guide/first.md">Первый запуск</a>
+<a href="#apps">Приложения</a>
+<a href="guide/index.md">Руководство</a>
 </div>
 <div class="highlights">
 <a data-xray href="#xray"><span>Настрой каждое устройство отдельно<small>На телефоне оставь REALITY и XHTTP, на роутере только REALITY.</small></span></a>
@@ -31,12 +37,6 @@ tags:
 <a href="#cascade"><span>Смени страну выхода<small>Замени второй VPS сразу для всех устройств.</small></span></a>
 <a href="#updates"><span>Обнови только то, что нужно<small>Выбери приложение или замени сайты без переустановки.</small></span></a>
 </div>
-<div class="jump">
-<a href="#compare">Сравнить с AUTO</a>
-<a href="guide/first.md">Первый запуск</a>
-<a href="#apps">Приложения</a>
-<a href="guide/index.md">Руководство</a>
-</div>
 </div>
 <div class="fit">
 <div id="demo">
@@ -44,17 +44,17 @@ tags:
 <label for="task">Демо</label>
 <select id="task">
 <option value="">Выбери задачу</option>
-<option value="start">Подключить первое устройство</option>
-<option value="family">Выдать ссылку и задать лимит Telegram</option>
-<option value="sites">Обновить сайты без переустановки</option>
-<option value="move">Перенести приложения на новый VPS</option>
+<option value="start">Подключить телефон</option>
+<option value="family">Лимиты Telegram</option>
+<option value="sites">Обновить сайты</option>
+<option value="move">Переехать на новый VPS</option>
 <option value="exit">Сменить страну выхода</option>
 </select>
 </div>
 <div class="profiles" id="servers"></div>
-<div class="demo-hint" id="demoHint">Вкладки показывают разные VPS. Выбирай пункты меню мышью или по номеру.</div>
+<div class="demo-hint" id="demoHint">Вкладки показывают разные VPS. Нажми нужный пункт или введи его номер.</div>
 <div class="term">
-<div class="bar">Демо · Без подключения к VPS</div>
+<div class="bar">Демо · Без доступа к VPS</div>
 <div class="screen" id="screen" tabindex="0" aria-live="polite">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
 </div>
 <div class="demo-tools"><a class="link" id="demoGuide" target="_self" href="guide/index.md">Инструкция ↗</a><button id="resetDemo">Сбросить</button><button id="expandDemo">Развернуть ⤢</button></div>

@@ -1262,3 +1262,10 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
   .md-typeset .vpm2 .demo-hint { font-size:13px }
   .md-typeset .vpm2 #demo .demo-tools { gap:3px 10px }
 }
+.md-typeset .landing-intro p:has(> .landing-compare) { margin:.4rem 0 0 }
+.md-typeset .landing-compare { color:var(--accent); font-size:.73rem; font-weight:650 }
+.md-typeset .vpm2 .hero .jump { margin:10px 0 0; color:var(--gold); font-weight:600 }
+.md-typeset .vpm2 .hero .jump a:hover { text-decoration:underline }
+.md-typeset .vpm2 .hero .highlights { margin-top:10px }
+.md-typeset .vpm2 .vpm-requires { max-width:64ch }
+.md-typeset .vpm2 #compare { scroll-margin-top:3rem }

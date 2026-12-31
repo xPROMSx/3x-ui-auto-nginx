@@ -7,11 +7,11 @@ hide:
   - tags
 ---
 
-# Your first connection with VPM {.vpm-guide}
+# How to install VPM and connect a phone {.vpm-guide}
 
 [VPM guide](index.md) · [Premium overview](../index.md)
 
-Set up a proxy for one phone. You'll use the server terminal on a computer and scan a QR code with your phone. We'll use **XRAY** with one domain name and manage connections from VPM.
+For your first connection, use **XRAY**. You'll need a computer for setup, a phone, and one domain name. At the end, scan the QR code and check that the proxy works.
 
 **Prefer a dashboard in your browser?** Install [3X-UI](3x-ui.md#install) instead of XRAY after activation. You'll need two names. If you only need a [Telegram proxy](telegram.md#install), go straight to that guide after activation.
 
@@ -23,7 +23,7 @@ Already have a working server? Read about [transferring AUTO clients](transfer.m
 2. **On your computer**, [connect over SSH](../../guides/vps-domain.md#4-connect-to-your-vps). If your provider gave you an account with sudo access, run `sudo -i`. Skip this if you signed in as root.
 3. **In your DNS dashboard**, [create one A record](../../guides/vps-domain.md#create-a-records) for an unused name on your domain. For example, for `edge.example.com` enter `edge` and the public IPv4 of your VPS. Use your own domain. In Cloudflare, select **DNS only**. IPv4 is enough for this example.
 
-**Check the result.** [Check DNS](troubleshooting.md#dns) from your computer. The name should resolve to the VPS's IPv4 address. If you see an old address, wait for DNS to update.
+**Check the result.** [Look up the name](troubleshooting.md#dns) from your computer. The address should match your VPS IPv4. If you see an old address, wait for DNS to update.
 
 ## 2. Install and activate VPM {#activate}
 

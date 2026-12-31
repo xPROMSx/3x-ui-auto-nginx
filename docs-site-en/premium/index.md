@@ -18,11 +18,17 @@ tags:
 <h1 class="label">
 <span class="crown" aria-hidden="true"></span>VPS Premium Manager</h1>
 <div class="slogan">Your VPS<br><em>in one menu</em></div>
-<p class="lead">Set up a proxy, Telegram Proxy, and private DNS. VPM configures Nginx and HTTPS. You decide who gets access, what to update, and when to move everything to another VPS.</p>
-<p class="vpm-requires">Use a fresh Ubuntu 24.04 or 26.04 amd64 VPS. See Tribute for subscription pricing. Your server and domain cost extra.</p>
+<p class="lead">Set up proxies for websites and Telegram, then add private DNS. VPM configures Nginx and HTTPS. Manage access, update apps individually, and move them together to another VPS.</p>
+<p class="vpm-requires">Your subscription includes updates and help in the private group. See Tribute for pricing. A fresh Ubuntu 24.04 or 26.04 amd64 VPS and a domain cost extra.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
 <button type="button" class="link try" data-demo="0">Try the demo ↗</button>
+</div>
+<div class="jump">
+<a href="#compare">Compare with AUTO</a>
+<a href="guide/first.md">First connection</a>
+<a href="#apps">Apps</a>
+<a href="guide/index.md">User guide</a>
 </div>
 <div class="highlights">
 <a data-xray href="#xray"><span>Set up each device separately<small>Use REALITY and XHTTP on your phone and just REALITY on your router.</small></span></a>
@@ -31,12 +37,6 @@ tags:
 <a href="#cascade"><span>Switch the exit country<small>Replace the second VPS for all devices at once.</small></span></a>
 <a href="#updates"><span>Choose what to update<small>Update one app or replace websites without reinstalling.</small></span></a>
 </div>
-<div class="jump">
-<a href="#compare">Compare with AUTO</a>
-<a href="guide/first.md">First connection</a>
-<a href="#apps">Apps</a>
-<a href="guide/index.md">User guide</a>
-</div>
 </div>
 <div class="fit">
 <div id="demo">
@@ -44,11 +44,11 @@ tags:
 <label for="task">Demo</label>
 <select id="task">
 <option value="">Choose a task</option>
-<option value="start">Connect your first device</option>
-<option value="family">Share a Telegram link and set a limit</option>
-<option value="sites">Update websites without reinstalling</option>
-<option value="move">Move apps to a new VPS</option>
-<option value="exit">Switch the exit country</option>
+<option value="start">Connect a phone</option>
+<option value="family">Set Telegram limits</option>
+<option value="sites">Update websites</option>
+<option value="move">Move to another VPS</option>
+<option value="exit">Switch exit country</option>
 </select>
 </div>
 <div class="profiles" id="servers"></div>

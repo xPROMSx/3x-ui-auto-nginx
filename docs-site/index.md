@@ -27,6 +27,8 @@ tags:
 
 [Как подготовить VPS и домен](guides/vps-domain.md){ .landing-intro-foot }
 
+[Чем VPM отличается от AUTO →](premium/index.md#compare){ .landing-compare }
+
 </section>
 
 <aside markdown class="landing-hub" aria-label="Сообщество, хостинг и поддержка">
