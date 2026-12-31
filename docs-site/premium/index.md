@@ -424,12 +424,16 @@ tags:
 <div class="logo" style="justify-content:center">
 <span class="v"></span>VPM</div>
 <h2>Одна подписка на четыре приложения</h2>
-<p>В подписку входят обновления VPM, авторские инструкции и помощь с настройкой в закрытой группе Telegram.</p>
+<p>На одном VPS выбери 3X-UI или XRAY. Telegram Proxy и AdGuard Home можно добавить к любому из них или установить отдельно. В подписку входят обновления, инструкции и помощь в закрытой группе Telegram.</p>
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Оформить подписку ↗</a>
 <br>
 <br>
 <a class="link" href="https://t.me/tribute/app?startapp=s1fBI">Открыть Tribute в Telegram ↗</a>
 <div class="caption">Стоимость и условия указаны в Tribute. VPS и домен оплачиваются отдельно.</div>
+<div class="jump paid-links">
+<a href="guide/setup.md#activate">Уже оплатил? Активируй VPM ↗</a>
+<a href="guide/troubleshooting.md#payment">Нет доступа после оплаты ↗</a>
+</div>
 </div>
 </section>
 <dialog>

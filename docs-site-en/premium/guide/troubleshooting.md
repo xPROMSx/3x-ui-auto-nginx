@@ -13,11 +13,11 @@ hide:
 
 Write down what you saw and at which step. If SSH dropped or VPM offered recovery, start with [returning after an interruption](#recovery).
 
-## I paid for Premium but still can’t access VPM {#payment}
+## I paid for Premium but still can't access VPM {#payment}
 
-1. **In Tribute**, open your subscription with the Telegram account you used to pay. Check that it’s active and join the private group. If you were charged but don’t see a subscription or invite, contact support on the [Tribute page](https://web.tribute.tg/s/1fBI). Don’t pay again.
+1. **In Tribute**, open your subscription with the Telegram account you used to pay. Check that it's active and join the private group. If you were charged but don't see a subscription or invite, contact support on the [Tribute page](https://web.tribute.tg/s/1fBI). Don't pay again.
 2. **In Telegram**, open the group with that account. Send `/start` to [@VPManagerApp](https://t.me/VPManagerApp). If access is restricted, select **🔄 Check access**. If the check is temporarily unavailable, wait and select **🔄 Check again**.
-3. Once you see **🚀 Install or update**, [continue setup](setup.md#activate). If you’re in the group and access is still restricted, [report the error](#support). Never share your activation code.
+3. Once you see **🚀 Install or update**, [continue setup](setup.md#activate). If you're in the group and access is still restricted, [report the error](#support). Never share your activation code.
 
 ## Activation code rejected {#activation}
 
@@ -71,9 +71,9 @@ VPM verifies the link to your public IPv4 address at sign-in. If the address cha
 
 To [replace sites](updates.md#sites), select the app even if its version hasn't changed. If the old page still appears after replacement, check for pending Nginx updates and reload the page without the browser cache.
 
-## VPM can’t find my backup {#archive}
+## VPM can't find my backup {#archive}
 
-1. **On your computer**, check the destination in SFTP. The archive must be directly in `/var/backups/vpm/` on the target VPS. Match its size to the original. Keep the exact original filename without additions like `(1)`. Don’t extract the file.
+1. **On your computer**, check the destination in SFTP. The archive must be directly in `/var/backups/vpm/` on the target VPS. Match its size to the original. Keep the exact original filename without additions like `(1)`. Don't extract the file.
 2. **In VPM**, use **[6] → [3]** to restore your own VPM 2.x backup. Use **[6] → [4]** to transfer just 3X-UI clients from AUTO NGINX or VPM. Press **r**. Never rename an AUTO archive to look like a VPM backup.
 3. If the file is still missing or rejected, check the [Manager version](backup.md#versions) and [upload requirements](backup.md#verify-upload). Use a regular file owned by `root:root`. If you sign in with sudo, follow the [sudo instructions](backup.md#upload-sudo). Never grant everyone access to the file.
 

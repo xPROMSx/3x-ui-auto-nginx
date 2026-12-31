@@ -424,12 +424,16 @@ tags:
 <div class="logo" style="justify-content:center">
 <span class="v"></span>VPM</div>
 <h2>One subscription for all four apps</h2>
-<p>Get VPM updates, guides from the developer, and help with your setup in the private Telegram group.</p>
+<p>Choose 3X-UI or XRAY for each VPS. Add Telegram Proxy and AdGuard Home to either, or run them on their own. Your subscription includes updates, guides, and help in the private Telegram group.</p>
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
 <br>
 <br>
 <a class="link" href="https://t.me/tribute/app?startapp=s1fBI">Open Tribute in Telegram ↗</a>
 <div class="caption">See Tribute for current pricing and terms. VPS hosting and domain registration are separate.</div>
+<div class="jump paid-links">
+<a href="guide/setup.md#activate">Already subscribed? Activate VPM ↗</a>
+<a href="guide/troubleshooting.md#payment">Missing access after payment ↗</a>
+</div>
 </div>
 </section>
 <dialog>

@@ -82,23 +82,39 @@ You need your own VPM 2.x archive and an activated VPM on the same Ubuntu versio
 
 ## Move apps to a new VPS {#migrate}
 
-You need a source backup, a clean new VPS with the **same Ubuntu release** on **amd64**, access to the original names' DNS dashboard, and an active subscription. First [install and activate VPM](setup.md#activate) on the new VPS. Leave its app list empty. Keep the source VPS available until you've verified the move.
+Use a **fresh amd64 VPS with the same Ubuntu version**, access to DNS for the original domains, and an active subscription. Keep the source VPS online until you test the connections.
 
-**Before changing DNS**, check the version on the new VPS. Backups from 2.9.2 require VPM 2.9.2 or later. VPM restores **the app versions in the backup**, even older ones. The destination keeps its swap and automatic updates. UFW will be enabled and deny incoming connections by default. SSH access and independent rules are preserved. After the restore, [check UFW rules](settings.md#firewall).
+1. **Source VPS.** [Create a fresh backup and download it to your computer](#create). Avoid changing settings during the move.
+2. **New VPS.** [Install and activate VPM](setup.md#activate). Backups from 2.9.2 require VPM 2.9.2 or later. Leave the app list empty.
 
-1. **Source VPS and your computer.** [Create and download a fresh backup](#create). Where possible, avoid data changes between the backup and switchover.
-2. **New VPS and computer.** [Upload the backup and refresh the list](#upload). Check the name and size. If the file is missing, [check the upload](troubleshooting.md#archive) before changing DNS.
-3. **DNS dashboard.** Switching DNS may interrupt service briefly. Point the A records for all original names to the new IPv4 address. Remove obsolete AAAA records or replace them with working IPv6 addresses on the new VPS. On a clean VPS, VPM restores the enabled IPv6 mode from the backup when supported. Otherwise it restores over IPv4 and warns about AAAA records. If the mode was disabled, it remains disabled. VPM stays compatible with older archives that do not store the mode. VPM leaves DNS records to you. Wait until [the DNS check](troubleshooting.md#dns) shows the new address. If the saved certificate has expired, the new VPS needs reachable TCP/80 for issuance.
-4. **New VPS, SSH as root.** Open `vpm` → **[6] Backup** → **[3] Restore from backup** and pick the uploaded archive. If it contains Telegram Proxy and VPM asks for IPv4, use the new VPS's public address from your provider's dashboard.
-5. Review the app list. **Confirmation replaces the target's apps and data. Apps absent from the archive are removed.** Save any target data you need before confirming. Registration, SSH, and the Manager version stay with the new VPS. Confirm and wait for the result. After the first restore VPM may offer automatic Ubuntu updates. Press Enter to leave them unchanged. Declining leaves the restored apps in place.
-6. **Browser and client devices.** Sign in to the dashboards using the old names, refresh subscriptions, and test existing connections, Telegram, and DNS as applicable. If a profile used the old IP directly, update its address. Check services and the [inbound IPv6 mode](settings.md#network) in VPM. Then create a new backup. Retire the old VPS only after these checks.
+    [Upload the archive and refresh the list](#upload). Check the filename and size. If the file is missing, [check the upload](troubleshooting.md#archive). **Keep DNS unchanged until the file is ready.**
+
+3. **DNS dashboard.** Warn users about possible downtime. Point every original A record to the new IPv4 address. Remove stale AAAA records or replace them with the new VPS's working IPv6 address. VPM leaves DNS changes to you.
+
+    Wait for [the DNS check](troubleshooting.md#dns) to show the new address. If a saved certificate has expired, make sure TCP port 80 on the new VPS is reachable for issuance.
+
+4. **New VPS, SSH as root.** In **[6] Backup → [3] Restore from backup**, select the uploaded file. If you left the menu, run `vpm` to reopen it. If prompted for a Telegram Proxy IPv4 address, enter the new public IPv4 from your hosting dashboard.
+5. **Before confirming**, review the apps and the removal list. Save any data you need from the destination first.
+
+    !!! warning "What VPM replaces"
+        VPM replaces apps and data with the contents of the backup, even if the versions are older. **Apps absent from the backup will be removed.**
+
+    The new VPS keeps its registration, Manager version, SSH access, swap, and automatic update settings. VPM enables UFW with a default deny policy for incoming connections and preserves independent rules.
+
+    Confirm and wait for the success message. VPM may offer automatic Ubuntu updates after the first restore. Press Enter to keep the current settings. Declining leaves restored apps in place.
+
+6. **Check the result.** Check services and [UFW rules](settings.md#firewall) in VPM. Sign in to dashboards using the original names. Refresh subscriptions on client devices and test your proxy, Telegram, and DNS as applicable. Update profiles that use the old IP directly.
+
+    **If you use IPv6**, check the [inbound IPv6 setting](settings.md#network). On a fresh VPS, VPM restores the saved mode if supported. Otherwise it restores over IPv4 and warns about AAAA records. If the mode was off, it stays off. Older backups without this setting also work.
+
+    Create a new backup. Retire the source VPS only after all these checks.
 
 **If the move fails**, [check the restore status](troubleshooting.md#restore). Keep the original VPS.
 
 ## Upload the archive to a VPS {#upload}
 
 1. **Destination VPS, SSH as root.** Run `vpm` and open **[6] Backup**. Select **[3] Restore from backup** for a full restore or **[4] Check client transfer compatibility** to transfer 3X-UI clients. VPM 2.9.2 prepares `/var/backups/vpm/`. Keep the list open.
-2. **Computer.** Connect to the same VPS over SFTP as root. Check that the folder has no file with the same name. Upload your own backup without unpacking or renaming it. Never overwrite an existing copy. Wait for the upload to finish and compare sizes.
+2. **Computer.** Connect to the destination VPS over SFTP as root. Open `/var/backups/vpm/` and check that it has no file with the same name. Upload your own backup without unpacking or renaming it. Never overwrite an existing copy. Wait for the upload to finish and compare sizes.
 3. **Destination VPS.** Press **r** in the VPM list. Look for your filename. When you select a safe file owned by `root:root`, VPM restricts its permissions for you. [Verify the upload](#verify-upload).
 
 Prefer a terminal? Complete step 1, then use [SCP as root](#scp-root) or [a regular account with sudo](#upload-sudo). Substitute the original filename of your own backup in the examples.

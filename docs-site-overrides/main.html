@@ -72,7 +72,9 @@ function enhanceSearch(host) {
   }
   const scope = document.createElement('button')
   scope.type = 'button'
-  scope.style.cssText = 'font-family:inherit; font-size:13px; font-weight:600; color:var(--md-typeset-a-color,inherit); background:transparent; border:1px solid currentColor; border-radius:9px; margin:0 4px; padding:6px 9px; white-space:nowrap; cursor:pointer'
+  scope.style.cssText = 'font-family:inherit; font-size:13px; font-weight:600; color:inherit;' +
+    'background:transparent; border:1px solid currentColor; border-radius:9px;' +
+    'margin:0 4px; padding:6px 9px; white-space:nowrap; cursor:pointer'
   let initialized = false
   const tagButtons = dialog => [...dialog.querySelectorAll('[role="toolbar"] button[aria-pressed]')]
   const isVpm = button => button.firstElementChild?.textContent === 'VPM'
@@ -365,8 +367,9 @@ function setupPremium(root) {
     }
     if (page === 3) {
       if (!state.apps[2]) return 'telegram/#install'
+      if (task.value === 'family' && view === 'card') return 'telegram/#limits'
       const target = {stats:'stats', limits:'limits', ips:'ip', traffic:'traffic', apply:'limits',
-        rotate:'access', delete:'access', toggle:'access', link:'connect'}
+        rotate:'access', delete:'access', disable:'access', link:'connect'}
       return 'telegram/#' + (target[view] || 'clients')
     }
     if (page === 4) return 'adguard/#install'
@@ -486,6 +489,7 @@ function setupPremium(root) {
   }
 
   function render(page = 0, focus = true, view = '', client, detail) {
+    if (!page && example) leaveTask()
     const state = example || profiles[profile]
     guide.href = 'guide/' + guidePath(page, view, state, detail)
     const pending = state.sites.filter(Boolean).length + Number(state.nginx)

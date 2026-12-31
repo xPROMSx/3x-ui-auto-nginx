@@ -57,7 +57,7 @@ This optional check leaves your installation unchanged. The transfer happens lat
 1. In the destination VPS terminal as root, open `vpm` → **[6] Backup → [4] Check client transfer compatibility**. Select the archive by name.
 2. Look for **Clients can be transferred**. Check the source and total client count against the old panel. A client can have several restrictions, so the individual counts may overlap.
 
-If the file is missing, check the directory, ownership, and permissions. If the check fails or the total differs, verify the filename and create a fresh backup if necessary. Keep the working panel and existing DNS until you resolve the issue.
+If the file is missing, [check the directory and permissions](troubleshooting.md#archive). If the check fails or the total differs, verify the filename and create a fresh backup if necessary. Keep the working panel and existing DNS until you resolve the issue.
 
 [Continue from AUTO NGINX](#install) · [Resume the Premium reinstall](#reinstall)
 

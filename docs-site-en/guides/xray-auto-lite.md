@@ -9,7 +9,7 @@ hide:
 
 # XRAY AUTO LITE: your own proxy server without a web panel
 
-**Need a separate link for each device?** In [XRAY with VPM](../premium/guide/xray.md#clients), choose connections for individual clients and disable access for just one.
+**Want to see traffic for each client?** [XRAY with VPM](../premium/guide/xray.md#stats) shows how much data each client has sent and received since Xray started.
 
 Not every proxy server needs a full-featured web panel. If you want to set up a connection for yourself, your family or a small group of users, Xray-core itself may be all you need.
 

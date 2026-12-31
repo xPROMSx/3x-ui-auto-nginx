@@ -1269,3 +1269,5 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
 .md-typeset .vpm2 .hero .highlights { margin-top:10px }
 .md-typeset .vpm2 .vpm-requires { max-width:64ch }
 .md-typeset .vpm2 #compare { scroll-margin-top:3rem }
+.md-typeset .vpm2 .paid-links { justify-content:center; color:var(--gold); font-weight:600 }
+.md-typeset .vpm2 .paid-links a:hover { text-decoration:underline }

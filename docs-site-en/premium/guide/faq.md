@@ -18,7 +18,7 @@ Pick a question to see the answer and a link to the relevant instructions.
 ## Installation and subscription
 
 <details class="vpm-question" id="paid" markdown="1">
-<summary>I paid for Premium. Why can’t I install VPM?</summary>
+<summary>I paid for Premium. Why can't I install VPM?</summary>
 
 Join the private group with the Telegram account you used to subscribe. In VPM Assistant, select **🔄 Check access**. [Check access after payment](troubleshooting.md#payment).
 
@@ -29,7 +29,7 @@ Join the private group with the Telegram account you used to subscribe. In VPM A
 <details class="vpm-question" id="join-group" markdown="1">
 <summary>Where can I find the group invite?</summary>
 
-Open your subscription in Tribute with the same Telegram account. If you can’t join, [contact Tribute support](troubleshooting.md#payment). You don’t need to pay again.
+Open your subscription in Tribute with the same Telegram account. If you can't join, [contact Tribute support](troubleshooting.md#payment). You don't need to pay again.
 
 [Link to this question](#join-group)
 
@@ -341,7 +341,7 @@ Wait for the upload to finish, then press **r** in the list. Full restore and cl
 </details>
 
 <details class="vpm-question" id="restore-stuck" markdown="1">
-<summary>What if the restore didn’t finish?</summary>
+<summary>What if the restore didn't finish?</summary>
 
 Keep your source VPS and backup. Note the last message VPM displayed. [Check where the restore stopped](troubleshooting.md#restore).
 

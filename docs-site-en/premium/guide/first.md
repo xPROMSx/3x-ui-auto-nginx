@@ -36,6 +36,8 @@ You pay for the VPS and domain separately. Before subscribing to Premium, you ca
 
 ## 3. Install XRAY {#install}
 
+If VPM was already installed, [prepare a domain name](#prepare) first. Use a VPS without 3X-UI.
+
 1. Enter `2` in the main menu and press Enter to open **XRAY**. Select **[1] Install XRAY**.
 2. Choose **VLESS REALITY Vision**. Enter the full name you prepared in step 1. Check the IPv4 address against your VPS.
 3. XRAY blocks Russian IP addresses and domains by default. Disable blocking if you want to reach these sites through the proxy. [You can change this later](xray.md#routing).
