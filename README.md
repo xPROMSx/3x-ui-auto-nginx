@@ -28,7 +28,7 @@
 
 ## Три подключения в одной подписке
 
-Бесплатный менеджер AUTO NGINX установит на ваш VPS панель 3X-UI и Xray, настроит Nginx и HTTPS. По одной ссылке вы добавите в приложение три профиля подключения. Переключайтесь между **VLESS REALITY**, **XHTTP** и **Hysteria2** без ручной настройки.
+Бесплатный менеджер AUTO NGINX установит на ваш VPS панель 3X-UI и Xray, настроит Nginx и HTTPS. Добавьте в приложение одну ссылку на подписку, чтобы переключаться между **VLESS REALITY**, **XHTTP** и **Hysteria2**.
 
 <p align="center">
 <a href="#cover-sites"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/wall-phone.png" /><img src="docs-site/assets/readme/horizon/wall.png" width="50%" alt="Сайты-прикрытия. 2 592 варианта оформления и текста"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/guides/security/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/tower-phone.png" /><img src="docs-site/assets/readme/horizon/tower.png" width="50%" alt="Защита VPS. HTTPS, UFW и лимиты запросов к сайтам"></picture></a><br>
@@ -133,6 +133,7 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 
 </details>
 
+<a id="download-manager"></a>
 <a id="installation-vs-update"></a>
 <a id="установка--не-обновление"></a>
 <a id="-обновление-проекта-и-переход-на-новую-версию"></a>
@@ -141,8 +142,6 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 ## <img src="docs-site/assets/readme/horizon/chapter-service.png" width="32" alt=""> Обслуживание работающего сервера
 
 Чтобы открыть меню актуальной версии, подключитесь к VPS по SSH и выполните команду от имени `root`. Запуск менеджера сам по себе не меняет настройки сервера.
-
-<a id="download-manager"></a>
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
@@ -245,7 +244,7 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 
 </details>
 
-[Перенести клиентов из AUTO NGINX в VPS PREMIUM MANAGER](#vps-premium-manager)
+[Перенести клиентов в VPM →](#vps-premium-manager)
 
 <a id="cascade"></a>
 <a id="-каскад-из-двух-серверов"></a>
@@ -260,7 +259,7 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 </picture>
 </p>
 
-Ваш телефон или компьютер подключается к первому VPS. По умолчанию он отправляет запросы к российским сайтам напрямую, а остальной трафик каскада направляет через второй VPS.
+Ваш телефон или компьютер подключается к первому VPS. По умолчанию сервер отправляет запросы к российским сайтам напрямую, а остальной трафик каскада направляет через второй VPS.
 
 На первом, **входном VPS**, отключите WARP. На втором, выходном, его можно оставить включённым.
 
@@ -466,26 +465,28 @@ AUTO NGINX настроит HTTPS и автоматическое продлен
 
 ## <img src="docs-site/assets/readme/horizon/chapter-premium.png" width="32" alt=""> Переход с AUTO NGINX на VPM
 
-В **VPS PREMIUM MANAGER** можно из одного меню обновлять 3X-UI и Xray по отдельности, выдавать личные ссылки на Telegram-прокси и сохранять все приложения в одной резервной копии. Подписка нужна только для VPM.
+**VPS PREMIUM MANAGER** объединяет управление прокси и DNS в одном меню. Обновляйте 3X-UI и Xray по отдельности, выдавайте личные ссылки для Telegram и сохраняйте все приложения в одном архиве. VPM доступен по платной подписке.
 
-[Сравнить возможности](https://xpromsx.github.io/3x-ui-auto-nginx/premium/#compare) · [Попробовать VPM в браузере](https://xpromsx.github.io/3x-ui-auto-nginx/premium/#demo)
+[Сравнить с AUTO](https://xpromsx.github.io/3x-ui-auto-nginx/premium/#compare) · [Демо в браузере](https://xpromsx.github.io/3x-ui-auto-nginx/premium/#demo)
 
-### Как перенести клиентов и сохранить ссылки
+<a id="как-перенести-клиентов-и-сохранить-ссылки"></a>
 
-При установке 3X-UI в VPM перенесите клиентов из резервной копии AUTO NGINX. Их сроки доступа и лимиты трафика сохранятся. Если направить прежний домен панели на VPS с VPM, пользователям достаточно обновить подписку в приложении.
+### Как сохранить ссылки
 
-В меню AUTO NGINX откройте **7. VPS PREMIUM MANAGER → 1. Подготовить перенос клиентов из AUTO NGINX**. До переустановки сохраните архив и другие нужные файлы вне сервера.
+При установке 3X-UI в VPM перенесите клиентов из копии AUTO NGINX. Сроки доступа и лимиты сохранятся. Если направить прежний домен панели на VPS с VPM, пользователям достаточно обновить подписку в приложении.
 
-[**Пошаговая инструкция по переходу на VPM →**](https://xpromsx.github.io/3x-ui-auto-nginx/premium/guide/transfer/#auto)
+[**Как перенести клиентов в VPM →**](https://xpromsx.github.io/3x-ui-auto-nginx/premium/guide/transfer/#auto)
 
 <details>
-<summary><strong>Что понадобится и какие настройки нужно проверить</strong></summary>
+<summary><strong>Что подготовить до переезда</strong></summary>
 
-Нужен архив Backup v3 из AUTO NGINX 3.1.0 или новее. Для VPM понадобится чистый VPS с Ubuntu 24.04 или 26.04 на amd64, публичный IPv4, доступ к DNS домена и вход по SSH от имени `root`.
+Для переноса нужен архив Backup v3 из AUTO NGINX 3.1.0 или новее. В актуальном меню AUTO NGINX откройте **7. VPS PREMIUM MANAGER → 1. Подготовить перенос клиентов из AUTO NGINX**. Сохраните архив на компьютере.
+
+Для VPM подготовьте чистый VPS с Ubuntu 24.04 или 26.04 на amd64, публичный IPv4, доступ к DNS домена и вход по SSH от имени `root`.
 
 **До переноса запишите индивидуальные ограничения.** В новой панели все клиенты сначала получат общий набор подключений. Проверьте привязки и верните ограничения. Каскад и собственные правила маршрутизации настройте заново.
 
-Перенос доступен только при установке 3X-UI в VPM. На втором VPS можно [проверить архив до смены DNS](https://xpromsx.github.io/3x-ui-auto-nginx/premium/guide/transfer/#check). При переустановке Ubuntu на прежнем VPS все данные на нём будут удалены. Сначала сохраните копию и нужные файлы на компьютере.
+Перенести клиентов из архива в уже установленную панель нельзя. На втором VPS можно [проверить архив до смены DNS](https://xpromsx.github.io/3x-ui-auto-nginx/premium/guide/transfer/#check). При переустановке Ubuntu на прежнем VPS все данные на нём будут удалены. Сначала сохраните копию и нужные файлы на компьютере.
 
 </details>
 
