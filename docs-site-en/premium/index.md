@@ -45,6 +45,7 @@ tags:
 <select id="task">
 <option value="">Choose a task</option>
 <option value="start">Set up an XRAY proxy</option>
+<option value="domains">Change a 3X-UI domain</option>
 <option value="family">Set Telegram limits</option>
 <option value="sites">Update websites</option>
 <option value="move">Move to another VPS</option>
@@ -52,7 +53,7 @@ tags:
 </select>
 </div>
 <div class="profiles" id="servers"></div>
-<div class="demo-hint" id="demoHint">Each tab is a different VPS. Select a menu item or press its number.</div>
+<div class="demo-hint" id="demoHint">This demo shows selected features. Each tab has its own VPS. Choose an item or press its number.</div>
 <div class="term">
 <div class="bar">Demo · No VPS connection</div>
 <div class="screen" id="screen" tabindex="0" aria-live="polite">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
@@ -101,8 +102,9 @@ tags:
 <div class="label">3X-UI</div>
 <h3>Your own proxy for family and friends</h3>
 <p>Create two subdomains under one domain and choose your connections. VPM sets up the panel, Xray, websites, NGINX and HTTPS. VLESS REALITY Vision and VLESS XHTTP are included.</p>
-<p>Create your first client and share a link or QR code. Already have users? <a class="link" href="guide/transfer.md">Transfer them from a backup ↗</a></p>
-<p>Manage users, change domains, route traffic via Cloudflare WARP and check speed and network paths.</p>
+<p>During setup, VPM can create your first client and display a subscription link or QR code. Already have users? <a class="link" href="guide/transfer.md">Transfer them from a backup ↗</a></p>
+<p>Use the 3X-UI web panel to <a class="link" href="guide/3x-ui.md#clients">manage clients ↗</a>, share links, and disable access. After signing in, you can check your connection speed and network path.</p>
+<p>Use VPM to change domains and update the panel and Xray. During setup, you can route traffic to Russian sites through Cloudflare WARP.</p>
 <details>
 <summary>Additional connections</summary>
 <p>During setup, choose Hysteria2, AmneziaWG 3.1, VLESS WebSocket paired with Trojan gRPC, or XHTTP for CDN. Create a separate AmneziaWG client. Configure and enable CDN in the panel. <a class="link" href="guide/transfer.md#reinstall">Change the selection by reinstalling the panel ↗</a></p>

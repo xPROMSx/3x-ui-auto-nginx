@@ -45,6 +45,7 @@ tags:
 <select id="task">
 <option value="">Выбери задачу</option>
 <option value="start">Настроить прокси XRAY</option>
+<option value="domains">Сменить домен 3X-UI</option>
 <option value="family">Лимиты Telegram</option>
 <option value="sites">Обновить сайты</option>
 <option value="move">Переехать на новый VPS</option>
@@ -52,7 +53,7 @@ tags:
 </select>
 </div>
 <div class="profiles" id="servers"></div>
-<div class="demo-hint" id="demoHint">Вкладки показывают разные VPS. Нажми нужный пункт или введи его номер.</div>
+<div class="demo-hint" id="demoHint">В демо показана часть меню. У каждой вкладки свой VPS. Выбери пункт или нажми его номер.</div>
 <div class="term">
 <div class="bar">Демо · Без доступа к VPS</div>
 <div class="screen" id="screen" tabindex="0" aria-live="polite">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
@@ -101,8 +102,9 @@ tags:
 <div class="label">3X-UI</div>
 <h3>Свой прокси для семьи и друзей</h3>
 <p>Создай два поддомена на одном домене и выбери нужные подключения. VPM настроит панель, Xray, сайты, NGINX и HTTPS. Базовый набор включает VLESS REALITY Vision и VLESS XHTTP.</p>
-<p>Создай первого клиента и выдай ему ссылку или QR-код. Уже есть пользователи? <a class="link" href="guide/transfer.md">Перенеси их из резервной копии ↗</a></p>
-<p>Управляй пользователями, меняй домены, выбирай маршрутизацию через Cloudflare WARP и проверяй скорость и маршрут соединения.</p>
+<p>При установке VPM может создать первого клиента и показать ссылку или QR-код подписки. Уже есть пользователи? <a class="link" href="guide/transfer.md">Перенеси их из резервной копии ↗</a></p>
+<p>В веб-панели 3X-UI <a class="link" href="guide/3x-ui.md#clients">управляй клиентами ↗</a>, выдавай ссылки и отключай доступ. После входа можно проверить скорость и маршрут соединения.</p>
+<p>В VPM меняй домены и обновляй панель и Xray. При установке можно направить трафик к российским сайтам через Cloudflare WARP.</p>
 <details>
 <summary>Дополнительные подключения</summary>
 <p>При установке можно добавить Hysteria2, AmneziaWG 3.1, пару VLESS WebSocket и Trojan gRPC, а также XHTTP для CDN. Для AmneziaWG создай отдельного клиента. Настрой и включи CDN в панели. <a class="link" href="guide/transfer.md#reinstall">Как изменить набор при переустановке панели ↗</a></p>
