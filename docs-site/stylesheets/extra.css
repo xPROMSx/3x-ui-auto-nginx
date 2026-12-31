@@ -369,7 +369,7 @@ vps-tabs a[aria-selected="true"]::after {
 }
 .md-typeset .landing-setup a { padding:.18rem 0 }
 .md-typeset .landing-setup .landing-hub-copy strong { font-size:.8rem; margin-bottom:.1rem }
-.md-typeset .landing-setup .landing-hub-copy small { font-size:.69rem }
+.md-typeset .landing-setup .landing-hub-copy small { font-size:.69rem; text-wrap:balance }
 .md-typeset .landing-hub {
   flex:1; display:flex; flex-direction:column; min-width:0;
   padding:.8rem 1rem .3rem; border:1px solid var(--rule);
@@ -520,16 +520,19 @@ vps-tabs a[aria-selected="true"]::after {
 }
 @media (max-width:60em) {
   .md-typeset .landing-hero { grid-template-columns:1fr; margin-top:.3rem }
+  /* A single, wide column has less copy height. Keep the stack clear of the top edge. */
+  .md-typeset .landing-intro-copy::after { max-height:calc(100% + 1.25rem) }
 }
 @media (min-width:43.01em) and (max-width:60em) {
   .md-typeset .landing-hub-items { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.8rem }
   .md-typeset .landing-hub-card { align-items:flex-start; gap:.45rem }
   .md-typeset .landing-hub-card + .landing-hub-card { border-top:0 }
   .md-typeset .landing-hub-arrow { display:none }
-  .md-typeset .landing-vpm { display:grid; grid-template-columns:1.2fr 1fr; column-gap:1.2rem; padding:1.15rem }
+  .md-typeset .landing-vpm { display:grid; grid-template-columns:1.4fr 1fr; column-gap:1rem; padding:1.15rem }
+  .md-typeset .landing-vpm-actions { column-gap:.6rem }
   .md-typeset .vpm-routes {
     grid-column:2; grid-row:1 / 4; align-content:center; gap:.45rem;
-    margin:0; padding:0 0 0 1.2rem; border-top:0; border-left:1px solid #f2d7a532;
+    margin:0; padding:0 0 0 1rem; border-top:0; border-left:1px solid #f2d7a532;
   }
 }
 @media (max-width:43em) {
@@ -544,8 +547,14 @@ vps-tabs a[aria-selected="true"]::after {
   .md-typeset .landing-vpm-actions a { font-size:14px }
   .md-typeset .landing-vpm-actions .landing-demo { padding-inline:.65rem }
 }
-@container (max-width:345px) {
+@container (max-width:380px) {
+  .md-typeset .landing-setup .landing-hub-mark { height:1.7rem; flex-basis:1.7rem }
+  .md-typeset .landing-setup .landing-hub-copy strong { font-size:.75rem; text-wrap:balance }
+}
+@container (max-width:305px) {
   .md-typeset .landing-setup .landing-hub-mark { display:none }
+}
+@container (max-width:345px) {
   .md-typeset .landing-vpm-actions a { width:100%; justify-content:center }
   .md-typeset .landing-vpm-heading strong { font-size:.76rem }
   .md-typeset .landing-vpm-heading .landing-hub-mark { height:1.7rem; flex-basis:1.7rem }
