@@ -49,7 +49,7 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
     <a href="premium/index.md#compare">Сравнить с AUTO<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
   </div>
   <nav class="vpm-routes" aria-label="Инструкции VPM" markdown="span">
-      <a href="premium/guide/first.md"><span aria-hidden="true">:lucide-smartphone:</span>Подключить телефон<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
+      <a href="premium/guide/setup.md"><span aria-hidden="true">:lucide-server:</span>Установить VPM<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
       <a href="premium/guide/transfer.md#auto"><span aria-hidden="true">:lucide-arrow-right-left:</span>Перейти с AUTO<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
       <a href="premium/guide/index.md"><span aria-hidden="true">:lucide-book-open:</span>Руководство VPM<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
   </nav>

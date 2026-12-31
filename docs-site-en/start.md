@@ -9,7 +9,7 @@ hide:
 
 # Getting started: from a fresh VPS to your first connection
 
-This guide covers **3X-UI AUTO NGINX**. For Premium, use [your first connection with VPM](premium/guide/first.md).
+This guide covers **3X-UI AUTO NGINX**. For Premium, use [the VPM installation guide](premium/guide/setup.md).
 
 Set up 3X-UI AUTO NGINX on a fresh VPS and connect your phone or computer. Need a server or a domain? [Start with VPS and domain setup](guides/vps-domain.md).
 

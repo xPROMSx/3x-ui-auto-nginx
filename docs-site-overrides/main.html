@@ -340,7 +340,7 @@ function setupPremium(root) {
       return
     }
     const [server, page, view, tip] = {
-      start: [0, 2, '', t('Установи XRAY и открой QR-код для телефона.','Install XRAY and open the QR code for your phone.')],
+      start: [0, 2, '', t('Установи XRAY на учебном VPS и получи пример ссылки для подключения.','Install XRAY on the demo VPS to see a sample connection link.')],
       family: [3, 3, 'clients', t('Добавь клиента. Открой его карточку и выбери «Лимиты».','Add a client. Open the client card and choose Limits.')],
       sites: [2, 5, '', t('Выбери XRAY, проверь домены и примени обновление сайтов.','Choose XRAY, review the domains, and apply the website update.')],
       move: [1, 6, '', t('Создай копию и восстанови приложения на другом VPS.','Create a backup and restore the apps on another VPS.')],
@@ -492,6 +492,13 @@ function setupPremium(root) {
     if (!page && example) leaveTask()
     const state = example || profiles[profile]
     guide.href = 'guide/' + guidePath(page, view, state, detail)
+    if (task.value === 'start' && state.apps[1]) {
+      hint.textContent = view === 'qr'
+        ? tr('QR-код удобен, если приложение открыто на другом устройстве.',
+          'A QR code is useful when your app is on a different device.')
+        : tr('Прокси создан в демо. Для подключения можно использовать ссылку или её QR-код.',
+          'Your demo proxy is ready. You can use a link or its QR code to add a connection.')
+    }
     const pending = state.sites.filter(Boolean).length + Number(state.nginx)
     let goBack = () => render()
     const apps = state.apps
@@ -805,8 +812,8 @@ function setupPremium(root) {
           }))
           screen.append(qr)
           note(tr('В коде только текст «VPM DEMO».', 'This code contains only the text "VPM DEMO".'))
-          if (task.value === 'start') note(tr('На своём VPS отсканируй код через «+» в Happ и включи подключение.',
-            'On your own VPS, scan the code with + in Happ and turn on the connection.'))
+          if (task.value === 'start') note(tr('Для подключения открой VPM на своём VPS и добавь его ссылку или QR-код в клиент Xray.',
+            'To connect, open VPM on your VPS and import its link or QR code into an Xray client.'))
         } else {
           const main = view === 'sub'
           const label = main ? tr('Основная подписка (RAW)','Main subscription (RAW)') : detail.label
@@ -1189,8 +1196,8 @@ function setupPremium(root) {
         note(tr('Пример установки','Sample setup'))
         if (i === 1 && task.value === 'start') {
           note('VLESS REALITY Vision', 'edge.example.com', 'gold')
-          note(tr('В примере домен уже указывает на VPS. После установки открой QR-код.',
-            'In this example, the name already points to the VPS. Open the QR code after setup.'))
+          note(tr('Домен уже настроен. Нажми [1], чтобы создать прокси и получить ссылку.',
+            'The domain is ready. Select [1] to set up the proxy and get a link.'))
         } else {
           note(['REALITY + XHTTP','REALITY + XHTTP','Telemt · WEB','DNS-over-HTTPS'][i])
         }

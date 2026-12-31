@@ -49,7 +49,7 @@ AUTO sets up the 3X-UI panel, Xray, Nginx, and HTTPS for free. Choose connection
     <a href="premium/index.md#compare">Compare with AUTO<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
   </div>
   <nav class="vpm-routes" aria-label="VPM guides" markdown="span">
-      <a href="premium/guide/first.md"><span aria-hidden="true">:lucide-smartphone:</span>Connect a phone<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
+      <a href="premium/guide/setup.md"><span aria-hidden="true">:lucide-server:</span>Install VPM<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
       <a href="premium/guide/transfer.md#auto"><span aria-hidden="true">:lucide-arrow-right-left:</span>Switch from AUTO<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
       <a href="premium/guide/index.md"><span aria-hidden="true">:lucide-book-open:</span>VPM guide<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
   </nav>

@@ -1,57 +1,66 @@
 ---
-title: "How to install VPM and connect a phone"
-description: "Set up XRAY on a fresh VPS, activate VPM, scan a QR code, test the connection, and save a backup."
+title: "Set up your own proxy with XRAY in VPM"
+description: "Start with a fresh VPS, install VPM and XRAY, get a personal link, and test your connection from a computer or phone."
 tags:
   - VPM
 hide:
   - tags
 ---
 
-# How to install VPM and connect a phone {.vpm-guide}
+# Set up your own proxy with XRAY in VPM {.vpm-guide}
 
 [VPM guide](index.md) · [Premium overview](../index.md)
 
-For your first connection, use **XRAY**. You'll need a computer for setup, a phone, and one domain name. At the end, scan the QR code and check that the proxy works.
+In this example, you'll install **XRAY** on your server and get a personal link. Import it into an app on your computer or phone. You can manage your proxy and give others access from the VPM menu.
 
-**Prefer a dashboard in your browser?** Install [3X-UI](3x-ui.md#install) instead of XRAY after activation. You'll need two names. If you only need a [Telegram proxy](telegram.md#install), go straight to that guide after activation.
+We'll use **VLESS REALITY Vision**. It needs just one domain name. To preview the steps, open the [VPM demo](../index.md#demo) and choose **Set up an XRAY proxy**. The demo link and QR code are samples only.
 
-Already have a working server? Read about [transferring AUTO clients](transfer.md#auto) or [moving an existing VPM setup](backup.md#migrate) before reinstalling anything.
+**Already installed VPM?** Go to [XRAY setup](#install). If XRAY is running, [find your subscription link](xray.md#links) and [import it into your app](#connect).
 
-## 1. Prepare a VPS and a domain name {#prepare}
+**Prefer a web panel?** Choose [3X-UI](3x-ui.md#install). If you only want a proxy for Telegram, [install Telegram Proxy](telegram.md#install). Neither option requires standalone XRAY.
 
-1. **At your hosting provider**, choose a fresh Ubuntu 24.04 or 26.04 LTS VPS with amd64 (x86_64), a public IPv4 address, and SSH access. TCP ports 80 and 443 must be free and reachable from the internet.
-2. **On your computer**, [connect over SSH](../../guides/vps-domain.md#4-connect-to-your-vps). If your provider gave you an account with sudo access, run `sudo -i`. Skip this if you signed in as root.
-3. **In your DNS dashboard**, [create one A record](../../guides/vps-domain.md#create-a-records) for an unused name on your domain. For example, for `edge.example.com` enter `edge` and the public IPv4 of your VPS. Use your own domain. In Cloudflare, select **DNS only**. IPv4 is enough for this example.
+## 1. Prepare your server {#prepare}
 
-**Check the result.** [Look up the name](troubleshooting.md#dns) from your computer. The address should match your VPS IPv4. If you see an old address, wait for DNS to update.
+If you're already running AUTO or VPM, read how to [transfer your AUTO clients](transfer.md#auto) or [restore your VPM apps](backup.md#migrate) before reinstalling the OS.
+
+- Use a fresh Ubuntu 24.04 or 26.04 LTS VPS with amd64 (x86_64), a public IPv4 address, and SSH access. For this example, TCP ports 80 and 443 must be free and reachable from the internet.
+- You'll need a domain and access to its DNS records. Hosting and domain registration are separate from Premium.
+- Before subscribing, you can [test the connection on this VPS for free](setup.md#test). If you started the test, stop it before installing VPM.
 
 ## 2. Install and activate VPM {#activate}
 
-You pay for the VPS and domain separately. Before subscribing to Premium, you can [test the connection for free](setup.md#test) on a fresh VPS. Finish the test before installing VPM.
+1. **In Telegram**, [subscribe to Premium](../index.md#subscription) and join the private group. Use the same account to send `/start` to [@VPManagerApp](https://t.me/VPManagerApp) and select a language. [Paid but can't access VPM?](troubleshooting.md#payment)
+2. **On your computer**, [connect to your VPS over SSH](../../guides/vps-domain.md#4-connect-to-your-vps). If your provider gave you a user account with sudo access, run `sudo -i`. Skip this if you signed in as root.
+3. **In the bot**, select **🚀 Install or update** → **📋 Copy command**. Paste the command into the VPS terminal, press Enter, and select a language.
+4. **When the terminal asks for a code**, select **🔑 Get activation code** → **📋 Copy code** in the bot. Paste the code into the terminal and press Enter. Input is hidden. The code works once and expires in 5 minutes. [Code rejected?](troubleshooting.md#activation)
+5. After installation, run `vpm` as root in the VPS terminal. Check that the main menu shows **Access** as **Verified**. [Full VPM installation guide](setup.md#activate).
 
-1. **In Telegram**, [subscribe to Premium](../index.md#subscription), join the private group, and send `/start` to [@VPManagerApp](https://t.me/VPManagerApp) with the same account. Select a language. [Paid but can't access VPM?](troubleshooting.md#payment)
-2. **In the bot**, select **🚀 Install or update** → **📋 Copy command**. Paste the command in your VPS terminal, press Enter, and select a language.
-3. **When the terminal asks for a code**, select **🔑 Get activation code** → **📋 Copy code** in the bot. Paste the code in the terminal and press Enter. Your input is hidden. The code works once and expires in 5 minutes. [Code rejected?](troubleshooting.md#activation)
-4. **In the terminal**, run `vpm` after installation. Check that the main menu shows **Access** as **Verified**. You can now install apps.
+## 3. Install XRAY and get your link {#install}
 
-## 3. Install XRAY {#install}
+If you've already installed 3X-UI in VPM, [create a client in the panel](3x-ui.md#clients). The panel includes Xray.
 
-If VPM was already installed, [prepare a domain name](#prepare) first. Use a VPS without 3X-UI.
+1. **In your DNS dashboard**, [create an A record](../../guides/vps-domain.md#create-a-records) for an unused subdomain. For example, for `edge.example.com`, enter `edge` and your server's public IPv4 address. Use your own domain. In Cloudflare, choose **DNS only**.
+2. **On your computer**, [check the address of the subdomain](troubleshooting.md#dns). Continue once it matches your server's IPv4 address.
+3. **In the VPS terminal as root**, run `vpm` and select **[2] XRAY** → **[1] Install XRAY**. Choose **VLESS REALITY Vision**. Enter the full subdomain name and verify the IPv4 address.
+4. By default, XRAY blocks Russian IP addresses and domains. Turn off blocking if you want to access those sites through your proxy. [You can change the rule later](xray.md#routing).
+5. Review the **Setup summary** and confirm. VPM configures the UFW firewall. If prompted, choose a mode for [automatic Ubuntu updates](settings.md#automatic).
 
-1. Enter `2` in the main menu and press Enter to open **XRAY**. Select **[1] Install XRAY**.
-2. Choose **VLESS REALITY Vision**. Enter the full name you prepared in step 1. Check the IPv4 address against your VPS.
-3. XRAY blocks Russian IP addresses and domains by default. Disable blocking if you want to reach these sites through the proxy. [You can change this later](xray.md#routing).
-4. Review the **Setup summary** and confirm. VPM configures the UFW firewall. If prompted, choose whether to enable [automatic Ubuntu updates](settings.md#automatic).
+**What you'll see.** VPM creates your first client, **Default**. Under **Main subscription (RAW)**, you'll see a personal link with your proxy settings. Keep the link and QR code private. Anyone with either one can use your connection.
 
-**Ready to connect.** You'll see the **Main subscription (RAW)** for **Default**. This is your personal connection link. Your Premium subscription is already active. No additional payment is needed.
+## 4. Import and test the connection {#connect}
 
-## 4. Connect your phone and test the connection {#connect}
+Install [Happ](https://happ.info/) or [another compatible client](../../guides/clients.md) on the device that will use the proxy. If you closed the menu, [reopen the Default subscription](xray.md#links).
 
-1. **In the terminal**, select **[1] Show QR code**. If you've left the menu, [open the Default client](xray.md#links).
-2. **On your phone**, install [Happ](https://happ.info/), tap **+**, and scan the code on your computer screen. Refresh the subscription, select the connection, and turn it on. Keep the link and QR code private.
-3. Visit a site you can access through the proxy. Check that Happ shows an active connection and the traffic counters increase. [Troubleshoot a connection](troubleshooting.md#xray).
+Choose one way to add the connection in Happ.
 
-[Save a backup on your computer](backup.md#create). To share access with someone else, [create a separate client](xray.md#clients). You can then revoke their access without affecting yours.
+- **On the same device**, copy the entire link from the terminal. In Happ, select **+** and import from the clipboard.
+- **If your terminal is on another screen**, select **[1] Show QR code** in VPM. In Happ, select **+** and scan the code.
+
+Refresh the subscription in Happ, select **VLESS REALITY Vision**, and turn on the connection.
+
+**Check the connection.** In VPM, open **[2] XRAY** → **[8] Statistics**. Load a website through the proxy, then select **[1] Refresh statistics** in VPM. If the site loads and the amount of data received increases, the connection works. [Troubleshoot connection issues](troubleshooting.md#xray).
+
+[Save a backup](backup.md#create). To share access with another person, [create a separate client](xray.md#clients) so you can revoke their access independently.
 
 !!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**

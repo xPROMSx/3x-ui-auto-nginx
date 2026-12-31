@@ -26,7 +26,7 @@ tags:
 </div>
 <div class="jump">
 <a href="#compare">Сравнить с AUTO</a>
-<a href="guide/first.md">Первый запуск</a>
+<a href="guide/setup.md">Установить VPM</a>
 <a href="#apps">Приложения</a>
 <a href="guide/index.md">Руководство</a>
 </div>
@@ -44,7 +44,7 @@ tags:
 <label for="task">Демо</label>
 <select id="task">
 <option value="">Выбери задачу</option>
-<option value="start">Подключить телефон</option>
+<option value="start">Настроить прокси XRAY</option>
 <option value="family">Лимиты Telegram</option>
 <option value="sites">Обновить сайты</option>
 <option value="move">Переехать на новый VPS</option>
@@ -342,7 +342,7 @@ tags:
 <p>Для нескольких приложений достаточно одного домена с поддоменами. Укажи в записях A публичный IPv4 сервера. Если используешь IPv6, укажи AAAA с действующим IPv6 этого VPS.</p>
 <br>
 <div class="move-actions">
-<a class="link" href="guide/first.md">Подключить первый телефон ↗</a>
+<a class="link" href="guide/first.md">Свой прокси через XRAY с нуля ↗</a>
 <a class="link" href="../guides/vps-domain.md">Как подготовить VPS и домен ↗</a>
 </div>
 <p class="test-note"><strong>Сомневаешься в выборе нового VPS?</strong> Проверь прокси-подключение бесплатно с VPM TEST. <a class="link" href="guide/setup.md#test">Как проверить ↗</a></p>

@@ -13,8 +13,8 @@ hide:
 
 ## С чего начать
 
-- [:lucide-smartphone: Подключить первый телефон с нуля через VPM](first.md)
 - [:lucide-server: Установить и активировать VPM на чистом VPS](setup.md)
+- [:lucide-terminal: Настроить свой прокси через XRAY с нуля](first.md)
 - [:lucide-users: Перенести клиентов из 3X-UI AUTO NGINX](transfer.md)
 - [:lucide-archive: Восстановить все приложения VPM на новом VPS](backup.md#migrate)
 - [:lucide-activity: Проверить новый VPS до установки (по желанию)](setup.md#test)

@@ -26,7 +26,7 @@ tags:
 </div>
 <div class="jump">
 <a href="#compare">Compare with AUTO</a>
-<a href="guide/first.md">First connection</a>
+<a href="guide/setup.md">Install VPM</a>
 <a href="#apps">Apps</a>
 <a href="guide/index.md">User guide</a>
 </div>
@@ -44,7 +44,7 @@ tags:
 <label for="task">Demo</label>
 <select id="task">
 <option value="">Choose a task</option>
-<option value="start">Connect a phone</option>
+<option value="start">Set up an XRAY proxy</option>
 <option value="family">Set Telegram limits</option>
 <option value="sites">Update websites</option>
 <option value="move">Move to another VPS</option>
@@ -342,7 +342,7 @@ tags:
 <p>One domain with subdomains is enough. Point your A records to the server's public IPv4 address. If you use IPv6, point AAAA records to the VPS's working IPv6 address.</p>
 <br>
 <div class="move-actions">
-<a class="link" href="guide/first.md">Connect your first phone ↗</a>
+<a class="link" href="guide/first.md">Set up an XRAY proxy from scratch ↗</a>
 <a class="link" href="../guides/vps-domain.md">Prepare your VPS and domain ↗</a>
 </div>
 <p class="test-note"><strong>Not sure about a new VPS?</strong> Test the proxy connection for free with VPM TEST. <a class="link" href="guide/setup.md#test">How to test ↗</a></p>
