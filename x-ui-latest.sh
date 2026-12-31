@@ -6121,6 +6121,14 @@ PY
 
 entrypoint() {
     local argument PANEL_ARCH
+    if (( $# == 0 )); then
+        if [[ ! -t 0 || ! -t 1 ]]; then
+            printf 'Use an interactive TTY (SSH: ssh -t), or explicit installation flags: bash x-ui-latest.sh -install y\n' >&2
+            return 2
+        fi
+        # Executing this file selected above; a sourced entrypoint selects here.
+        if [[ ${BASH_SOURCE[0]} != "$0" ]]; then select_language || return 0; fi
+    fi
     PANEL_ARCH=$(_arch) || return 1
     for argument in "$@"; do
         if [[ "$argument" == --enable-agh-updates ]]; then
@@ -6129,12 +6137,6 @@ entrypoint() {
         fi
     done
     if (( $# )); then run_installation "$@"; return $?; fi
-    if [[ ! -t 0 || ! -t 1 ]]; then
-        printf 'Use an interactive TTY (SSH: ssh -t), or explicit installation flags: bash x-ui-latest.sh -install y\n' >&2
-        return 2
-    fi
-    # Executing this file selected above; a sourced entrypoint selects here.
-    if [[ ${BASH_SOURCE[0]} != "$0" ]]; then select_language || return 0; fi
     manager_menu
 }
 
