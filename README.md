@@ -12,7 +12,7 @@
 
 <h1 align="center">
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/start/"><picture><source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/cover-mobile.png" /><img src="docs-site/assets/readme/horizon/cover.png" width="100%" alt="3X-UI AUTO NGINX. Свой прокси-сервер на VPS. Руководство по установке"></picture></a><br>
-<a href="https://github.com/xPROMSx/3x-ui-auto-nginx/releases"><img src="https://img.shields.io/github/downloads/xPROMSx/3x-ui-auto-nginx/total?label=%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8&amp;style=flat&amp;labelColor=102f2c&amp;color=00745e" height="26" alt="Загрузки"></a> &nbsp;<a href="https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest"><img src="https://img.shields.io/github/v/release/xPROMSx/3x-ui-auto-nginx?label=%D0%A0%D0%B5%D0%BB%D0%B8%D0%B7&amp;style=flat&amp;labelColor=102f2c&amp;color=195a53" height="26" alt="Релиз"></a>
+<a href="https://github.com/xPROMSx/3x-ui-auto-nginx/releases"><img src="https://img.shields.io/github/downloads/xPROMSx/3x-ui-auto-nginx/total?label=%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8&amp;style=flat&amp;labelColor=102f2c&amp;color=00745e" width="134" alt="Загрузки"></a> <a href="https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest"><img src="https://img.shields.io/github/v/release/xPROMSx/3x-ui-auto-nginx?label=%D0%A0%D0%B5%D0%BB%D0%B8%D0%B7&amp;style=flat&amp;labelColor=102f2c&amp;color=195a53" width="128" alt="Релиз"></a>
 </h1>
 
 <p align="center">
