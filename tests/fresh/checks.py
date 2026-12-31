@@ -35,6 +35,16 @@ def run(*args):
     return subprocess.check_output(args, text=True, stderr=subprocess.STDOUT, timeout=45)
 
 
+def sqlite_evidence(content):
+    # Keep the setting's identity in the digest. Its scheduler runs again on boot.
+    result = {}
+    for row in content['settings']:
+        if row['key'] == 'trafficResetsRunAt':
+            result['trafficResetsRunAt'] = row.pop('value')
+    result['sqlite'] = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+    return result
+
+
 def restore_content(debian=False):
     """Private content digests, never credentials or database rows in reports."""
     with sqlite3.connect('/etc/x-ui/x-ui.db') as db:
@@ -46,15 +56,11 @@ def restore_content(debian=False):
         content = {name: [dict(row) for row in db.execute('SELECT * FROM '+name+' ORDER BY rowid')]
                    for name in managed if name in tables}
     result = {}
-    # Keep the setting's identity in the digest. Its scheduler runs again on boot.
-    for row in content['settings']:
-        if row['key'] == 'trafficResetsRunAt':
-            result['trafficResetsRunAt'] = row.pop('value')
     if debian:
         # The real consumers increase these counters between Restore and reboot.
         result['inbound_traffic'] = {str(row['id']): [row.pop('up'), row.pop('down')]
                                      for row in content['inbounds']}
-    result['sqlite'] = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+    result.update(sqlite_evidence(content))
     paths = [Path('/etc/x-ui/pr2-persist'), Path('/etc/x-ui/auto-nginx-managed.json'),
              Path('/root/cert/panel.example.test/fullchain.pem'), Path('/root/cert/panel.example.test/privkey.pem')]
     if debian:
