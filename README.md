@@ -1,6 +1,6 @@
 <div align="center">
 
-**Русский** · [English](README_EN.md) · [العربية](README_AR.md) · [فارسی](README_FA.md) · [简体中文](README_ZH_CN.md) · [Español](README_ES.md) · [Türkçe](README_TR.md)
+**Русский** &ensp; [English](README_EN.md) &ensp; [简体中文](README_ZH_CN.md) &ensp; [Español](README_ES.md) &ensp; [Türkçe](README_TR.md) &ensp; [العربية](README_AR.md) &ensp; [فارسی](README_FA.md)
 
 <a id="automated-deployment-of-3x-ui--xray-core-on-your-own-vps"></a>
 <a id="автоматическое-развёртывание-3x-ui--xray-core-на-собственном-vps"></a>
@@ -19,12 +19,13 @@
 </a>
 </h1>
 
-**Автоматическая установка [3x-ui](https://github.com/MHSanaei/3x-ui) и Xray-core** · [Ubuntu 24.04, 26.04 и Debian 13](#technical-details)
+**Установка [3x-ui](https://github.com/MHSanaei/3x-ui) и Xray-core**<br>
+[Ubuntu 24.04, 26.04 и Debian 13](#technical-details)
 
 <a href="#installation"><img src="docs-site/assets/readme/horizon/start.png" width="408" alt="Установка на чистый VPS"></a>
 <a href="#installation-vs-update"><img src="docs-site/assets/readme/horizon/maintain.png" width="408" alt="Обслуживание работающего сервера"></a>
 
-[**Документация**](https://xpromsx.github.io/3x-ui-auto-nginx/) · [Все гайды](https://xpromsx.github.io/3x-ui-auto-nginx/guides/) · [Telegram](https://t.me/promsdev) · [Релиз](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest) · [Поддержать](#support-development)
+[**Документация**](https://xpromsx.github.io/3x-ui-auto-nginx/) &ensp; [Telegram](https://t.me/promsdev) &ensp; [Поддержать](#support-development)
 
 </div>
 
@@ -97,7 +98,7 @@
 
 ## <img src="docs-site/assets/readme/horizon/chapter-install.png" width="32" alt=""> Установка на чистый VPS
 
-[Пошаговая инструкция для первого запуска](https://xpromsx.github.io/3x-ui-auto-nginx/start/) охватывает всё от подготовки доменов до подключения первого устройства.
+[Первый запуск и настройка доменов](https://xpromsx.github.io/3x-ui-auto-nginx/start/) · [Последний релиз](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest)
 
 - Чистый VPS на **amd64 (x86_64)** с Ubuntu 24.04, Ubuntu 26.04 или Debian 13.
 - Два разных домена или поддомена с DNS-записями на IP сервера. Один для панели, второй для REALITY.
@@ -477,6 +478,8 @@ x-ui-backup extract /path/to/archive.tar.gz ./recovered-backup
 <a id="подключения-и-сервисы"></a>
 
 ## <img src="docs-site/assets/readme/horizon/chapter-network.png" width="32" alt=""> Подключения и сервисы
+
+[Все инструкции по настройке AUTO NGINX и 3x-ui](https://xpromsx.github.io/3x-ui-auto-nginx/guides/)
 
 <a id="-connection-profiles"></a>
 <a id="connection-profiles"></a>
