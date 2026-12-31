@@ -18,11 +18,11 @@
 
 Бесплатная установка [**3x-ui**](https://github.com/MHSanaei/3x-ui) и **Xray-core** на [Ubuntu 24.04, 26.04 и Debian 13](#technical-details)
 
-<a href="#installation"><img src="docs-site/assets/readme/studio/install-now.png" width="166" alt="Установить"></a>
-<a href="#installation-vs-update"><img src="docs-site/assets/readme/studio/manage.png" width="166" alt="Обслуживание"></a>
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/"><img src="docs-site/assets/readme/studio/docs.png" width="166" alt="Документация"></a>
+<a href="#installation"><img src="docs-site/assets/readme/studio/install-now.png" width="186" alt="Установить"></a>
+<a href="#installation-vs-update"><img src="docs-site/assets/readme/studio/manage.png" width="186" alt="Обслуживание"></a>
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/"><img src="docs-site/assets/readme/studio/docs.png" width="186" alt="Документация"></a>
 
-[Telegram](https://t.me/promsdev) · [Все инструкции](https://xpromsx.github.io/3x-ui-auto-nginx/guides/) · [Последний релиз](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest) · [Поддержать проект](#support-development)
+[Telegram](https://t.me/promsdev) · [Гайды](https://xpromsx.github.io/3x-ui-auto-nginx/guides/) · [Релиз](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest) · [Поддержать](#support-development)
 
 </div>
 
@@ -30,9 +30,9 @@
 
 ## С чего начать
 
-**Новый сервер.** Подготовьте чистый VPS и два домена или поддомена. [Установщик](#installation) настроит Nginx, HTTPS, VLESS REALITY, XHTTP и Hysteria2. Если создадите первого клиента, сразу получите ссылку на подписку. [Как подготовить сервер](https://xpromsx.github.io/3x-ui-auto-nginx/start/)
+**Новый сервер.** [Подготовьте чистый VPS и два домена или поддомена](https://xpromsx.github.io/3x-ui-auto-nginx/start/). Установщик настроит Nginx, HTTPS, VLESS REALITY, XHTTP и Hysteria2. Если создадите первого клиента, сразу получите ссылку на подписку.
 
-**Сервер уже работает.** Перед [обслуживанием](#installation-vs-update) скачайте [актуальный менеджер](#download-manager). Команда `bash x-ui-latest.sh` запускает сохранённый файл. Ради нового релиза переустанавливать сервер не нужно.
+**Сервер уже работает.** Перед [обслуживанием](#installation-vs-update) скачайте [актуальный менеджер](#download-manager). Переустанавливать проект ради нового релиза не нужно.
 
 <p align="center">
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/premium/#demo">
@@ -87,8 +87,6 @@
 
 ## Установка на чистый VPS
 
-**Что подготовить**
-
 - Чистый VPS на **amd64 (x86_64)** с Ubuntu 24.04, Ubuntu 26.04 или Debian 13.
 - Два разных домена или поддомена с DNS-записями на IP сервера. Один для панели, второй для REALITY.
 - Доступные входящие TCP/80, TCP/443 и UDP/443. Дополнительно TCP/853 только для DoT.
@@ -101,7 +99,7 @@
 > [!CAUTION]
 > **Пункт 1 «Установка» после подтверждения удаляет прежнюю конфигурацию проекта и базу 3X-UI.** На работающем VPS выбирайте его только для полной переустановки. Заранее сохраните Backup вне VPS. [Как перенести клиентов](https://xpromsx.github.io/3x-ui-auto-nginx/guides/backup/#import-clients).
 
-**Скачайте и запустите менеджер.** Выполните команду на VPS в сеансе SSH от имени root.
+**Запустите менеджер на VPS** в сеансе SSH от имени root.
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
@@ -284,7 +282,7 @@ curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-l
 ## Обслуживание работающего сервера
 
 > [!IMPORTANT]
-> **Перед любым обслуживанием скачивайте [актуальный менеджер](#download-manager).** Команда `bash x-ui-latest.sh` сама не обновляет сохранённый файл.
+> **Перед обслуживанием скачайте [актуальный менеджер](#download-manager).** Команда `bash x-ui-latest.sh` сама не обновляет сохранённый файл.
 >
 > Встроенное обновление проекта доступно до v3.3.0 включительно. Начиная с v3.4.0 пункт 7 открывает VPS PREMIUM MANAGER.
 >
@@ -621,9 +619,9 @@ VPM доступен по подписке. Для работы с беспла�
 3X-UI AUTO NGINX и документация бесплатны. Ваша поддержка помогает оплачивать тестовые VPS, проверять новые версии компонентов и выпускать инструкции.
 
 <p align="center">
-<a href="https://pay.cloudtips.ru/p/9f240c8b"><img src="docs-site/assets/readme/studio/cloudtips.png" width="166" alt="Поддержать через СБП"></a>
-<a href="https://web.tribute.tg/d/S0p"><img src="docs-site/assets/readme/studio/tribute.png" width="166" alt="Поддержать через Tribute"></a>
-<a href="docs/SUPPORT.md"><img src="docs-site/assets/readme/studio/donate.png" width="166" alt="Все способы поддержки"></a>
+<a href="https://pay.cloudtips.ru/p/9f240c8b"><img src="docs-site/assets/readme/studio/cloudtips.png" width="186" alt="Поддержать через СБП"></a>
+<a href="https://web.tribute.tg/d/S0p"><img src="docs-site/assets/readme/studio/tribute.png" width="186" alt="Поддержать через Tribute"></a>
+<a href="docs/SUPPORT.md"><img src="docs-site/assets/readme/studio/donate.png" width="186" alt="Все способы поддержки"></a>
 </p>
 
 - **Россия:** СБП, Мир, приложение банка через CloudTips.
