@@ -24,9 +24,15 @@
 
 <div dir="rtl">
 
-## اشتراك واحد وثلاث طرق للاتصال
+<a id="اشتراك-واحد-وثلاث-طرق-للاتصال"></a>
 
-يثبّت مدير AUTO NGINX المجاني لوحة 3X-UI وXray على خادمك الافتراضي (VPS) ويضبط Nginx وHTTPS. أضف رابط اشتراك واحدًا إلى تطبيقك للتبديل بين **VLESS REALITY** و**XHTTP** و**Hysteria2**.
+## خادم بروكسي خاص بك على VPS مع لوحة 3X-UI
+
+يتولى مدير **AUTO NGINX** المجاني تثبيت 3X-UI وXray وNginx وإعدادها وتفعيل HTTPS. يمنحك رابط اشتراك واحد ثلاث طرق جاهزة للاتصال: **VLESS REALITY** و**XHTTP** و**Hysteria2**.
+
+**هل تحتاج إلى خيارات إضافية؟** يمكنك أثناء التثبيت إضافة **AmneziaWG 3.1** و**XTLS Vision** و**VLESS WebSocket** و**Trojan gRPC**، واختيار ملف **XHTTP لشبكات CDN** المعدّ مسبقًا لاستخدام طلبات GET وطبقة تشفير إضافية بتقنية VLESS ML-KEM-768.
+
+[تعرّف على البروتوكولات وخيارات الاتصال ↖](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
 
 <p dir="ltr" align="center">
 <a href="#cover-sites"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-wall-phone.png" /><img src="docs-site/assets/readme/horizon/en-wall.png" width="50%" alt="Cover sites. 2,592 design and content options"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-tower-phone.png" /><img src="docs-site/assets/readme/horizon/en-tower.png" width="50%" alt="VPS security. HTTPS, UFW and rate limits"></picture></a><br>
@@ -331,9 +337,9 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 
 | الخيار الإضافي | المتطلبات |
 | --- | --- |
-| WebSocket وTrojan gRPC | يُفعّلان معًا أثناء التثبيت |
+| VLESS WebSocket وTrojan gRPC | يُفعّلان معًا أثناء التثبيت |
 | VLESS XTLS Vision | نطاق ثالث موجّه إلى الخادم |
-| AmneziaWG | عميل منفصل في اللوحة وفتح منفذ UDP 8443 |
+| AmneziaWG 3.1 | عميل منفصل في اللوحة وفتح منفذ UDP 8443 |
 | XHTTP عبر CDN | اضبط الخدمة لدى مزود CDN. يكون الملف معطّلًا عند إنشائه، ففعّله واربطه بالعميل. |
 
 **عطّل الاتصالات الافتراضية غير المستخدمة في اللوحة.** احتفظ بها وبسجلات Host المرتبطة بها. يحتاج إليها المدير عند تغيير النطاقات.

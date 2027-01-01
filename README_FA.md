@@ -24,9 +24,15 @@
 
 <div dir="rtl">
 
-## یک اشتراک، سه روش اتصال
+<a id="یک-اشتراک-سه-روش-اتصال"></a>
 
-مدیر رایگان AUTO NGINX پنل 3X-UI و Xray را روی سرور مجازی شما (VPS) نصب و Nginx و HTTPS را تنظیم می‌کند. با افزودن یک لینک اشتراک به برنامه می‌توانید بین **VLESS REALITY**، **XHTTP** و **Hysteria2** جابه‌جا شوید.
+## پروکسی اختصاصی روی VPS با پنل 3X-UI
+
+مدیر رایگان **AUTO NGINX** پنل 3X-UI، هسته Xray و Nginx را نصب و تنظیم می‌کند و HTTPS را فعال می‌کند. با یک لینک اشتراک به سه پروفایل آماده دسترسی دارید: **VLESS REALITY**، **XHTTP** و **Hysteria2**.
+
+**گزینه‌های بیشتری می‌خواهید؟** هنگام نصب می‌توانید **AmneziaWG 3.1**، **XTLS Vision**، **VLESS WebSocket** و **Trojan gRPC** را هم اضافه کنید. پروفایل **XHTTP برای CDN** نیز با درخواست‌های GET و یک لایه رمزگذاری اضافه با VLESS ML-KEM-768 از پیش تنظیم شده است.
+
+[جزئیات پروتکل‌ها و گزینه‌های اتصال ↖](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
 
 <p dir="ltr" align="center">
 <a href="#cover-sites"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-wall-phone.png" /><img src="docs-site/assets/readme/horizon/en-wall.png" width="50%" alt="Cover sites. 2,592 design and content options"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-tower-phone.png" /><img src="docs-site/assets/readme/horizon/en-tower.png" width="50%" alt="VPS security. HTTPS, UFW and rate limits"></picture></a><br>
@@ -330,9 +336,9 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 
 | پروفایل اختیاری | پیش‌نیاز |
 | --- | --- |
-| WebSocket و Trojan gRPC | هنگام نصب با هم فعال می‌شوند |
+| VLESS WebSocket و Trojan gRPC | هنگام نصب با هم فعال می‌شوند |
 | VLESS XTLS Vision | دامنه سومی که به سرور متصل باشد |
-| AmneziaWG | کاربر جداگانه در پنل و پورت باز UDP 8443 |
+| AmneziaWG 3.1 | کاربر جداگانه در پنل و پورت باز UDP 8443 |
 | XHTTP برای CDN | سرویس را نزد ارائه‌دهنده CDN تنظیم کنید. پروفایل ابتدا غیرفعال است. آن را فعال و به کاربر متصل کنید. |
 
 ورودی‌های پیش‌فرضی را که لازم ندارید **در پنل غیرفعال کنید**. ورودی‌ها و رکوردهای Host مربوط به آن‌ها را نگه دارید. مدیر هنگام تغییر دامنه به آن‌ها نیاز دارد.

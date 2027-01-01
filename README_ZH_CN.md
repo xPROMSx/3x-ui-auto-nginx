@@ -22,9 +22,15 @@
 <a id="-为什么选择这个项目"></a>
 <a id="why-this-project"></a>
 
-## 一个订阅，三种连接方式
+<a id="一个订阅三种连接方式"></a>
 
-免费的 AUTO NGINX 管理器会在你的 VPS 上安装 3X-UI 面板和 Xray，配置 Nginx 和 HTTPS。只需在客户端中添加一个订阅链接，就能在 **VLESS REALITY**、**XHTTP** 和 **Hysteria2** 之间切换。
+## 在 VPS 上搭建自己的代理服务器，用 3X-UI 管理
+
+免费的 **AUTO NGINX** 管理器会安装并配置 3X-UI、Xray、Nginx 和 HTTPS。一个订阅链接就能切换三种连接方式：**VLESS REALITY**、**XHTTP** 和 **Hysteria2**。
+
+**需要更多选择？** 安装时还可以添加 **AmneziaWG 3.1**、**XTLS Vision**、**VLESS WebSocket** 和 **Trojan gRPC**，也可以选择预先配置好的 **CDN 专用 XHTTP 配置**，使用 GET 请求和额外的 VLESS ML-KEM-768 加密。
+
+[了解协议和连接选项 ↗](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
 
 <p align="center">
 <a href="#cover-sites"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-wall-phone.png" /><img src="docs-site/assets/readme/horizon/en-wall.png" width="50%" alt="Cover sites. 2,592 design and content options"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-tower-phone.png" /><img src="docs-site/assets/readme/horizon/en-tower.png" width="50%" alt="VPS security. HTTPS, UFW and rate limits"></picture></a><br>
@@ -320,9 +326,9 @@ AmneziaWG 流量不经过级联。自定义规则可能改变路由。自动故�
 
 | 可选配置 | 要求 |
 | --- | --- |
-| WebSocket 和 Trojan gRPC | 安装时一起启用 |
+| VLESS WebSocket 和 Trojan gRPC | 安装时一起启用 |
 | VLESS XTLS Vision | 第三个解析到 VPS 的域名 |
-| AmneziaWG | 在面板中新建独立客户端，放行 UDP 8443 端口 |
+| AmneziaWG 3.1 | 在面板中新建独立客户端，放行 UDP 8443 端口 |
 | 用于 CDN 的 XHTTP | 先在 CDN 服务商处配置。该配置默认关闭，需要手动启用并绑定用户。 |
 
 对于不用的预设入站连接，请在面板中**停用**，保留连接及其 Host 记录。管理器更换域名时需要用到它们。

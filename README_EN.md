@@ -20,9 +20,15 @@
 <a id="automated-3x-ui-and-xray-installation-on-your-vps-with-nginx"></a>
 <a id="why-this-project"></a>
 
-## Three ways to connect with one subscription
+<a id="three-ways-to-connect-with-one-subscription"></a>
 
-The free AUTO NGINX manager installs 3X-UI and Xray on your VPS and sets up Nginx and HTTPS. Add one subscription link to your app to switch between **VLESS REALITY**, **XHTTP** and **Hysteria2**.
+## Your own proxy on a VPS with 3X-UI
+
+The free **AUTO NGINX** manager installs and configures 3X-UI, Xray, Nginx and HTTPS. One subscription link gives you three ways to connect: **VLESS REALITY**, **XHTTP** and **Hysteria2**.
+
+**Need more options?** During installation, you can add **AmneziaWG 3.1**, **XTLS Vision**, **VLESS WebSocket**, **Trojan gRPC** and a preconfigured **XHTTP profile for CDN** with GET requests and an extra layer of VLESS ML-KEM-768 encryption.
+
+[Explore protocols and connection options ↗](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
 
 <p align="center">
 <a href="#cover-sites"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-wall-phone.png" /><img src="docs-site/assets/readme/horizon/en-wall.png" width="50%" alt="Cover sites. 2,592 design and content options"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-tower-phone.png" /><img src="docs-site/assets/readme/horizon/en-tower.png" width="50%" alt="VPS security. HTTPS, UFW and rate limits"></picture></a><br>
@@ -307,9 +313,9 @@ The cascade excludes AmneziaWG traffic. Custom rules can change the route. Autom
 
 | Optional profile | Requirements |
 | --- | --- |
-| WebSocket and Trojan gRPC | Enable both together during installation |
+| VLESS WebSocket and Trojan gRPC | Enable both together during installation |
 | VLESS XTLS Vision | A third domain pointing to the VPS |
-| AmneziaWG | A separate client in the panel and an open UDP port 8443 |
+| AmneziaWG 3.1 | A separate client in the panel and an open UDP port 8443 |
 | XHTTP for CDN | Configure your CDN provider, then enable the profile and assign it to the client. It starts disabled. |
 
 **Disable unused default inbounds in the panel.** Keep them and their Host entries so the manager can change domains later.

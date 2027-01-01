@@ -26,9 +26,15 @@
 <a id="возможности"></a>
 <a id="что-умеет-auto-nginx"></a>
 
-## Три подключения в одной подписке
+<a id="три-подключения-в-одной-подписке"></a>
 
-Бесплатный менеджер AUTO NGINX установит на ваш VPS панель 3X-UI и Xray, настроит Nginx и HTTPS. Добавьте в приложение одну ссылку на подписку, чтобы переключаться между **VLESS REALITY**, **XHTTP** и **Hysteria2**.
+## Свой прокси на VPS с панелью 3X-UI
+
+Бесплатный менеджер **AUTO NGINX** установит и настроит 3X-UI, Xray, Nginx и HTTPS. Одна ссылка на подписку, три готовых подключения на выбор: **VLESS REALITY**, **XHTTP** и **Hysteria2**.
+
+**Нужно больше возможностей?** При установке можно добавить **AmneziaWG 3.1**, **XTLS Vision**, **VLESS WebSocket**, **Trojan gRPC** и подготовленный профиль **XHTTP для CDN** с GET-запросами и дополнительным шифрованием VLESS ML-KEM-768.
+
+[Подробнее о протоколах и возможностях подключения ↗](https://xpromsx.github.io/3x-ui-auto-nginx/guides/connections/)
 
 <p align="center">
 <a href="#cover-sites"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/wall-phone.png" /><img src="docs-site/assets/readme/horizon/wall.png" width="50%" alt="Сайты-прикрытия. 2 592 варианта оформления и текста"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/guides/security/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/tower-phone.png" /><img src="docs-site/assets/readme/horizon/tower.png" width="50%" alt="Защита VPS. HTTPS, UFW и лимиты запросов к сайтам"></picture></a><br>
@@ -325,9 +331,9 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 
 | Дополнительный вариант | Что понадобится |
 | --- | --- |
-| WebSocket и Trojan gRPC | Включаются вместе при установке |
+| VLESS WebSocket и Trojan gRPC | Включаются вместе при установке |
 | VLESS XTLS Vision | Третий домен, направленный на VPS |
-| AmneziaWG | Отдельный клиент в панели и доступный порт UDP 8443 |
+| AmneziaWG 3.1 | Отдельный клиент в панели и доступный порт UDP 8443 |
 | XHTTP для CDN | Настройка у провайдера CDN. Профиль создаётся выключенным, его нужно включить и привязать к клиенту |
 
 Ненужные предустановленные подключения **отключайте в панели**. Не удаляйте их и связанные записи Host. Они понадобятся менеджеру при смене доменов.

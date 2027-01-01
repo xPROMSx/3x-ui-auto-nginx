@@ -22,9 +22,15 @@
 <a id="-neden-bu-proje"></a>
 <a id="why-this-project"></a>
 
-## Tek abonelikle üç bağlantı seçeneği
+<a id="tek-abonelikle-üç-bağlantı-seçeneği"></a>
 
-Ücretsiz AUTO NGINX yöneticisi VPS'inize 3X-UI panelini ve Xray'i kurar, Nginx ve HTTPS ayarlarını yapar. Uygulamanıza tek bir abonelik bağlantısı ekleyerek **VLESS REALITY**, **XHTTP** ve **Hysteria2** arasında geçiş yapabilirsiniz.
+## VPS'inizde 3X-UI panelli kendi proxy sunucunuz
+
+Ücretsiz **AUTO NGINX** yöneticisi 3X-UI, Xray ve Nginx'i kurar, HTTPS dahil tüm gerekli ayarları yapar. Tek abonelik bağlantısıyla üç hazır profil arasından seçim yapabilirsiniz: **VLESS REALITY**, **XHTTP** ve **Hysteria2**.
+
+**Daha fazla seçenek mi istiyorsunuz?** Kurulum sırasında **AmneziaWG 3.1**, **XTLS Vision**, **VLESS WebSocket** ve **Trojan gRPC** ekleyebilirsiniz. Ayrıca GET istekleri ve ek VLESS ML-KEM-768 şifrelemesi için önceden yapılandırılmış **CDN için XHTTP** profilini de seçebilirsiniz.
+
+[Protokoller ve bağlantı seçenekleri hakkında ayrıntılar ↗](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
 
 <p align="center">
 <a href="#cover-sites"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-wall-phone.png" /><img src="docs-site/assets/readme/horizon/en-wall.png" width="50%" alt="Cover sites. 2,592 design and content options"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-tower-phone.png" /><img src="docs-site/assets/readme/horizon/en-tower.png" width="50%" alt="VPS security. HTTPS, UFW and rate limits"></picture></a><br>
@@ -320,9 +326,9 @@ Başlangıçta **VLESS REALITY, VLESS XHTTP ve Hysteria2** yeterlidir. Panelden 
 
 | Ek profil | Gereksinimler |
 | --- | --- |
-| WebSocket ve Trojan gRPC | Kurulum sırasında birlikte etkinleştirilir |
+| VLESS WebSocket ve Trojan gRPC | Kurulum sırasında birlikte etkinleştirilir |
 | VLESS XTLS Vision | VPS'e yönlendirilmiş üçüncü bir alan adı |
-| AmneziaWG | Panelde ayrı bir istemci ve açık UDP 8443 bağlantı noktası |
+| AmneziaWG 3.1 | Panelde ayrı bir istemci ve açık UDP 8443 bağlantı noktası |
 | CDN için XHTTP | CDN sağlayıcınızda ayarları yapın. Başlangıçta kapalı olan profili etkinleştirip istemciye atayın. |
 
 Kullanmadığınız hazır bağlantıları **panelde devre dışı bırakın**. Bağlantıları ve ilişkili Host kayıtlarını silmeyin. Yönetici bunları alan adı değişiminde kullanır.
